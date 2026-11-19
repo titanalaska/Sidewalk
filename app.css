@@ -567,3 +567,10 @@ header #who{flex:1 1 auto;min-width:0;text-align:left}
 .ccard .cc-fields{margin:2px 0 0;text-align:right;color:var(--muted);font-size:14px}
 .ccard .cc-front>button{margin-top:10px}
 .ccard .cc-back .cc-tel{font-size:18px;font-weight:600}
+/* For BT (Matt, 11/18/26): one row per BuilderTrend box. The label sits on its own line; the value (cut by CSS only, Copy hands over the whole
+   thing from JS) and its Copy button share the next. min-width:0 lets a 400-character value shrink instead of widening the window. */
+#bt_panel .bt-row{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;padding:8px 0;border-top:1px solid var(--line)}
+#bt_panel .bt-box{flex:1 0 100%;font-size:13px;font-weight:600;color:var(--muted)}
+#bt_panel .bt-val{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#bt_panel .bt-row .typed-mark{flex:0 1 auto;font-size:13px;color:var(--muted)}
+#bt_panel .bt-copy{flex:none;margin-left:0}

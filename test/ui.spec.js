@@ -4694,6 +4694,49 @@ test('For BT posted: a mark leaves the site\'s times line, walk rows and Arrived
   } finally { await other.close(); }
 });
 
+test('For BT posted: a mark also leaves the Site done line, the walk rows, the times line and the Touched count as they are', async ({ page, browser }) => {
+  // Matt (admin) sees PAC (S1) in liveWorld with crew curbs on. Alex tapped Site done at PAC: Main entry (Z1) cleared and Heated walk (Z2) checked,
+  // both rows in ONE batch (B-phone1abc), last one at 6:45 AM; the two curb zones make ONE curb item (curbs-1), untapped.
+  // On paper: the folded Site done line reads "All 2 walks done" (Z1, Z2 are the only non-curb walks; Z3 is no_touch), "Curbs: 1 left", "6:45 AM".
+  // The site is Touched (sidewalks and heated done, a curb item left): the summary reads "0 of 4 sites done, 1 touched" (S1 touched; S2, S3, S4 untapped,
+  // so none done), "0 problems". The two worlds differ ONLY by a BtPosts row from Jordan. Both must read these literals, and the card (minus the
+  // posted element), opened with Show walks, and the live summary text must be identical.
+  const build = (marked) => {
+    const w = crewCurbsOn(liveWorld(), 'S1'); w.zones.push(...CURBS);
+    w.log = [logRow(1, 'S1', 'Z1', 'cleared', 'Alex Test', { at: at('06:30'), batch: 'B-phone1abc' }),
+      logRow(2, 'S1', 'Z2', 'checked', 'Alex Test', { at: at('06:45'), batch: 'B-phone1abc' }),
+      logRow(3, 'S1', '*', 'arrived', 'Alex Test', { at: at('06:20') })];
+    if (marked) w.btposts = [btpRow(1)];
+    return w;
+  };
+  const SUM = '0 of 4 sites done, 1 touched · 0 problems';
+  const read = async (p, marked) => {
+    await expect(p.locator('#livesum')).toContainText(SUM);
+    const sum = await p.locator('#livesum').innerText();
+    await openRoute(p, 'R1');
+    await expect(p.locator('[data-siteline="S1"] .fold-part')).toHaveText(['All 2 walks done', 'Curbs: 1 left', '6:45 AM']);
+    await p.click('[data-showwalks="S1"]');
+    await expect(p.locator('[data-walkrow="S1|Z1"]')).toBeVisible();
+    if (marked) await expect(btpCard(p)).toHaveText('BT posted · Jordan Demo · 7:10 AM'); else await expect(btpCard(p)).toHaveCount(0);
+    const card = await p.evaluate(() => { const c = document.querySelector('[data-shiftsite="S1"]').cloneNode(true); c.querySelectorAll('[data-btposted]').forEach((e) => e.remove()); return c.outerHTML; });
+    await p.click('#liveBack');
+    await expect(p.locator('#livesum')).toContainText(SUM);
+    return { sum, card, back: await p.locator('#livesum').innerText() };
+  };
+  await openStorm(page, build(true), { token: 'tok-matt' });
+  const withMark = await read(page, true);
+  const other = await browser.newContext({ timezoneId: 'America/Anchorage', viewport: { width: 390, height: 844 } });
+  try {
+    const p2 = await other.newPage();
+    await openStorm(p2, build(false), { token: 'tok-matt' });
+    const without = await read(p2, false);
+    expect(withMark.card).toContain('6:20 AM');
+    expect(withMark.sum).toBe(without.sum);
+    expect(withMark.back).toBe(without.back);
+    expect(withMark.card).toBe(without.card);
+  } finally { await other.close(); }
+});
+
 // R5: a copy tick is keyed by site, storm, pass, row and value, and the tick map is emptied on sign-out.
 test('For BT posted: R5 after Clean again a row whose value did not change (Title) is not ticked: the tick belongs to the pass', async ({ page }) => {
   // Alex ticks Title ("Snow removal - sidewalks") in pass 1. Clean again makes pass 2: Title's value is the same text, but the tick was for pass 1, so

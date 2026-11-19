@@ -27,7 +27,7 @@ function fakeSnow(state, opts = {}) {
   return (body) => {
     // Every POST reply carries `action`, the action it answers (outlines-1 on): the phone refuses a reply from its own version that
     // does not (lib/api.js, the not-saved guard). A curbs-1 server (opts.oldBackend) has never sent one.
-    const v = { version: opts.version || (opts.oldBackend ? 'curbs-1' : 'noattach-1'), ...(opts.oldBackend ? {} : { action: body.action }) };
+    const v = { version: opts.version || (opts.oldBackend ? 'curbs-1' : 'btpanel-1'), ...(opts.oldBackend ? {} : { action: body.action }) };
     // Outlines on demand (10/9/26, snow-app-script Code.js): `slim: true`, exactly true, and nothing else.
     const slim = body.slim === true && !opts.oldBackend;
     if (opts.expired && opts.expired.on) return { ok: false, code: 'signin', reason: 'Session expired. Sign in again.', ...v };
@@ -138,7 +138,7 @@ function fakeSnow(state, opts = {}) {
     // lead rows are allow-listed (no by_profile, undoes null); Matt's are raw
     // (by_profile present, no undoes key on a tap). Refusals are {ok:false, code, reason}.
     if (['getShiftLog', 'tapZone', 'undoTap', 'tapSite', 'undoSiteTap', 'stormAction', 'saveVisit', 'cleanAgain', 'depthNow', 'handOff',
-      'siteMark', 'undoSiteMark', 'typeSiteTimes', 'clockTap', 'clockUndo', 'typeClock', 'getClockNights'].includes(body.action)) {
+      'siteMark', 'undoSiteMark', 'typeSiteTimes', 'clockTap', 'clockUndo', 'typeClock', 'getClockNights', 'btPosted'].includes(body.action)) {
       const SL = require('../lib/shiftlog.js');
       state.log = state.log || []; state.storms = state.storms || []; state.visits = state.visits || [];
       const stamp = state.clock || '2026-10-03T07:50:18.445-08:00';
@@ -151,6 +151,8 @@ function fakeSnow(state, opts = {}) {
       // a crew phone only the rows whose crew_id is its own (clockShownAll_).
       const CLOCK_FIELDS = require('./clock-fields.js');
       const LOG_FIELDS = require('./log-fields.js'); // roster.js PUBLIC_LOG_FIELDS (log-fields.test.js holds it to the server's list)
+      const BTPOST_FIELDS = require('./btpost-fields.js'); // roster.js PUBLIC_BTPOST_FIELDS (btpost-fields.test.js holds it to the server's list)
+      const btview = (row) => (role === 'admin' ? { ...row, by_profile: 'P1' } : Object.fromEntries(BTPOST_FIELDS.map((k) => [k, row[k] === undefined ? null : row[k]])));
       const clockView = (row) => (role === 'admin' ? { ...row, by_profile: 'P1' } : Object.fromEntries(CLOCK_FIELDS.map((k) => [k, row[k] === undefined ? null : row[k]])));
       const clockShown = (rows) => rows.filter((r) => role === 'admin' || r.crew_id === me.crew_id).map(clockView);
       const shiftBefore = (id) => { // a day's is the night before it, a night's is its own day (Code.js shiftBefore_)
@@ -171,11 +173,15 @@ function fakeSnow(state, opts = {}) {
         // rows are whole rows); the Sheets tab is Matt's only. A non-admin gets [] / cursor 0 / reset false.
         state.trucks = state.trucks || []; state.sheets = state.sheets || [];
         const tview = (row) => (role === 'admin' ? { ...row, by_profile: 'P1', rev: 1, archived: false } : row);
-        [['log', state.log], ['storms', state.storms], ['visits', state.visits], ['trucks', state.trucks], ['sheets', role === 'admin' ? state.sheets : []]].forEach(([t, rows]) => {
+        // For BT posted (btpanel-1, Code.js getShiftLog_): the BtPosts tab, read like the Log (cursor + last seq + reset), crew and leads the
+        // public fields (test/btpost-fields.js), Matt the whole row. opts.noBtposts = a server that has never heard of it (boardbulk-1): no key at all.
+        state.btposts = state.btposts || [];
+        [['log', state.log], ['storms', state.storms], ['visits', state.visits], ['trucks', state.trucks], ['sheets', role === 'admin' ? state.sheets : []],
+          ...(opts.noBtposts ? [] : [['btposts', state.btposts]])].forEach(([t, rows]) => {
           const cur = Math.max(0, Math.floor(Number((body.cursor || {})[t]) || 0)), last = (body.last || {})[t];
           let reset = cur > rows.length;
           if (!reset && cur >= 1 && last != null && Number(rows[cur - 1].seq) !== Number(last)) reset = true;
-          out[t] = rows.slice(reset ? 0 : cur).map(t === 'trucks' ? tview : t === 'sheets' ? (x) => x : t === 'storms' ? stormView : view);
+          out[t] = rows.slice(reset ? 0 : cur).map(t === 'trucks' ? tview : t === 'sheets' ? (x) => x : t === 'storms' ? stormView : t === 'btposts' ? btview : view);
           out.cursor[t] = rows.length;
           out.reset[t] = reset;
         });
@@ -208,6 +214,32 @@ function fakeSnow(state, opts = {}) {
           out.tail = { clock: total ? cr[total - 1].seq : null };
         }
         return out;
+      }
+      // BT posted (snow-app-script Code.js btPosted_, btpanel-1): posted is exactly true or false; a storm must be open; the siteMark gate
+      // (a live site, then a person on a live route; an admin goes anywhere); the pass is the Log's (SL.passInfo); the standing mark of that
+      // site and pass is the shared SL.btPostedMark. A repeat writes nothing and answers the newest row of that site and pass (or null).
+      // The row is flagged off_route off the person's own route, an admin never. Rows are in their own tab (state.btposts), never the Log.
+      if (body.action === 'btPosted') {
+        const B = require('../lib/board.js');
+        state.btposts = state.btposts || []; state.moves = state.moves || [];
+        if (typeof body.posted !== 'boolean') return refuse('invalid', 'Posted or not posted');
+        const st0 = SL.stormState(state.storms);
+        if (!st0.open) return refuse('invalid', 'No storm is open');
+        const siteId = typeof body.site_id === 'string' ? body.site_id : '';
+        if (!state.sites.some((s) => s.id === siteId && !s.archived)) return refuse('invalid', 'Unknown site');
+        const live = state.routes.filter((r) => !r.archived);
+        const board = B.boardFrom(state.moves, live, Object.fromEntries(state.crew.filter((c) => c.pending !== true).map((c) => [c.id, c])));
+        const where = role === 'admin' ? null : B.whereIs(board, me.crew_id), ownRoute = where && live.find((r) => r.id === where.route);
+        if (role !== 'admin' && !where) return refuse('forbidden', 'That site is not on your route');
+        const since = SL.passInfo(state.log, st0.storm_id, siteId).sinceSeq;
+        const mine = state.btposts.filter((r) => r.storm_id === st0.storm_id && r.site_id === siteId && Number(r.since) === since).sort((x, y) => Number(x.seq) - Number(y.seq));
+        const newest = mine.length ? mine[mine.length - 1] : null;
+        if (body.posted === !!SL.btPostedMark(mine, st0.storm_id, siteId, since)) return { ok: true, written: 0, record: newest ? btview(newest) : null, ...v };
+        const n = state.btposts.length + 1;
+        const row = { id: 'B-' + n, seq: n, storm_id: st0.storm_id, shift_id: SL.shiftFor(stamp, state.storms), site_id: siteId, since, kind: body.posted ? 'posted' : 'unposted',
+          at: stamp, by_key: me.crew_id || 'admin', by_name: me.name, off_route: role !== 'admin' && (!ownRoute || !(ownRoute.site_ids || []).includes(siteId)) };
+        state.btposts.push(row);
+        return { ok: true, written: 1, record: btview(row), ...v };
       }
       // Print crew times (R47, snow-app-script Code.js getClockNights_): admin only (the door's own refusal), a READ of the whole Clock tab:
       // the shifts that have shift times (CrewClock.nightRows by the shared function, taken-back-only shifts left out), newest first by
@@ -1156,7 +1188,7 @@ test('after a conflict the app reloads the latest, so the retry can save', async
     if (b.action === 'saveSite' && first) {
       first = false;
       state.sites = state.sites.map((s) => (s.id === 'S1' ? { ...s, rev: 2, notes: 'theirs' } : s));
-      return { ok: false, code: 'conflict', reason: 'Someone changed this since you opened it. Reload and try again.', version: 'noattach-1', action: b.action };
+      return { ok: false, code: 'conflict', reason: 'Someone changed this since you opened it. Reload and try again.', version: 'btpanel-1', action: b.action };
     }
     return base(b);
   } });
@@ -2753,7 +2785,8 @@ test('an open Problem stays in the Problems box after Clean again, marked (pass 
   await openStorm(page, w, { token: 'tok-matt' });
   await openRoute(page, 'R1');
   await page.click('[data-again="S1"]');
-  await expect(page.locator('#dlgIn')).toContainText("Copy for BT first if pass 1 isn't posted yet.");
+  // For BT posted (11/18/26): the line moved from Copy for BT to BT. Pass 1 has no BT posted mark here, so the window says to post it first.
+  await expect(page.locator('#dlgIn')).toContainText("Post pass 1 in BT first if it isn't posted yet.");
   await page.click('#ag_yes');
   await expect(page.locator('[data-passline="S1"]')).toBeVisible();
   await page.click('#liveBack');
@@ -4282,7 +4315,7 @@ test('For BT: the rows are in BT\'s order with its exact labels, Time Out above 
   expect(await page.locator('[data-btrow] .bt-box').allTextContents())
     .toEqual(['Title', 'Job Name', 'Notes', 'Issues or Delays', 'Crew On-site', 'Equipment Used', 'Equipment Hours', 'Material Delivered', 'Time Out', 'Time In']);
   await expect(page.locator('#bt_panel h2')).toContainText('For BT: PAC');
-  await expect(page.locator('#bt_foot')).toBeEmpty();
+  await expect(page.locator('#bt_foot')).toBeVisible(); // the foot now holds the photo reminder and BT posted (it was empty until For BT posted)
   await expect(page.locator('#dlgClose')).toHaveText('Close');
 });
 
@@ -4445,6 +4478,284 @@ test('the lead copies a site\'s BT note and sees the times to copy', async ({ pa
   // Nothing is sent anywhere: copying makes no server call.
   expect(calls.filter((c) => !['bootstrap', 'getShiftLog', 'getPost', 'getZones'].includes(c.body.action))).toEqual([]);
 });
+// ---------------- For BT posted (btpanel-1, 11/18/26): the BT posted mark ----------------
+// The foot of the For BT window: a photo reminder, and BT posted (one btPosted call). Once it lands the site reads "BT posted · name · time" in the
+// window and on the site's card on the Storm tab, for everyone, and Not posted takes it back. A mark belongs to the site's CURRENT pass: Clean again
+// starts a new, unposted one. The base world, worked on paper: BT_BASE (Alex Test cleared Main entry 6:30 AM, checked Heated walk 6:45 AM, both at
+// PAC = S1, shift night-2026-10-02, no Clean again so pass 1 and since 0) with Alex (C01) lead and Jordan (C03) member of R1 on the Board, so the
+// fake lets both mark PAC. The fake stamps every new row at 7:50:18 AM (-08:00), which the phone reads off the string itself as "7:50 AM".
+const BTP_PHOTOS = 'A full post has: before photos, after photos, the tape-measure photo when there is snow.';
+const BTP_WORLD = () => {
+  const w = BT_BASE();
+  w.moves = [{ id: 'M1', at: '2026-10-01T17:00:00.000-08:00', worker: 'C01', to_route: 'R1', role: 'lead' },
+    { id: 'M2', at: '2026-10-01T17:00:00.000-08:00', worker: 'C03', to_route: 'R1', role: 'member' }];
+  return w;
+};
+const btpRow = (n, o = {}) => ({ id: 'B-' + n, seq: n, storm_id: 'ST-1', shift_id: 'night-2026-10-02', site_id: 'S1', since: 0, kind: 'posted',
+  at: '2026-10-03T07:10:00.000-08:00', by_key: 'C03', by_name: 'Jordan Demo', off_route: false, ...o });
+const btpCalls = (calls) => calls.filter((c) => c.body.action === 'btPosted');
+const btpCard = (page, id = 'S1') => page.locator('[data-btposted="' + id + '"]');
+const btpIds = async (page) => (await phoneState(page)).btposts.map((r) => r.id);
+
+test('For BT posted: BT posted sends one btPosted call; the window and the site card read the row\'s name and time; Copy still works', async ({ page }) => {
+  await stubClipboard(page);
+  const w = BTP_WORLD();
+  const calls = await openStorm(page, w, { token: 'tok-alex' });
+  await openRoute(page, 'R1');
+  await openBt(page);
+  await expect(page.locator('#bt_photos')).toBeVisible();
+  await expect(page.locator('#bt_photos')).toHaveText(BTP_PHOTOS);
+  await expect(page.locator('#bt_posted')).toBeVisible();
+  await expect(page.locator('#bt_posted')).toHaveText('BT posted');
+  await expect(page.locator('#bt_postedline')).toHaveCount(0);
+  await expect(btpCard(page)).toHaveCount(0);
+  await page.click('#bt_posted');
+  // The fake files the row at 7:50:18 AM as Alex Test: the line reads "BT posted · Alex Test · 7:50 AM", in the window and on the card.
+  await expect(page.locator('#bt_postedline')).toBeVisible();
+  await expect(page.locator('#bt_postedline')).toContainText('BT posted · Alex Test · 7:50 AM');
+  await expect(page.locator('#bt_unpost')).toHaveText('Not posted');
+  await expect(page.locator('#bt_posted')).toHaveCount(0);
+  await expect(btpCard(page)).toBeVisible();
+  await expect(btpCard(page)).toHaveText('BT posted · Alex Test · 7:50 AM');
+  expect(btpCalls(calls)).toHaveLength(1);
+  expect(btpCalls(calls)[0].body).toMatchObject({ action: 'btPosted', site_id: 'S1', posted: true });
+  expect(w.btposts).toHaveLength(1);
+  // Pass 1 has since 0 (no Clean again): the row is filed against it.
+  expect(w.btposts[0]).toMatchObject({ site_id: 'S1', since: 0, kind: 'posted', by_name: 'Alex Test' });
+  // The Copy rows still work afterwards: Title copies its exact value.
+  await btCopy(page, 'title').click();
+  await expect.poll(() => copiedList(page)).toEqual(['Snow removal - sidewalks']);
+});
+
+test('For BT posted: Not posted sends posted:false and the line is gone from the window and the card, BT posted offered again', async ({ page }) => {
+  const w = BTP_WORLD();
+  const calls = await openStorm(page, w, { token: 'tok-alex' });
+  await openRoute(page, 'R1');
+  await openBt(page);
+  await page.click('#bt_posted');
+  await expect(page.locator('#bt_postedline')).toBeVisible();
+  await page.click('#bt_unpost');
+  await expect(page.locator('#bt_posted')).toBeVisible();
+  await expect(page.locator('#bt_postedline')).toHaveCount(0);
+  await expect(btpCard(page)).toHaveCount(0);
+  expect(btpCalls(calls).map((c) => c.body.posted)).toEqual([true, false]);
+  expect(btpCalls(calls)[1].body.site_id).toBe('S1');
+  // Two rows: posted then unposted (the newest decides).
+  expect(w.btposts.map((r) => r.kind)).toEqual(['posted', 'unposted']);
+});
+
+test('For BT posted: another phone sees the mark after its next poll and loses it after the first takes it back; a reset leaves one copy of each row', async ({ page, browser }) => {
+  // Alex posts on his phone; Jordan's phone (crew, same route) polls: his card reads the line. Alex takes it back; Jordan's next poll drops it.
+  // Then the server's BtPosts is replaced by one different row (a hand edit; fewer rows than Jordan's cursor, so the reply says reset): Jordan holds
+  // exactly that one row, B-7, and its line, and not the two he held before.
+  const w = BTP_WORLD();
+  await openStorm(page, w, { token: 'tok-alex' });
+  await openRoute(page, 'R1');
+  await openBt(page);
+  const jordan = await browser.newContext({ timezoneId: 'America/Anchorage', viewport: { width: 390, height: 844 } });
+  try {
+    const p2 = await jordan.newPage();
+    await openStorm(p2, w, { token: 'tok-jordan' });
+    await expect(btpCard(p2)).toHaveCount(0);
+    await page.click('#bt_posted');
+    await expect(page.locator('#bt_postedline')).toBeVisible();
+    await pollNow(p2);
+    await expect(btpCard(p2)).toBeVisible();
+    await expect(btpCard(p2)).toHaveText('BT posted · Alex Test · 7:50 AM');
+    await page.click('#bt_unpost');
+    await expect(page.locator('#bt_posted')).toBeVisible();
+    await pollNow(p2);
+    await expect(btpCard(p2)).toHaveCount(0);
+    expect(await btpIds(p2)).toEqual(['B-1', 'B-2']);
+    w.btposts = [btpRow(7, { by_name: 'Alex Test', by_key: 'C01', at: '2026-10-03T07:20:00.000-08:00' })];
+    await pollNow(p2);
+    await expect(btpCard(p2)).toHaveText('BT posted · Alex Test · 7:20 AM');
+    expect(await btpIds(p2)).toEqual(['B-7']);
+  } finally { await jordan.close(); }
+});
+
+test('For BT posted: Clean again starts a new unposted pass, and its window says to post the pass first only while that pass has no mark', async ({ page }) => {
+  // Pass 1 has no mark: the Clean again window reads "Post pass 1 in BT first if it isn't posted yet." Alex posts pass 1 (since 0); now the window
+  // has no such line. Yes: the Clean again row is seq 3 (the log held 1 and 2), so pass 2 has since 3: no line on the card, BT posted offered
+  // again, and a post there is filed with since 3 and reads in its own right.
+  const w = BTP_WORLD();
+  await openStorm(page, w, { token: 'tok-alex' });
+  await openRoute(page, 'R1');
+  await page.click('[data-again="S1"]');
+  await expect(page.locator('#dlgIn')).toContainText("Post pass 1 in BT first if it isn't posted yet.");
+  await expect(page.locator('#dlgIn')).not.toContainText('Copy for BT');
+  await page.click('#dlgClose');
+  await openBt(page);
+  await page.click('#bt_posted');
+  await expect(btpCard(page)).toBeVisible();
+  await page.click('#dlgClose');
+  await page.click('[data-again="S1"]');
+  await expect(page.locator('#dlgIn')).toContainText('Clean PAC again?');
+  await expect(page.locator('#dlgIn')).not.toContainText('in BT first');
+  await page.click('#ag_yes');
+  await expect(page.locator('[data-passline="S1"]')).toContainText('Pass 2 · Clean again');
+  await expect(btpCard(page)).toHaveCount(0);
+  await openBt(page);
+  await expect(page.locator('#bt_posted')).toBeVisible();
+  await expect(page.locator('#bt_postedline')).toHaveCount(0);
+  await page.click('#bt_posted');
+  await expect(btpCard(page)).toBeVisible();
+  expect(w.btposts.map((r) => r.since)).toEqual([0, 3]);
+});
+
+test('For BT posted: with no storm open the rows copy, and there is no BT posted button and no posted line', async ({ page }) => {
+  await stubClipboard(page);
+  const w = BTP_WORLD();
+  w.btposts = [btpRow(1)];
+  w.storms.push({ id: 'ST-2', seq: 2, kind: 'end', storm_id: 'ST-1', at: '2026-10-03T07:40:00.000-08:00', by_name: 'Matthew' });
+  await openStorm(page, w, { token: 'tok-alex' });
+  await expect(page.locator('#stormhead')).toHaveText('No storm open');
+  await openRoute(page, 'R1');
+  await openBt(page);
+  await btCopy(page, 'title').click();
+  await expect.poll(() => copiedList(page)).toEqual(['Snow removal - sidewalks']);
+  await expect(page.locator('#bt_posted')).toHaveCount(0);
+  await expect(page.locator('#bt_postedline')).toHaveCount(0);
+  await expect(page.locator('#bt_unpost')).toHaveCount(0);
+  await expect(btpCard(page)).toHaveCount(0);
+});
+
+test('For BT posted: a refusal shows the server\'s words with no line and no Retry', async ({ page }) => {
+  // Jordan is on the fresh post but the Board has nobody on a route here (no moves): the fake's gate refuses "That site is not on your route"
+  // (forbidden: no Retry), and nothing is written.
+  const w = stormWorld(); w.log = BT_BASE().log;
+  await openStorm(page, w, { token: 'tok-jordan' });
+  await openBt(page);
+  await page.click('#bt_posted');
+  await expect(page.locator('#bt_foot')).toContainText('Not saved: That site is not on your route');
+  await expect(page.locator('#bt_foot [data-retry]')).toHaveCount(0);
+  await expect(page.locator('#bt_postedline')).toHaveCount(0);
+  await expect(btpCard(page)).toHaveCount(0);
+  expect(w.btposts || []).toHaveLength(0);
+});
+
+test('For BT posted: a lost signal shows Not saved with Retry, and the retry writes the row once', async ({ page }) => {
+  const net = { down: true }, w = BTP_WORLD();
+  const calls = await openStorm(page, w, { token: 'tok-alex', abortIf: (b) => net.down && b.action === 'btPosted' });
+  await openRoute(page, 'R1');
+  await openBt(page);
+  await page.click('#bt_posted');
+  await expect(page.locator('#bt_foot')).toContainText('Not saved: no signal');
+  await expect(page.locator('#bt_foot [data-retry]')).toBeVisible();
+  await expect(page.locator('#bt_postedline')).toHaveCount(0);
+  expect(w.btposts || []).toHaveLength(0);
+  net.down = false;
+  await page.click('#bt_foot [data-retry]');
+  await expect(page.locator('#bt_postedline')).toContainText('BT posted · Alex Test · 7:50 AM');
+  await expect(page.locator('#bt_foot')).not.toContainText('Not saved');
+  expect(btpCalls(calls)).toHaveLength(2);
+  expect(w.btposts).toHaveLength(1);
+});
+
+test('For BT posted: a server that sends no btposts (boardbulk-1) still opens the panel and copies, with no page error', async ({ page }) => {
+  // New phone, old server: getShiftLog has no btposts, no cursor.btposts, no reset.btposts. It is treated as no rows: nothing throws.
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  await stubClipboard(page);
+  await openStorm(page, BTP_WORLD(), { token: 'tok-alex', fake: { noBtposts: true, version: 'boardbulk-1' } });
+  await openRoute(page, 'R1');
+  await openBt(page);
+  await btCopy(page, 'title').click();
+  await expect.poll(() => copiedList(page)).toEqual(['Snow removal - sidewalks']);
+  expect((await phoneState(page)).btposts).toEqual([]);
+  await expect(btpCard(page)).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('For BT posted: a mark leaves the site\'s times line, walk rows and Arrived buttons exactly as they are', async ({ page, browser }) => {
+  // Two worlds that differ only by a BtPosts row from Jordan: the card's HTML, with the [data-btposted] element taken out, is identical.
+  // Both hold Arrived at 6:20 AM (a times line), Cleared Main entry and Checked Heated walk (walk rows).
+  const build = (marked) => {
+    const w = BTP_WORLD();
+    w.log.push(logRow(3, 'S1', '*', 'arrived', 'Alex Test', { at: '2026-10-03T06:20:00.000-08:00' }));
+    if (marked) w.btposts = [btpRow(1)];
+    return w;
+  };
+  const cardHtml = (p) => p.evaluate(() => { const c = document.querySelector('[data-shiftsite="S1"]').cloneNode(true); c.querySelectorAll('[data-btposted]').forEach((e) => e.remove()); return c.outerHTML; });
+  await openStorm(page, build(true), { token: 'tok-alex' });
+  await openRoute(page, 'R1');
+  await expect(btpCard(page)).toHaveText('BT posted · Jordan Demo · 7:10 AM');
+  const withMark = await cardHtml(page);
+  const other = await browser.newContext({ timezoneId: 'America/Anchorage', viewport: { width: 390, height: 844 } });
+  try {
+    const p2 = await other.newPage();
+    await openStorm(p2, build(false), { token: 'tok-alex' });
+    await openRoute(p2, 'R1');
+    await expect(btpCard(p2)).toHaveCount(0);
+    const without = await cardHtml(p2);
+    expect(withMark).toContain('Cleared');
+    expect(withMark).toContain('6:20 AM');
+    expect(withMark).toBe(without);
+  } finally { await other.close(); }
+});
+
+// R5: a copy tick is keyed by site, storm, pass, row and value, and the tick map is emptied on sign-out.
+test('For BT posted: R5 after Clean again a row whose value did not change (Title) is not ticked: the tick belongs to the pass', async ({ page }) => {
+  // Alex ticks Title ("Snow removal - sidewalks") in pass 1. Clean again makes pass 2: Title's value is the same text, but the tick was for pass 1, so
+  // the row reads Copy, not Copy ✓.
+  await stubClipboard(page);
+  await openStorm(page, BTP_WORLD(), { token: 'tok-alex' });
+  await openRoute(page, 'R1');
+  await openBt(page);
+  await btCopy(page, 'title').click();
+  await expect(btCopy(page, 'title')).toHaveText('Copy ✓');
+  await page.click('#dlgClose');
+  await openBt(page);
+  await expect(btCopy(page, 'title')).toHaveText('Copy ✓');   // same pass: the tick is still there
+  await page.click('#dlgClose');
+  await page.click('[data-again="S1"]');
+  await page.click('#ag_yes');
+  await expect(page.locator('[data-passline="S1"]')).toContainText('Pass 2');
+  await openBt(page);
+  await expect(btRow(page, 'title').locator('.bt-val')).toHaveText('Snow removal - sidewalks');
+  await expect(btCopy(page, 'title')).toHaveText('Copy');
+  await expect(btCopy(page, 'title')).not.toHaveAttribute('data-copied', '1');
+});
+
+test('For BT posted: R5 with no storm open a tick still works (the storm part of the key is empty)', async ({ page }) => {
+  await stubClipboard(page);
+  const w = BTP_WORLD();
+  w.storms.push({ id: 'ST-2', seq: 2, kind: 'end', storm_id: 'ST-1', at: '2026-10-03T07:40:00.000-08:00', by_name: 'Matthew' });
+  await openStorm(page, w, { token: 'tok-alex' });
+  await openRoute(page, 'R1');
+  await openBt(page);
+  await btCopy(page, 'title').click();
+  await expect(btCopy(page, 'title')).toHaveText('Copy ✓');
+  await page.click('#dlgClose');
+  await openBt(page);
+  await expect(btCopy(page, 'title')).toHaveText('Copy ✓');
+});
+
+test('For BT posted: R5 signing out and in again empties the ticks', async ({ page }) => {
+  // Matthew ticks Title, signs out, signs in again on the same page (nothing reloads): the window opens with no tick.
+  await stubClipboard(page);
+  const inv = (p) => (p.action === 'getProfiles' ? { profiles: PROFILES }
+    : p.action === 'verifyPin' && p.id === '1' && p.pin === '1111' ? { valid: true, success: true, id: 1, name: 'Matthew', status: 'approved', token: 'tok-matt' } : { valid: false, attemptsLeft: 4 });
+  await open(page, { token: 'tok-matt', snow: fakeSnow(BTP_WORLD()), clockAt: STORM_CLOCK, inv });
+  await page.click('nav [data-tab="storm"]');
+  await openRoute(page, 'R1');
+  await openBt(page);
+  await btCopy(page, 'title').click();
+  await expect(btCopy(page, 'title')).toHaveText('Copy ✓');
+  await page.click('#dlgClose');
+  await page.click('#signout');
+  await expect(page.locator('#signin')).toBeVisible();
+  await page.selectOption('#si_who', '1');
+  await page.fill('#si_pin', '1111');
+  await page.click('#si_go');
+  await page.click('nav [data-tab="storm"]');
+  await openRoute(page, 'R1');
+  await openBt(page);
+  await expect(btRow(page, 'title').locator('.bt-val')).toHaveText('Snow removal - sidewalks');
+  await expect(btCopy(page, 'title')).toHaveText('Copy');
+  await expect(btCopy(page, 'title')).not.toHaveAttribute('data-copied', '1');
+});
+
 test('a crew member has For BT (a member of a posted route, not only its lead)', async ({ page }) => {
   // Jordan (C03) is a member of R1 in the fresh post: he has For BT on PAC, the lead's button no longer being the only way in.
   await openStorm(page, stormWorld());
@@ -5145,7 +5456,7 @@ test('every bootstrap asks for the slim reply: at sign-in, and the reload after 
     if (b.action === 'saveSite' && first) {
       first = false;
       state.sites = state.sites.map((s) => (s.id === 'S1' ? { ...s, rev: 2, notes: 'theirs' } : s));
-      return { ok: false, code: 'conflict', reason: 'Someone changed this since you opened it. Reload and try again.', version: 'noattach-1', action: b.action };
+      return { ok: false, code: 'conflict', reason: 'Someone changed this since you opened it. Reload and try again.', version: 'btpanel-1', action: b.action };
     }
     return base(b);
   } });
@@ -5159,7 +5470,7 @@ test('every bootstrap asks for the slim reply: at sign-in, and the reload after 
   const sent = base.replies.filter((r) => r.body.action === 'bootstrap').map((r) => r.reply);
   expect(sent).toHaveLength(2);
   for (const r of sent) { expect(r.points).toEqual({}); expect(JSON.stringify(r)).not.toContain('"ring"'); } // world() has no zones: no points
-  await expect(page.locator('#verwarn')).toBeHidden(); // stormcontrols-1 is the version the app expects
+  await expect(page.locator('#verwarn')).toBeHidden(); // btpanel-1 is the version the app expects
 });
 
 test('the forecast point is the server\'s point: the slim sign-in carries no outline, and the hint still comes from where Main entry is', async ({ page }) => {
@@ -13416,7 +13727,7 @@ function pushWorld(box) {
     if (b.action === 'saveSite' && first) {
       first = false;
       state.sites = state.sites.map((s) => (s.id === 'S1' ? { ...s, rev: 2, notes: 'theirs' } : s));
-      return { ok: false, code: 'conflict', reason: 'Someone changed this since you opened it. Reload and try again.', version: 'noattach-1', action: b.action };
+      return { ok: false, code: 'conflict', reason: 'Someone changed this since you opened it. Reload and try again.', version: 'btpanel-1', action: b.action };
     }
     const r = base(b);
     if (b.action === 'bootstrap' && r.ok && box.withPush) Object.assign(r, { push_key: box.key, push_ids: box.ids });

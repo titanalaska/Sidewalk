@@ -574,3 +574,5 @@ header #who{flex:1 1 auto;min-width:0;text-align:left}
 #bt_panel .bt-val{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #bt_panel .bt-row .typed-mark{flex:0 1 auto;font-size:13px;color:var(--muted)}
 #bt_panel .bt-copy{flex:none;margin-left:0}
+.bt-posted{margin:6px 0;font-size:14px;font-weight:600;color:var(--muted)}
+#bt_foot{margin-top:8px}

@@ -623,9 +623,16 @@ function fakeSnow(state, opts = {}) {
         const r = body.record, errs = [];
         if (r.callout_in != null && !(typeof r.callout_in === 'number' && r.callout_in > 0 && r.callout_in <= 24)) errs.push('Callout depth is inches, more than 0 and at most 24');
         if (r.day_rank != null && !(Number.isInteger(r.day_rank) && r.day_rank >= 1 && r.day_rank <= 99)) errs.push('Day rank is a whole number from 1 to 99');
+        // BT job name (btpanel-1, roster.js validate): text, at most 120 after trimming.
+        if (r.bt_job != null && !(typeof r.bt_job === 'string' && r.bt_job.trim().length <= 120)) errs.push('BT job name must be short text');
         if (errs.length) return { ok: false, code: 'invalid', reason: errs.join('; '), ...v };
       }
       const rec = { ...body.record, rev: (body.record.rev || 0) + 1 };
+      // The real write_: bt_job is stored trimmed; left out (or null) it keeps what is stored, and a site that never had one gets no key.
+      if (tab === 'sites') {
+        if (rec.bt_job == null) { const cur = state[tab].find((x) => x.id === rec.id); if (cur && typeof cur.bt_job === 'string') rec.bt_job = cur.bt_job; else delete rec.bt_job; }
+        else rec.bt_job = rec.bt_job.trim();
+      }
       // The real saveSite: a site is saved with both unit keys (missing = blank, trimmed, text).
       if (tab === 'sites') rec.units = { bobcat: String(((body.record.units || {}).bobcat) || '').trim(), snowrator: String(((body.record.units || {}).snowrator) || '').trim() };
       // A fresh id per new record, as the real backend does (one fixed id let a
@@ -4478,6 +4485,128 @@ test('the lead copies a site\'s BT note and sees the times to copy', async ({ pa
   // Nothing is sent anywhere: copying makes no server call.
   expect(calls.filter((c) => !['bootstrap', 'getShiftLog', 'getPost', 'getZones'].includes(c.body.action))).toEqual([]);
 });
+// ---------------- For BT job (btpanel-1, 11/18/26): the BT job name box in Matt's site editor ----------------
+// A site may carry bt_job (BuilderTrend's own name for the job, text, trimmed, at most 120). Matt sets it in the site editor; the editor sends
+// it on every Save (the trimmed box), so clearing the box sends ''. The fake mirrors the server (roster.js validate + Code.js write_):
+// not text or longer than 120 after trimming -> invalid "BT job name must be short text"; text is stored trimmed; null/missing keeps what
+// is stored; a site that never had one gets no key. Fixture: PAC (S1) has no bt_job and no address; TUDOR-TRANSIT (S2) has bt_job below.
+const BTJ = '26 - TEST - 100 Example St';
+const BTJ_LABEL = 'BT job name (as BuilderTrend lists it), blank if not set';
+const btjWorld = () => {
+  const w = world();
+  w.sites = [{ id: 'S1', name: 'PAC', rev: 1 }, { id: 'S2', name: 'TUDOR-TRANSIT', rev: 1, bt_job: BTJ }];
+  return w;
+};
+const btjEdit = async (page, w, id = 'S1') => {
+  const calls = await open(page, { token: 'tok-matt', snow: fakeSnow(w) });
+  await page.click('nav [data-tab="sites"]');
+  await page.click('[data-edit="site:' + id + '"]');
+  await expect(page.locator('#s_btjob')).toBeVisible();
+  return calls;
+};
+const btjSaves = (calls) => calls.filter((c) => c.body.action === 'saveSite');
+
+test('For BT job: the editor has the labelled box under Customer, 120 characters at most, empty for a site that never had one (never "undefined")', async ({ page }) => {
+  await btjEdit(page, btjWorld(), 'S1');
+  // PAC has no bt_job key at all: the box is empty, and no "undefined" is drawn anywhere in the editor.
+  await expect(page.locator('#s_btjob')).toHaveValue('');
+  await expect(page.locator('#dlgIn')).not.toContainText('undefined');
+  await expect(page.locator('#s_btjob')).toHaveAttribute('maxlength', '120');
+  await expect(page.locator('label:has-text("BT job name")')).toHaveText(BTJ_LABEL);
+  // Order worked on paper: Name, Address, Customer, then the BT job box, then Needs clearance.
+  const ids = await page.locator('#dlgIn input').evaluateAll((els) => els.map((e) => e.id));
+  expect(ids.slice(0, 5)).toEqual(['s_name', 's_addr', 's_cust', 's_btjob', 's_clear']);
+});
+
+test('For BT job: a site that has one shows it in the box', async ({ page }) => {
+  await btjEdit(page, btjWorld(), 'S2');
+  await expect(page.locator('#s_btjob')).toHaveValue(BTJ);
+});
+
+test('For BT job: Save sends bt_job trimmed, and reopening the editor shows it', async ({ page }) => {
+  const calls = await btjEdit(page, btjWorld(), 'S1');
+  // Typed with a space each side; the body must carry the text with the spaces cut: '26 - TEST - 100 Example St'.
+  await page.fill('#s_btjob', '  ' + BTJ + '  ');
+  await page.click('#s_save');
+  await expect.poll(() => btjSaves(calls).length).toBe(1);
+  expect(btjSaves(calls)[0].body.record.bt_job).toBe(BTJ);
+  await expect(page.locator('#s_btjob')).toBeHidden();
+  await page.click('[data-edit="site:S1"]');
+  await expect(page.locator('#s_btjob')).toHaveValue(BTJ);
+});
+
+test('For BT job: clearing the box and saving sends an empty bt_job', async ({ page }) => {
+  const calls = await btjEdit(page, btjWorld(), 'S2');
+  await expect(page.locator('#s_btjob')).toHaveValue(BTJ);
+  await page.fill('#s_btjob', '');
+  await page.click('#s_save');
+  await expect.poll(() => btjSaves(calls).length).toBe(1);
+  // '' is sent (not left out, not null), so the server clears it; the stored site then reads empty.
+  expect(btjSaves(calls)[0].body.record.bt_job).toBe('');
+  await page.click('[data-edit="site:S2"]');
+  await expect(page.locator('#s_btjob')).toHaveValue('');
+});
+
+test('For BT job: saving another field of a site that has one sends the same bt_job back (nothing is lost)', async ({ page }) => {
+  const calls = await btjEdit(page, btjWorld(), 'S2');
+  await page.fill('#s_cust', 'MOA');
+  await page.click('#s_save');
+  await expect.poll(() => btjSaves(calls).length).toBe(1);
+  expect(btjSaves(calls)[0].body.record.bt_job).toBe(BTJ);
+  expect(btjSaves(calls)[0].body.record.customer).toBe('MOA');
+});
+
+test('For BT job: a bad value is refused and the editor shows the server\'s words', async ({ page }) => {
+  const calls = await btjEdit(page, btjWorld(), 'S1');
+  // The box stops typing at 120; take the limit off to send 121 characters, one past the server's 120.
+  await page.evaluate(() => document.getElementById('s_btjob').removeAttribute('maxlength'));
+  await page.fill('#s_btjob', 'x'.repeat(121));
+  await page.click('#s_save');
+  await expect.poll(() => btjSaves(calls).length).toBe(1);
+  await expect(page.locator('#s_err')).toBeVisible();
+  await expect(page.locator('#s_err')).toContainText('BT job name must be short text');
+  await expect(page.locator('#s_btjob')).toBeVisible();   // still open: nothing saved
+  // Exactly 120 (after trimming) is accepted: 118 x's with a space each side trims to 118.
+  await page.fill('#s_btjob', ' ' + 'y'.repeat(118) + ' ');
+  await page.click('#s_save');
+  await expect.poll(() => btjSaves(calls).length).toBe(2);
+  expect(btjSaves(calls)[1].body.record.bt_job).toBe('y'.repeat(118));
+  await expect(page.locator('#s_btjob')).toBeHidden();
+});
+
+// These two read the Job Name row's TEXT in the For BT window, which SnowBtNote.jobHint writes. While jobHint is the stub they are RED (R6).
+test('For BT job: the Job Name row reads the pick text once Matt has saved the name (needs jobHint)', async ({ page }) => {
+  const w = BT_BASE();
+  w.sites = [{ id: 'S1', name: 'PAC', address: '100 Example St', rev: 1 }, { id: 'S2', name: 'TUDOR-TRANSIT', rev: 1 }];
+  await openStorm(page, w, { token: 'tok-matt' });
+  await page.click('nav [data-tab="sites"]');
+  await page.click('[data-edit="site:S1"]');
+  await page.fill('#s_btjob', BTJ);
+  await page.click('#s_save');
+  await expect(page.locator('#s_btjob')).toBeHidden();
+  await page.click('nav [data-tab="storm"]');
+  await openRoute(page, 'R1');
+  await openBt(page);
+  // Worked on paper: bt_job = '26 - TEST - 100 Example St' -> the row reads 'pick: ' + that.
+  await expect(btRow(page, 'job').locator('.bt-val')).toHaveText('pick: 26 - TEST - 100 Example St');
+});
+
+test('For BT job: clearing the name puts the Job Name row back to the name and address fallback (needs jobHint)', async ({ page }) => {
+  const w = BT_BASE();
+  w.sites = [{ id: 'S1', name: 'PAC', address: '100 Example St', bt_job: BTJ, rev: 1 }, { id: 'S2', name: 'TUDOR-TRANSIT', rev: 1 }];
+  await openStorm(page, w, { token: 'tok-matt' });
+  await page.click('nav [data-tab="sites"]');
+  await page.click('[data-edit="site:S1"]');
+  await page.fill('#s_btjob', '');
+  await page.click('#s_save');
+  await expect(page.locator('#s_btjob')).toBeHidden();
+  await page.click('nav [data-tab="storm"]');
+  await openRoute(page, 'R1');
+  await openBt(page);
+  // Worked on paper: no bt_job, name 'PAC', address '100 Example St' -> 'pick the job for: PAC, 100 Example St'.
+  await expect(btRow(page, 'job').locator('.bt-val')).toHaveText('pick the job for: PAC, 100 Example St');
+});
+
 // ---------------- For BT posted (btpanel-1, 11/18/26): the BT posted mark ----------------
 // The foot of the For BT window: a photo reminder, and BT posted (one btPosted call). Once it lands the site reads "BT posted · name · time" in the
 // window and on the site's card on the Storm tab, for everyone, and Not posted takes it back. A mark belongs to the site's CURRENT pass: Clean again

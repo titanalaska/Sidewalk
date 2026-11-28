@@ -9568,27 +9568,26 @@ test("print sheets: a 12-site route's table prints on at most 2 Letter portrait 
   for (const b of boxes) expect(b).toEqual([612, 792]);   // Letter portrait in points
 });
 
-// Room to circle and write (11/19/26): on paper the table is 11 in - 1 in of margins = 10 in = 960 CSS px wide. At that width,
-// in print media, every Equipment cell is at least 2.5 in (240 px) and its first line (Bobcat, the unit and the five attachments)
-// stays on one line: its height is under one and a half lines.
-test('route lists: the Equipment cell is wide enough to circle and write on', async ({ page }) => {
+// Room to circle and write (Matt 11/28/26: Bobcat and Snowrator columns): on paper the table is 11 in - 1 in of margins = 10 in = 960
+// CSS px wide. At that width, in print media, every Bobcat and Snowrator cell has a blank under Operator: at least 1.4 in (134 px)
+// long, and no word to circle breaks across two lines.
+test('route lists: the Bobcat and Snowrator cells have a blank 1.4 in long and no circle word splits', async ({ page }) => {
   await stubPrint(page);
   await page.setViewportSize({ width: 960, height: 700 });
   await openStorm(page, bigRouteWorld(), { token: 'tok-matt' });
   await page.click('#printRouteLists');
   await expect(page.locator('#printsheets .rl-page').nth(0).locator('.rl-site')).toHaveCount(12);
   await page.emulateMedia({ media: 'print' });
-  const cells = await page.locator('#printsheets .rl-page').nth(0).locator('td.rl-equip').evaluateAll((tds) => tds.map((td) => {
-    const first = td.querySelector('.rl-eqline'), cs = getComputedStyle(first);
-    const line = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.2;
+  const cells = await page.locator('#printsheets .rl-page').nth(0).locator('tr.rl-site td.rl-equip').evaluateAll((tds) => tds.map((td) => {
+    const blank = td.querySelector('.rl-line');
     // A word to circle never breaks across two lines (one line box = one client rect for an inline span).
     const split = [...td.querySelectorAll('.rl-pick')].filter((s) => s.getClientRects().length > 1).map((s) => s.textContent);
-    return { width: td.getBoundingClientRect().width, firstH: first.getBoundingClientRect().height, line, split };
+    return { cls: td.className, blank: blank ? blank.getBoundingClientRect().width : 0, split };
   }));
-  expect(cells.length).toBe(12);
+  expect(cells.length).toBe(24);   // 12 sites x (Bobcat, Snowrator)
+  expect(cells.filter((c) => c.cls.includes('rl-bobcat')).length).toBe(12);
   for (const c of cells) {
-    expect(c.width).toBeGreaterThanOrEqual(240);
-    expect(c.firstH).toBeLessThan(c.line * 1.5);
+    expect(c.blank).toBeGreaterThanOrEqual(134);
     expect(c.split).toEqual([]);
   }
 });
@@ -9676,20 +9675,21 @@ test('route lists: in Spanish the labels are Spanish and the site name is not', 
   // One line per site (11/14/26): the columns head the table once.
   const head = n2.locator('.rl-table thead');
   // Route sheet columns (11/19/26): Shoveled, Ice melt (bags), Sand (buckets), Equipment; Treated and Materials used are gone.
-  for (const es of ['Listo', 'Paleado', 'Entrada:', 'Salida:', 'Derretidor de hielo (bolsas)', 'Arena (cubetas)', 'Equipo']) await expect(head).toContainText(es);
+  for (const es of ['Listo', 'Paleado', 'Entrada:', 'Salida:', 'Derretidor de hielo (bolsas)', 'Arena (cubetas)', 'Nieve (pulg)', 'Bobcat', 'Snowrator']) await expect(head).toContainText(es);
   await expect(head).not.toContainText('Tratado');
   await expect(head).not.toContainText('Materiales usados');
   // The Equipment cell: its words in Spanish, the brand names as typed. The machines spec (11/24/26) circles only Snowblower and
   // Bucket on a Bobcat: Plow (Arado), Box (Caja) and Sweepster are off the paper.
-  const equip = n2.locator('td.rl-equip').first();
-  for (const es of ['Cucharón', 'Soplador de nieve', 'Operador:', 'Soplador de empuje', 'Bobcat', 'Snowrator']) await expect(equip).toContainText(es);
-  for (const gone of ['Arado', 'Caja', 'Sweepster']) await expect(equip).not.toContainText(gone);
+  const bobcat = n2.locator('td.rl-bobcat').first(), snowrator = n2.locator('td.rl-snowrator').first();
+  for (const es of ['Cucharón', 'Soplador de nieve', 'Operador:']) await expect(bobcat).toContainText(es);
+  for (const es of ['Soplador de empuje', 'Operador:']) await expect(snowrator).toContainText(es);
+  for (const gone of ['Arado', 'Caja', 'Sweepster']) await expect(bobcat).not.toContainText(gone);
   await expect(n10).toContainText('Cuadrilla:');
   await expect(n10).toContainText('Todavía no hay recorridos dibujados.');
   // The English is gone from the labels; the data stays as typed.
   const body = await page.locator('#printsheets').innerText();
   for (const en of ['Date:', 'Lead:', 'Crew:', 'Materials', 'In:', 'Out:', 'No walks drawn yet', 'check only', 'Done', 'Treated',
-    'Shoveled', 'Ice melt', 'Equipment', 'buckets', 'Bucket', 'Snowblower', 'Plow', 'Operator', 'Walk-behind']) expect(body).not.toContain(en);
+    'Shoveled', 'Ice melt', 'Snow (in)', 'Equipment', 'buckets', 'Bucket', 'Snowblower', 'Plow', 'Operator', 'Walk-behind']) expect(body).not.toContain(en);
   await expect(n2).toContainText('PAC');
   await expect(n10).toContainText('Lead Yard');
   await expect(n2).toContainText('Heated walk');

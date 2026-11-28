@@ -234,6 +234,7 @@ const NOT_SHOWN = {
   'Municipality of Anchorage': 'the site map\'s photo credit: a proper noun',
   'Shovel Command': 'the app\'s name (index.html\'s header, lib/share.js\'s share title): a name is never translated',
   'rl-write rl-amount': 'two CSS class names (lib/routelist.js)',
+  'rl-write rl-snow': 'two CSS class names (lib/routelist.js)',
   'px system-ui, -apple-system, sans-serif': 'a canvas font (lib/crewcardsui.js)',
   '700 44px system-ui, sans-serif': 'a canvas font (lib/crewcardsui.js)',
   '400 24px system-ui, sans-serif': 'a canvas font (lib/crewcardsui.js)',

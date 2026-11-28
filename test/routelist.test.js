@@ -135,9 +135,11 @@ test('page: the heading, a blank date (never a real one), the crew lines', () =>
 // A big route prints on two landscape pages since the route sheet columns (Matt 11/19/26), and a loose page 2 must still say
 // whose it is (final review, 11/19/26). A browser repeats a table's <thead> on every printed page, so the route name, the Date
 // blank and the Lead / Crew lines are the FIRST row of the thead: one cell spanning every column. By hand: N2 has a curb item
-// -> 9 column headers in the second row, so colspan="9"; with the curbs taken away (the heated-only case) -> 8.
+// -> 11 column headers in the second row (site, Done, Shoveled, Curbs done, In:, Out:, Snow (in), Ice melt, Sand, Bobcat,
+// Snowrator), so colspan="11"; with the curbs taken away (the heated-only case) -> 10. (Matt 11/28/26: Snow (in) and the
+// Equipment column split in two each added one to the 8 + curbs of before.)
 test('page: the route name, date and crew head the table, so every printed page carries them', () => {
-  for (const [o, cols] of [[mk(), 9], [(() => { const x = mk(); x.zones = x.zones.filter((z) => !['Z1', 'Z3', 'Z4'].includes(z.id)); return x; })(), 8]]) {
+  for (const [o, cols] of [[mk(), 11], [(() => { const x = mk(); x.zones = x.zones.filter((z) => !['Z1', 'Z3', 'Z4'].includes(z.id)); return x; })(), 10]]) {
     const h = RouteList.pageHtml(RouteList.pages(o)[0], (s) => s);
     const head = h.slice(h.indexOf('<thead>'), h.indexOf('</thead>'));
     const rows = head.split('<tr').slice(1);
@@ -199,15 +201,15 @@ test('page: notes are escaped and keep their line break; names and address are e
 //                                                -> Done box, Shoveled box, Curbs box;
 //                                                   "★ Priority: Front walk", "Heated, check only: Entry pad", the curb line.
 //   Boxes 2 + 3 = 5 (the same total as before by coincidence: Shoveled took Treated's place, so the headers are checked
-//   too). Headers: the site column (no word), Done, Shoveled, Curbs done, In:, Out:, Ice melt (bags), Sand (buckets),
-//   Equipment = 9, in that order.
+//   too). Headers: the site column (no word), Done, Shoveled, Curbs done, In:, Out:, Snow (in), Ice melt (bags),
+//   Sand (buckets), Bobcat, Snowrator = 11, in that order (11/28/26: Snow (in) after Out:, Equipment split in two).
 test('page: one row per site; Done and Shoveled always, Curbs done only with curbs; only the walks that need a word', () => {
   const h = html(0);
   assert.equal(count(h, 'class="rl-site"'), 2);
-  assert.equal(count(h, '</th>'), 10); // 9 column headers + the heading cell that spans them
+  assert.equal(count(h, '</th>'), 12); // 11 column headers + the heading cell that spans them
   assert.ok(!h.includes('Treated') && !h.includes('Materials used'));
   const head = h.slice(h.indexOf('<thead>'), h.indexOf('</thead>'));
-  const order = ['>Done<', '>Shoveled<', '>Curbs done<', '>In:<', '>Out:<', '>Ice melt (bags)<', '>Sand (buckets)<', '>Equipment<'].map((w) => head.indexOf(w));
+  const order = ['>Done<', '>Shoveled<', '>Curbs done<', '>In:<', '>Out:<', '>Snow (in)<', '>Ice melt (bags)<', '>Sand (buckets)<', '>Bobcat<', '>Snowrator<'].map((w) => head.indexOf(w));
   assert.ok(order.every((at) => at > 0), 'every header is there: ' + order);
   assert.deepEqual(order, order.slice().sort((a, b) => a - b), 'headers in order');
   assert.equal(count(h, 'class="rl-box"'), 5);
@@ -228,13 +230,13 @@ test('page: one row per site; Done and Shoveled always, Curbs done only with cur
 });
 
 // By hand: take Alpha Court's Front walk and both curb zones away, so its only walk is Entry pad (heated). Nothing on the page
-// is a curb item -> no Curbs done column (8 headers). Shoveled is a box at every site, a heated-only one too (snow can still be
+// is a curb item -> no Curbs done column (10 headers). Shoveled is a box at every site, a heated-only one too (snow can still be
 // shoveled off it; Matt approved 11/19/26): Zeta Lot Done + Shoveled = 2, Alpha Court Done + Shoveled = 2. 4 boxes, no "—".
 test('page: a heated-only site still gets a Shoveled box; a route with no curbs has no Curbs done column', () => {
   const o = mk();
   o.zones = o.zones.filter((z) => !['Z1', 'Z3', 'Z4'].includes(z.id));
   const h = RouteList.pageHtml(RouteList.pages(o)[0], (s) => s);
-  assert.equal(count(h, '</th>'), 9); // 8 column headers + the heading cell
+  assert.equal(count(h, '</th>'), 11); // 10 column headers + the heading cell
   assert.ok(!h.includes('Curbs done'));
   assert.equal(count(h, 'class="rl-box"'), 4);
   assert.equal(count(h, 'class="rl-na"'), 0);
@@ -256,51 +258,59 @@ test('page: Ice melt and Sand cells are empty at every site', () => {
   }
 });
 
-// The Equipment cell (Matt, 11/19/26): words to CIRCLE, not a blank. Three lines:
-//   Bobcat <unit>: Snowblower · Bucket      (machines spec 11/24/26: only these two; no V blade, Sweepster, Plow or Box)
-//   Operator: ____
-//   Snowrator <unit>  Operator: ____    Walk-behind blower
-// A unit comes from the site's units (the Sites editor's Bobcat unit # / Snowrator unit #), trimmed; a blank one prints #___.
-// By hand: Alpha Court units { bobcat: ' BC5 ', snowrator: '' } -> "BC5" once, "#___" once (the Snowrator). Zeta Lot has no
-// units -> "#___" twice. Operator: twice per cell. Walk-behind blower once per cell. V blade nowhere.
-test('page: the Equipment cell, units from the site, V blade never', () => {
+// Bobcat and Snowrator columns (Matt 11/28/26: "the equipment column ... a little more separated with more writing space"; he picked
+// "Bobcat and Snowrator columns"). The one Equipment cell is TWO cells, Bobcat then Snowrator, the last two in the row, one item per
+// line: the unit(s) to circle (blank = #___), the words to circle, Operator:, then a blank to write on that is a bordered div
+// (class rl-line), never a run of underscores (those wrap). The Bobcat's words are Snowblower · Bucket only (machines spec
+// 11/24/26: no V blade, Sweepster, Plow or Box); the Snowrator's is the walk-behind blower. By hand, page N2:
+//   Zeta Lot has no units:           Bobcat   '#___' | 'Snowblower · Bucket'     | 'Operator:' | blank
+//                                    Snowrator '#___' | 'Walk-behind blower'     | 'Operator:' | blank
+//   Alpha Court bobcat ' BC5 ' (trimmed), snowrator '':  Bobcat 'BC5' first line; Snowrator '#___'.
+const machineCells = (row) => {
+  const cell = (cls) => { const open = '<td class="rl-equip ' + cls + '">'; const at = row.indexOf(open); assert.ok(at >= 0, cls + ' cell'); return row.slice(at + open.length, row.indexOf('</td>', at)); };
+  return { bobcat: cell('rl-bobcat'), snowrator: cell('rl-snowrator'), both: row.indexOf('rl-bobcat">') < row.indexOf('rl-snowrator">') };
+};
+const cellLines = (c) => [...c.matchAll(/<div class="([^"]*)">(.*?)<\/div>/g)].map((m) => [m[1], m[2].replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim()]);
+test('page: the Bobcat and Snowrator cells, one item per line, units from the site, V blade never', () => {
   const p = RouteList.pages(mk());
   const n2 = p.find((x) => x.name === 'N2');
   assert.deepEqual(n2.sites.map((s) => s.units), [{ bobcat: '', snowrator: '' }, { bobcat: 'BC5', snowrator: '' }]);
   const h = RouteList.pageHtml(n2, (s) => s);
-  const cellOf = (row) => row.slice(row.indexOf('class="rl-equip"'), row.indexOf('</td>', row.indexOf('class="rl-equip"')));
-  const [zeta, alpha] = h.split('class="rl-site"').slice(1).map(cellOf);
+  const [zeta, alpha] = h.split('class="rl-site"').slice(1).map(machineCells);
+  const tail = (bobWords) => [['rl-eqline', bobWords], ['rl-eqline rl-oplabel', 'Operator:'], ['rl-line', '']];
+  assert.deepEqual(cellLines(zeta.bobcat), [['rl-eqline', '#___']].concat(tail('Snowblower · Bucket')));
+  assert.deepEqual(cellLines(zeta.snowrator), [['rl-eqline', '#___']].concat(tail('Walk-behind blower')));
+  assert.deepEqual(cellLines(alpha.bobcat), [['rl-eqline', 'BC5']].concat(tail('Snowblower · Bucket')));
+  assert.deepEqual(cellLines(alpha.snowrator), [['rl-eqline', '#___']].concat(tail('Walk-behind blower')));
   for (const c of [zeta, alpha]) {
-    const at = ['>Bobcat<', '>Snowblower<', '>Bucket<', '>Snowrator<', '>Walk-behind blower<'].map((w) => c.indexOf(w));
-    assert.ok(at.every((x) => x > 0), 'every word is there: ' + at);
-    assert.deepEqual(at, at.slice().sort((a, b) => a - b), 'in order');
-    assert.equal(count(c, '>Operator:<'), 2);
-    assert.equal(count(c, '>Walk-behind blower<'), 1);
+    assert.ok(c.both, 'Bobcat before Snowrator');
+    assert.equal(count(c.bobcat, '>Operator:<'), 1);
+    assert.equal(count(c.snowrator, '>Operator:<'), 1);
+    assert.ok(!c.bobcat.includes('Walk-behind') && !c.snowrator.includes('Snowblower') && !c.snowrator.includes('Bucket'));
+    // the blank is a bordered div with nothing in it, never underscores
+    assert.ok(!c.bobcat.includes('___') || c.bobcat.includes('#___'));
+    assert.ok(!/_{4}/.test(c.bobcat) && !/_{4}/.test(c.snowrator));
+    // the machine names are the column headings, not repeated in the cells
+    assert.ok(!c.bobcat.includes('Bobcat') && !c.snowrator.includes('Snowrator'));
   }
-  assert.equal(count(alpha, '>BC5<'), 1);
-  assert.equal(count(alpha, '#___'), 1);
-  assert.ok(alpha.indexOf('>BC5<') < alpha.indexOf('>Snowblower<'), 'the Bobcat unit beside the Bobcat');
-  assert.equal(count(zeta, '#___'), 2);
   assert.ok(!h.includes('V blade') && !h.includes('V-blade'));
   assert.equal(count(h, 'class="rl-box"'), 5, 'the circle words are not boxes');
 });
 
-// Route list polish (Matt 11/26/26, "Two lines, same words"): the Equipment cell is one line shorter at every site. Line 1 is
-// the Bobcat with its operator, line 2 the Snowrator with its operator, then the walk-behind blower. By hand, tags taken out
-// and spaces closed up, on page N2 (Zeta Lot has no units; Alpha Court's Bobcat is " BC5 " -> BC5, its Snowrator blank):
-//   Zeta Lot:    'Bobcat #___: Snowblower · Bucket Operator: ________' | 'Snowrator #___ Operator: ________ · Walk-behind blower'
-//   Alpha Court: 'Bobcat BC5: Snowblower · Bucket Operator: ________'  | 'Snowrator #___ Operator: ________ · Walk-behind blower'
-test('page: the Equipment cell is two lines, the same words', () => {
-  const h = html(0);
-  const cellOf = (row) => row.slice(row.indexOf('class="rl-equip"'), row.indexOf('</td>', row.indexOf('class="rl-equip"')));
-  const [zeta, alpha] = h.split('class="rl-site"').slice(1).map(cellOf);
-  const lines = (c) => c.split('<div class="rl-eqline">').slice(1).map((l) => l.replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim());
-  const snow = 'Snowrator #___ Operator: ________ · Walk-behind blower';
-  assert.deepEqual(lines(zeta), ['Bobcat #___: Snowblower · Bucket Operator: ________', snow]);
-  assert.deepEqual(lines(alpha), ['Bobcat BC5: Snowblower · Bucket Operator: ________', snow]);
-  for (const c of [zeta, alpha]) {
-    assert.equal(count(c, 'class="rl-eqline"'), 2);
-    assert.equal(count(c, '>Operator:<'), 2);
+// Snow (in) (Matt 11/28/26): its own narrow write-in column right after Out:, before Ice melt (bags): an empty cell in every row,
+// the same write-in look as In: / Out: (class rl-write). By hand, page N2 (two sites): the heading once, two empty cells, and in each row
+// the cell sits after the two In:/Out: write cells and before the two amount cells.
+test('page: Snow (in) is an empty write-in cell after Out: and before Ice melt, in every row', () => {
+  for (const h of [html(0), html(1)]) {
+    assert.equal(count(h, '>Snow (in)<'), 1);
+    const rows = h.split('class="rl-site"').slice(1);
+    for (const row of rows) {
+      assert.equal(count(row, 'class="rl-write rl-snow"'), 1);
+      const at = row.indexOf('class="rl-write rl-snow"');
+      assert.equal(row.slice(row.indexOf('>', at) + 1, row.indexOf('</td>', at)).replace(/<[^>]*>/g, '').trim(), '');
+      assert.ok(row.lastIndexOf('class="rl-write"', at) > 0 && count(row.slice(0, at), 'class="rl-write"') === 2, 'In: and Out: before it');
+      assert.ok(row.indexOf('class="rl-write rl-amount"') > at, 'Ice melt after it');
+    }
   }
 });
 
@@ -323,7 +333,7 @@ test('css: the gold band, the pale gold headings and the warning squares print i
   // a square keeps a black edge, so black-and-white print still shows a square beside its words
   assert.match(rule('.rl-chip'), /border: 1px solid #000/);
   // the sizes the crew reads at night, unchanged
-  for (const s of ['font-size: 12px', '.rl-sitehead { font-size: 12.5px', '.rl-info { font-size: 10.5px', '.rl-equip { width: 31%; font-size: 10.5px']) assert.ok(css.includes(s), s);
+  for (const s of ['font-size: 12px', '.rl-sitehead { font-size: 12.5px', '.rl-info { font-size: 10.5px', '.rl-equip { width: 16%; font-size: 10.5px']) assert.ok(css.includes(s), s);
   assert.match(css, /\.rl-page h1 \{[^}]*font-size: 20px/);
   // the column headings row carries the class the colour hangs on
   assert.equal(count(html(0), '<tr class="rl-cols">'), 1);
@@ -375,7 +385,7 @@ test('page: a site with no walks says so and keeps Done and Shoveled; the write-
   assert.ok(h.includes('Beta Yard'));
   for (const hh of [html(0), h]) {
     assert.equal(count(hh, 'Materials used'), 0);
-    for (const w of ['Ice melt (bags)', 'Sand (buckets)', 'In:', 'Out:', '>Equipment<']) assert.equal(count(hh, w), 1, w);
+    for (const w of ['Snow (in)', 'Ice melt (bags)', 'Sand (buckets)', 'In:', 'Out:', '>Bobcat<', '>Snowrator<']) assert.equal(count(hh, w), 1, w);
   }
 });
 
@@ -388,7 +398,7 @@ test('every label goes through the translator and no data does', () => {
   const up = (s) => String(s).toUpperCase();
   const h = html(0, up);
   for (const label of ['DATE:', 'LEAD', 'CREW:', 'MATERIALS:', 'NOTES:', 'IN:', 'OUT:', 'DONE', 'SHOVELED', 'CURBS DONE', 'PRIORITY:', 'HEATED, CHECK ONLY:',
-    'ICE MELT (BAGS)', 'SAND (BUCKETS)', 'EQUIPMENT', 'BUCKET', 'SNOWBLOWER', 'OPERATOR:', 'WALK-BEHIND BLOWER']) assert.ok(h.includes(label), label);
+    'SNOW (IN)', 'ICE MELT (BAGS)', 'SAND (BUCKETS)', 'BUCKET', 'SNOWBLOWER', 'OPERATOR:', 'WALK-BEHIND BLOWER']) assert.ok(h.includes(label), label);
   // Bobcat, Snowrator and Sweepster are brand names: printed as typed, never through the translator.
   for (const brand of ['>Bobcat<', '>Snowrator<']) assert.ok(h.includes(brand), brand);
   assert.ok(html(1, up).includes('NO WALKS DRAWN YET.'));
@@ -397,7 +407,7 @@ test('every label goes through the translator and no data does', () => {
   assert.ok(!h.includes('ALPHA COURT') && !h.includes('ALEX LEAD') && !h.includes('ENTRY PAD'));
   // and no English label is left outside the data: take the data out, nothing English remains
   const plain = html(1, up).replace(/<[^>]*>/g, ' ').replace('Beta Yard', ' ').replace(/N10/, ' ').replace(/Bobcat|Snowrator|Sweepster/g, ' ');
-  assert.ok(!/Date|Lead|Crew|Materials|Notes|In:|Out:|walks|heated|Done|Treated|Curbs|Priority|Sand|Shoveled|Ice|Equipment|bags|buckets|Bucket|Snowblower|Plow|Box|Operator|Walk/.test(plain), plain);
+  assert.ok(!/Date|Lead|Crew|Materials|Notes|In:|Out:|walks|heated|Done|Treated|Curbs|Priority|Sand|Shoveled|Ice|Snow|Equipment|bags|buckets|Bucket|Snowblower|Plow|Box|Operator|Walk/.test(plain), plain);
 });
 
 // Machines spec 11/24/26: the Bobcat's words are Snowblower · Bucket and nothing else (Sweepster, Plow and Box are gone), in that order.
@@ -408,14 +418,16 @@ test('route list: Bobcat words are Snowblower · Bucket only', () => {
 });
 
 // By hand: a site whose Bobcat unit text is " BC5, BT13 , bc5, BC7 " splits to BC5, BT13, BC7 (the repeat bc5 dropped), so three
-// rl-pick words joined by " · " after Bobcat, then ": Snowblower · Bucket". Its Snowrator text "1" is ONE unit and prints as today
+// rl-pick words joined by " · " on the first line of the Bobcat cell, then the Snowblower · Bucket line. Its Snowrator text "1" is ONE unit and prints as today
 // (a plain span, not a pick word); the Bobcat's unit is never "#___".
 test('route list: a site with three Bobcat units prints three words to circle', () => {
   const o = mk();
   o.sites[0].units = { bobcat: ' BC5, BT13 , bc5, BC7 ', snowrator: '1' };
   const p = RouteList.pages(o).find((x) => x.name === 'N2');
   const alpha = RouteList.pageHtml(p, (s) => s).split('class="rl-site"')[2];
-  assert.ok(alpha.includes('<span class="rl-pick" data-no-es>Bobcat</span> <span class="rl-pick" data-no-es>BC5</span> · <span class="rl-pick" data-no-es>BT13</span> · <span class="rl-pick" data-no-es>BC7</span>: '), alpha);
+  const { bobcat, snowrator } = machineCells(alpha);
+  assert.ok(bobcat.startsWith('<div class="rl-eqline"><span class="rl-pick" data-no-es>BC5</span> · <span class="rl-pick" data-no-es>BT13</span> · <span class="rl-pick" data-no-es>BC7</span></div><div class="rl-eqline"><span class="rl-pick">Snowblower</span>'), bobcat);
+  assert.ok(snowrator.startsWith('<div class="rl-eqline"><span data-no-es>1</span></div>'), snowrator);
   assert.ok(alpha.includes('<span data-no-es>1</span>'), 'one unit prints as today');
   assert.equal(count(alpha, '#___'), 0);
 });
@@ -468,4 +480,21 @@ test('typed words: a route list marks exactly the typed lines, never an address,
   for (const never of ['1 Main St', 'BC5', 'Alex Lead', 'Front walk']) assert.ok(!h.includes('data-typed-beside="' + never), never);
   // the site name keeps its bold look when nothing is beside it, and goes small and grey when the Spanish is there
   assert.match(RouteList.css, /\.rl-es:not\(:empty\) \+ \.rl-en \{[^}]*font-size: 10\.5px[^}]*color: #333[^}]*font-weight: normal/);
+});
+
+// Bobcat and Snowrator columns, the paper (Matt 11/28/26). A border runs between the two machine columns (2 px, thicker than the
+// 1 px grid), the blank under Operator: is a real line (a bordered, fixed-height div), a word to circle never splits, and each
+// machine column is wide enough to write on. By hand: the table prints 10 in - nothing = 960 CSS px; a 16% column is
+// 960 * 0.16 = 153.6 px, less 4 px padding each side and the 2 px border = 143.6 px = 1.50 in, over the 1.4 in (134.4 px) asked.
+test('css: a border between Bobcat and Snowrator, a real blank to write on, and room for 1.4 in', () => {
+  const css = RouteList.css;
+  const rule = (sel) => { const at = css.indexOf(sel + ' {'); assert.ok(at >= 0, 'a rule for ' + sel); return css.slice(at, css.indexOf('}', at)); };
+  assert.match(rule('.rl-table .rl-snowrator'), /border-left: 2px solid #000/);
+  assert.match(rule('.rl-line'), /border-bottom: 1px solid #000/);
+  assert.match(rule('.rl-line'), /height: \d+px/);
+  assert.match(rule('.rl-pick'), /white-space: nowrap/);
+  const pct = Number(/width: ([\d.]+)%/.exec(rule('.rl-equip'))[1]);
+  assert.ok(960 * pct / 100 - 4 - 4 - 2 >= 1.4 * 96, 'a machine column leaves 1.4 in to write on: ' + pct + '%');
+  // the narrow columns stay narrow: Snow (in) is no wider than the other write-in columns
+  assert.ok(Number(/width: ([\d.]+)%/.exec(rule('.rl-snow'))[1]) <= 5);
 });

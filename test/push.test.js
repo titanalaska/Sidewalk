@@ -732,13 +732,25 @@ const CLOCK = { '2026-12-06T03:00:00.000Z': '6:00 PM', '2026-12-06T02:55:00.000Z
 const clockOf = (iso) => CLOCK[iso];
 const escHtml = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
-test('words.confirm: the dialog line counts phones and people, singular at 1; nobody on is null', () => {
-  assert.equal(W.confirm({ phones: 7, people: 6 }), 'Send "Snow tonight. Open Shovel Command for your route." to 7 phones (6 people)?');
-  assert.equal(W.confirm({ phones: 1, people: 1 }), 'Send "Snow tonight. Open Shovel Command for your route." to 1 phone (1 person)?');
-  assert.equal(W.confirm({ phones: 3, people: 1 }), 'Send "Snow tonight. Open Shovel Command for your route." to 3 phones (1 person)?');
-  assert.equal(W.confirm({ phones: 0, people: 0 }), null);
-  assert.equal(W.confirm(null), null);
-  assert.equal(W.confirm(undefined), null);
+// The Notify box gap (found live 11/27/26 at Matt's first test alert; his "Fix it there"): the count is the sign-in's (bootstrap
+// push_count). A phone resumed from memory does not sign in again, and a turn-on since is not in it: the box said nobody had
+// alerts on and offered no Send while the server had Matt's phone on its list. The server sends to whoever is on at that moment
+// (and its reply's count is the true one), so the box ALWAYS asks, the same question every time, and a second line says what the
+// count was when this app opened: none when there is no count at all.
+const ASK = 'Send "Snow tonight. Open Shovel Command for your route." to everyone who has snow alerts on?';
+test('words.confirm: the dialog asks the same question whatever the count, nobody on and no count included', () => {
+  for (const c of [{ phones: 7, people: 6 }, { phones: 1, people: 1 }, { phones: 0, people: 0 }, null, undefined]) assert.equal(W.confirm(c), ASK, JSON.stringify(c));
+});
+test('words.countLine: what the count was when this app opened, singular at 1; nobody; no count says nothing', () => {
+  assert.equal(W.countLine({ phones: 7, people: 6 }), 'When this app opened, that was 7 phones (6 people).');
+  assert.equal(W.countLine({ phones: 3, people: 2 }), 'When this app opened, that was 3 phones (2 people).');
+  assert.equal(W.countLine({ phones: 1, people: 1 }), 'When this app opened, that was 1 phone (1 person).');
+  assert.equal(W.countLine({ phones: 3, people: 1 }), 'When this app opened, that was 3 phones (1 person).');
+  assert.equal(W.countLine({ phones: 0, people: 0 }), 'When this app opened, nobody had them on.');
+  assert.equal(W.countLine(null), null);
+  assert.equal(W.countLine(undefined), null);
+  assert.equal(W.countLine({}), null);                       // a reply with no number in it is no count
+  assert.equal(W.countLine({ phones: '3', people: 2 }), null);
 });
 
 test('words.sent / gone / failed: the three result lines; gone and failed are null at 0; it says Sent to, never Delivered', () => {

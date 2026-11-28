@@ -864,9 +864,12 @@ test('snow alerts: the Tonight card, the Your card row and the toasts read the p
 test('notify the crew: the button, the dialog, the results, Last alert, the refusal and the Roster line read Spanish', () => {
   const rows = [
     ['Notify the crew', 'Avisar a la cuadrilla'], ['Send', 'Enviar'], ['Sending…', 'Enviando…'],
-    ['Nobody has snow alerts turned on yet.', 'Nadie tiene las alertas de nieve activadas todavía.'],
-    ['Send "Snow tonight. Open Shovel Command for your route." to 7 phones (6 people)?', '¿Enviar "Nieve esta noche. Abre Shovel Command para ver tu ruta." a 7 teléfonos (6 personas)?'],
-    ['Send "Snow tonight. Open Shovel Command for your route." to 1 phone (1 person)?', '¿Enviar "Nieve esta noche. Abre Shovel Command para ver tu ruta." a 1 teléfono (1 persona)?'],
+    // The Notify box gap (11/27/26): one question for every count, the sign-in's count on the line under it ("eran", "era" at 1).
+    ['Send "Snow tonight. Open Shovel Command for your route." to everyone who has snow alerts on?', '¿Enviar "Nieve esta noche. Abre Shovel Command para ver tu ruta." a todos los que tienen las alertas de nieve activadas?'],
+    ['When this app opened, that was 7 phones (6 people).', 'Cuando se abrió la app, eran 7 teléfonos (6 personas).'],
+    ['When this app opened, that was 1 phone (1 person).', 'Cuando se abrió la app, era 1 teléfono (1 persona).'],
+    ['When this app opened, that was 3 phones (1 person).', 'Cuando se abrió la app, eran 3 teléfonos (1 persona).'],
+    ['When this app opened, nobody had them on.', 'Cuando se abrió la app, nadie las tenía activadas.'],
     ['Sent to 7 phones at 6:00 PM.', 'Enviado a 7 teléfonos a las 6:00 PM.'],
     ['Sent to 1 phone at 1:05 PM.', 'Enviado a 1 teléfono a la 1:05 PM.'],
     ['1 phone can no longer be reached.', '1 teléfono ya no se puede alcanzar.'],

@@ -122,11 +122,14 @@ test.describe('notify:', () => {
     await expect(page.locator('#lastNotice')).toHaveCount(0);           // nothing sent yet: no Last alert line
   });
 
-  test('the dialog asks with the phones and people; Cancel sends nothing', async ({ page }) => {
+  // The Notify box gap (Matt, 11/27/26, "Fix it there"): the box always asks, and says what the count was when the app opened.
+  const ASK = 'Send "' + LINE + '" to everyone who has snow alerts on?';
+  test('the dialog asks, and says the sign-in\'s count: 7 phones (6 people) when the app opened; Cancel sends nothing', async ({ page }) => {
     const w = world();
     await open(page, w);
     await page.click('#notifyCrew');
-    await expect(page.locator('#dlg #nt_text')).toHaveText('Send "' + LINE + '" to 7 phones (6 people)?');
+    await expect(page.locator('#dlg #nt_text')).toHaveText(ASK);
+    await expect(page.locator('#dlg #nt_count')).toHaveText('When this app opened, that was 7 phones (6 people).');
     await expect(page.locator('#nt_send')).toBeVisible();
     await page.click('#nt_cancel');
     await expect(page.locator('#dlg')).toBeHidden();
@@ -134,14 +137,44 @@ test.describe('notify:', () => {
     expect(sends(w)).toEqual([]);
   });
 
-  test('nobody has alerts on: the dialog says so and has no Send', async ({ page }) => {
+  test('3 phones (2 people) at sign-in: the line carries those numbers', async ({ page }) => {
     const w = world();
-    w.pushCount = { phones: 0, people: 0 };
+    w.pushCount = { phones: 3, people: 2 };
     await open(page, w);
     await page.click('#notifyCrew');
-    await expect(page.locator('#dlg #nt_text')).toHaveText('Nobody has snow alerts turned on yet.');
-    await expect(page.locator('#nt_send')).toHaveCount(0);
+    await expect(page.locator('#dlg #nt_count')).toHaveText('When this app opened, that was 3 phones (2 people).');
+  });
+
+  // Matt's evening: the app opened with nobody on, then his own phone turned alerts on (not counted: no new sign-in). The box
+  // still offers Send; the server sends to whoever is on NOW, and the result line is the reply's count, 1 phone.
+  test('nobody on when the app opened: the box still offers Send, says so, and the result is the server\'s true count', async ({ page }) => {
+    const w = world();
+    w.pushCount = { phones: 0, people: 0 };
+    w.notify = { ok: true, sent: 1, gone: 0, failed: 0, at: AT, by_name: 'Matthew' };
+    await open(page, w);
+    await page.click('#notifyCrew');
+    await expect(page.locator('#dlg #nt_text')).toHaveText(ASK);
+    await expect(page.locator('#dlg #nt_count')).toHaveText('When this app opened, nobody had them on.');
+    await expect(page.locator('#nt_send')).toBeVisible();
     await expect(page.locator('#nt_cancel')).toBeVisible();
+    await page.click('#nt_send');
+    await expect(page.locator('#notifyResult')).toHaveText('Sent to 1 phone at 6:00 PM.');
+    expect(sends(w)).toHaveLength(1);
+    // The next box still says what the count was when the app opened: a send is not a sign-in.
+    await page.click('#notifyCrew');
+    await expect(page.locator('#dlg #nt_count')).toHaveText('When this app opened, nobody had them on.');
+  });
+
+  test('no count at all (a sign-in reply without one): the box asks, with no count line, and Send is there', async ({ page }) => {
+    const w = world();
+    w.pushCount = null;
+    await open(page, w);
+    await page.click('#notifyCrew');
+    await expect(page.locator('#dlg #nt_text')).toHaveText(ASK);
+    await expect(page.locator('#dlg #nt_count')).toHaveCount(0);
+    await expect(page.locator('#nt_send')).toBeVisible();
+    await page.click('#nt_send');
+    await expect(page.locator('#notifyResult')).toHaveText('Sent to 7 phones at 6:00 PM.');
   });
 
   test('Send, every phone took it: Sent to 7 phones at 6:00 PM., no gone or failed line, the Last alert line', async ({ page }) => {
@@ -350,7 +383,8 @@ test.describe('notify:', () => {
     await open(page, w, 'tok-matt', { lang: 'es' });
     await expect(page.locator('#notifyCrew')).toHaveText('Avisar a la cuadrilla');
     await page.click('#notifyCrew');
-    await expect(page.locator('#nt_text')).toHaveText('¿Enviar "Nieve esta noche. Abre Shovel Command para ver tu ruta." a 7 teléfonos (6 personas)?');
+    await expect(page.locator('#nt_text')).toHaveText('¿Enviar "Nieve esta noche. Abre Shovel Command para ver tu ruta." a todos los que tienen las alertas de nieve activadas?');
+    await expect(page.locator('#nt_count')).toHaveText('Cuando se abrió la app, eran 7 teléfonos (6 personas).');
     await expect(page.locator('#nt_send')).toHaveText('Enviar');
     await page.click('#nt_send');
     await expect(page.locator('#notifyResult')).toHaveText('Enviado a 5 teléfonos a las 6:00 PM.');
@@ -375,13 +409,23 @@ test.describe('notify:', () => {
     await expect(page.locator('#dlg #w_push')).toHaveText('Alertas de nieve: desactivadas');
   });
 
-  test('Spanish: nobody on', async ({ page }) => {
+  test('Spanish: nobody on when the app opened, and the singulars', async ({ page }) => {
     const w = world();
     w.pushCount = { phones: 0, people: 0 };
     await open(page, w, 'tok-matt', { lang: 'es' });
     await page.click('#notifyCrew');
-    await expect(page.locator('#nt_text')).toHaveText('Nadie tiene las alertas de nieve activadas todavía.');
+    await expect(page.locator('#nt_text')).toHaveText('¿Enviar "Nieve esta noche. Abre Shovel Command para ver tu ruta." a todos los que tienen las alertas de nieve activadas?');
+    await expect(page.locator('#nt_count')).toHaveText('Cuando se abrió la app, nadie las tenía activadas.');
+    await expect(page.locator('#nt_send')).toHaveText('Enviar');
     await expect(page.locator('#nt_cancel')).toHaveText('Cancelar');
+  });
+
+  test('Spanish: 1 phone (1 person) when the app opened', async ({ page }) => {
+    const w = world();
+    w.pushCount = { phones: 1, people: 1 };
+    await open(page, w, 'tok-matt', { lang: 'es' });
+    await page.click('#notifyCrew');
+    await expect(page.locator('#nt_count')).toHaveText('Cuando se abrió la app, era 1 teléfono (1 persona).');
   });
 
   test('Spanish: a lost signal, and Sending… while it is out', async ({ page }) => {

@@ -492,6 +492,10 @@ const BUILT = {
   'No confirmed driver (': ['No confirmed driver (2 not set)', 'Sin conductor confirmado (2 sin definir)'],
   // Notify the crew (crew notifications, Task 9): lib/push.js SnowPush.words builds each line from a count, the clock and a name
   // (the name in its own data-no-es span, so a line with a name is two text nodes).
+  // The Notify box gap (11/27/26): the question around the quoted alert, and the sign-in's count under it.
+  '" to everyone who has snow alerts on?': ['Send "Snow tonight. Open Shovel Command for your route." to everyone who has snow alerts on?',
+    '¿Enviar "Nieve esta noche. Abre Shovel Command para ver tu ruta." a todos los que tienen las alertas de nieve activadas?'],
+  'When this app opened, that was': ['When this app opened, that was 3 phones (2 people).', 'Cuando se abrió la app, eran 3 teléfonos (2 personas).'],
   'Sent to': ['Sent to 7 phones at 6:00 PM.', 'Enviado a 7 teléfonos a las 6:00 PM.'],
   'phone can': ['1 phone can no longer be reached.', '1 teléfono ya no se puede alcanzar.'],
   'phones can': ['2 phones can no longer be reached.', '2 teléfonos ya no se pueden alcanzar.'],
@@ -658,6 +662,8 @@ const BUILT_SITES = {
   ', who isn\'t on this route': ['lib/warnings.js warningsFor'],
   'leads but can\'t drive': ['lib/warnings.js warningsFor'],
   'No confirmed driver (': ['lib/warnings.js warningsFor'],
+  '" to everyone who has snow alerts on?': ['lib/push.js confirm'],
+  'When this app opened, that was': ['lib/push.js countLine'],
   'Sent to': ['lib/push.js sent'],
   'phone can': ['lib/push.js gone'],
   'phones can': ['lib/push.js gone'],

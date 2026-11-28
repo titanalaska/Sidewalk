@@ -196,3 +196,47 @@ test('typed words: the zone card marks the name (the star outside it) and the no
   assert.ok(p.startsWith('<h2><span data-no-es data-typed>Back steps</span></h2>'), p);
   assert.strictEqual(p.split('data-typed').length - 1, 1);
 });
+
+// Walk on the map (Matt, 11/27/26): a walk row's Map opens the map on that walk. focusBounds is the box the view is fitted to,
+// around the corners of the walk's zones (a curb item: every curb line it covers); focusFilter names them for the outline layers.
+// Paper: A runs 0..2 east, 0..1 north; B 5..6 east, -1..3 north; C has no ring (a slim zone) and is never in a box.
+//   A alone: [[0, 0], [2, 1]].  A and B: west 0, south -1, east 6, north 3.  B and an id not on the map: B's own [[5, -1], [6, 3]].
+const { focusBounds, focusFilter, FOCUS_PAD, FOCUS_MAX_ZOOM } = require('../lib/mapview.js');
+const FZ = [
+  { id: 'A', ring: [[0, 0], [2, 0], [2, 1], [0, 1]] },
+  { id: 'B', ring: [[5, -1], [6, -1], [6, 3], [5, 3]] },
+  { id: 'C' },
+];
+test('walk on map: focusBounds is the box around the named zones\' corners', () => {
+  assert.deepStrictEqual(focusBounds(FZ, ['A']), [[0, 0], [2, 1]]);
+  assert.deepStrictEqual(focusBounds(FZ, ['A', 'B']), [[0, -1], [6, 3]]);
+  assert.deepStrictEqual(focusBounds(FZ, ['B', 'Z9']), [[5, -1], [6, 3]]);
+  assert.deepStrictEqual(focusBounds(FZ, ['B', 'A']), [[0, -1], [6, 3]]); // the order of the ids does not matter
+});
+test('walk on map: focusBounds is null when none of the zones is on the map, and a zone with no ring adds nothing', () => {
+  assert.strictEqual(focusBounds(FZ, ['Z9']), null);
+  assert.strictEqual(focusBounds(FZ, []), null);
+  assert.strictEqual(focusBounds(FZ, undefined), null);
+  assert.strictEqual(focusBounds(FZ, ['C']), null);
+  assert.deepStrictEqual(focusBounds(FZ, ['C', 'A']), [[0, 0], [2, 1]]);
+  assert.strictEqual(focusBounds([], ['A']), null);
+});
+test('walk on map: focusBounds leaves the zones as they were', () => {
+  const before = JSON.stringify(FZ);
+  const box = focusBounds(FZ, ['A', 'B']);
+  box[0][0] = 99; // the box is its own arrays, never a ring's corner
+  assert.strictEqual(JSON.stringify(FZ), before);
+});
+test('walk on map: focusFilter names exactly the ids, in a fresh array; none matches nothing', () => {
+  const ids = ['Z6', 'Z7'];
+  const f = focusFilter(ids);
+  assert.deepStrictEqual(f, ['in', ['get', 'id'], ['literal', ['Z6', 'Z7']]]);
+  ids.push('Z8');
+  assert.deepStrictEqual(f[2][1], ['Z6', 'Z7']); // a later change to the list is not in a filter already handed over
+  assert.deepStrictEqual(focusFilter([]), ['in', ['get', 'id'], ['literal', []]]);
+  assert.deepStrictEqual(focusFilter(undefined), ['in', ['get', 'id'], ['literal', []]]);
+});
+test('walk on map: the view frames the walk 48 px clear, never closer than zoom 19', () => {
+  assert.strictEqual(FOCUS_PAD, 48);
+  assert.strictEqual(FOCUS_MAX_ZOOM, 19);
+});

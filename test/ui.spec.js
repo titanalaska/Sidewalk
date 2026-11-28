@@ -5501,6 +5501,260 @@ test('map taps: a map opened from the Sites tab has no walk buttons and fades no
   expect(await doneOf(page)).toEqual({ Z1: false, Z2: false, Z3: false });
 });
 
+// ---------------- walk on the map (Matt, 11/27/26) ----------------
+// Matt: "I got this long list of all these different zones. And there's no way to learn them to which one's which."
+// Every walk row in a Storm-tab list carries a small Map button (data-walkmap="<site>|<walk>"). One tap opens the site's
+// map ON THAT WALK: fitted to its corners (48 px clear on every side, never closer than zoom 19, the site's own turn kept),
+// outlined (the zones-focus layer's filter names its zones), and its card open with the walk's own buttons, drawn by the
+// list's own code, so a tap there IS the list's tap. Back (the page's or the phone's) lands on the list at the same walk.
+// A curb item outlines every curb line it covers. "Whole site" (a site with no zones) has no button, nor has the map's own card.
+//
+// The fit, on paper, at 320 x 700 (MapLibre's tiles are 512 px, so the world is 512 x 2^z px wide at zoom z):
+//   the map box: 320 - 2 x 16 (main's padding) - 2 x 1 (its border) = 286 px wide; 62vh = 434 - 2 = 432 px tall.
+//   Z1 Main entry, 30 m east x 10 m north at 61.2177 N (ring() takes metres with RE 6,371,000):
+//     cos 61.2177 = 0.481483; 30 / (6,371,000 x 0.481483) rad = 0.000560345 deg of longitude.
+//     wide: 286 - 96 = 190 px = 0.000560345 / 360 x 512 x 2^z  ->  2^z = 190 x 360 / (512 x 0.000560345) = 238,413  ->  z = 17.863
+//     tall: 10 m is 0.0000899322 deg of latitude, x sec 61.2177 on the Mercator: 0.0000899322 x 2.07691 x pi / 180 / (2 pi) x 512 x 2^z
+//           = 336 px gives z = 20.27. The width decides: zoom 17.863 (under the 19 cap); the walk is 190 px wide, 63.3 px tall.
+//     centred: its west edge 48 px from the canvas's left, its east edge 48 px from its right; middle of the canvas at 143, 216.
+const walkMapBtn = (page, key) => page.locator('[data-walkmap="' + key + '"]');
+// The zones the outline names: the focus layer's filter is ['in', ['get', 'id'], ['literal', ids]].
+const focusIds = (page) => page.evaluate(() => { const m = window.SnowMapView, f = m && m.getLayer('zones-focus') && m.getFilter('zones-focus'); return f ? f[2][1].slice().sort() : null; });
+// A ring's corners on the map's canvas (px from its top left), and the canvas's own size.
+const onCanvas = (page, rings) => page.evaluate((rs) => {
+  const m = window.SnowMapView, c = m.getCanvas();
+  return { w: c.clientWidth, h: c.clientHeight, zoom: m.getZoom(), bearing: m.getBearing(), pts: rs.flat().map((p) => { const q = m.project(p); return [q.x, q.y]; }) };
+}, rings);
+// The map has stopped moving (fitBounds with duration 0 still lands on the next frame).
+const mapSettled = (page) => page.waitForFunction(() => window.SnowMapView && !window.SnowMapView.isMoving());
+
+test("walk on map: a walk row's Map opens the site map on that walk, outlined, its card open; the tap there is the list's tap; Back lands on it", async ({ page }) => {
+  await tiles(page);
+  await nws(page);
+  const calls = await openStorm(page, tapWorld());
+  // PAC's two walks each have one; Ski trail (no touch) is never a walk.
+  await expect(walkMapBtn(page, 'S1|Z1')).toBeVisible();
+  await expect(walkMapBtn(page, 'S1|Z2')).toBeVisible();
+  await expect(page.locator('[data-walkmap]')).toHaveCount(2);
+  await expect(walkMapBtn(page, 'S1|Z1')).toHaveText('Map');
+  await walkMapBtn(page, 'S1|Z1').click();
+  await zoneSource(page);
+  await expect.poll(() => focusIds(page)).toEqual(['Z1']);
+  await expect(page.locator('#zonesheet')).toBeVisible();
+  await expect(inSheet(page, 'h2')).toContainText('Main entry');
+  expect(await inSheet(page, '[data-walk="S1|Z1"]').evaluateAll((els) => els.map((e) => e.dataset.state))).toEqual(['cleared', 'treated', 'problem']);
+  await expect(inSheet(page, '[data-walkmap]')).toHaveCount(0); // the map's own card has no button to the map it is on
+  // The outline is drawn over the zones' own lines: white, with a dark edge under it.
+  const layers = await page.evaluate(() => window.SnowMapView.getStyle().layers.map((l) => l.id));
+  expect(layers.slice(layers.indexOf('zones-line'))).toEqual(['zones-line', 'zones-focus-edge', 'zones-focus']);
+  await inSheet(page, '[data-walk="S1|Z1"][data-state="cleared"]').click();
+  await expect(inSheet(page, '[data-walkrow="S1|Z1"]')).toContainText('Cleared · Jordan Demo · 7:50 AM');
+  expect(tapCalls(calls)).toHaveLength(1);
+  expect(tapCalls(calls)[0].body).toMatchObject({ action: 'tapZone', site_id: 'S1', zone_id: 'Z1', state: 'cleared', note: '' });
+  await page.click('#mapback');
+  await expect(walkRow(page, 'S1|Z1')).toContainText('Cleared · Jordan Demo · 7:50 AM');
+  await expect(walkBtn(page, 'S1|Z1', 'cleared')).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('walk on map: a site with no zones (Whole site) has no Map button on its walk', async ({ page }) => {
+  await openStorm(page, tapWorld());
+  await page.click('#otherRoutes'); // N2: TUDOR-TRANSIT, nothing drawn
+  await expect(walkRow(page, 'S2|whole')).toBeVisible();
+  await expect(walkMapBtn(page, 'S2|whole')).toHaveCount(0);
+  await expect(walkMapBtn(page, 'S1|Z1')).toHaveCount(1); // and the other route's walks still have theirs
+});
+
+test('walk on map: at 320 px the map is fitted to the walk as worked on paper (512 px tiles), centred, under the zoom-19 cap', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  await tiles(page);
+  await nws(page);
+  await openStorm(page, tapWorld());
+  await walkMapBtn(page, 'S1|Z1').click();
+  await zoneSource(page);
+  await expect.poll(() => focusIds(page)).toEqual(['Z1']);
+  await mapSettled(page);
+  const z1 = tapWorld().zones.find((z) => z.id === 'Z1').ring;
+  const c = await onCanvas(page, [z1]);
+  expect([c.w, c.h]).toEqual([286, 432]);
+  expect(c.zoom).toBeCloseTo(17.863, 2);
+  expect(c.bearing).toBe(0);
+  const xs = c.pts.map((p) => p[0]), ys = c.pts.map((p) => p[1]);
+  expect(Math.min(...xs)).toBeCloseTo(48, 0);
+  expect(Math.max(...xs)).toBeCloseTo(238, 0);   // 286 - 48
+  expect(Math.max(...ys) - Math.min(...ys)).toBeCloseTo(63.3, 0);
+  expect((Math.min(...ys) + Math.max(...ys)) / 2).toBeCloseTo(216, 0);
+  // The map sits right under the header, so the walk and its card's title show without a scroll.
+  const gap = await page.evaluate(() => document.getElementById('mapbox').getBoundingClientRect().top - document.querySelector('header').getBoundingClientRect().bottom);
+  expect(Math.abs(gap)).toBeLessThanOrEqual(1);
+});
+
+test("walk on map: a site Matt turned keeps its turn, and the walk is still all on the canvas", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  await tiles(page);
+  await nws(page);
+  const w = tapWorld();
+  w.sites = w.sites.map((s) => (s.id === 'S1' ? { ...s, map: { center: PAC, zoom: 18, bearing: 30 } } : s));
+  await openStorm(page, w);
+  await walkMapBtn(page, 'S1|Z1').click();
+  await zoneSource(page);
+  await expect.poll(() => focusIds(page)).toEqual(['Z1']);
+  await mapSettled(page);
+  const c = await onCanvas(page, [w.zones.find((z) => z.id === 'Z1').ring]);
+  expect(c.bearing).toBeCloseTo(30, 6); // MapLibre's fitBounds turns the map back to north unless told the bearing
+  for (const [x, y] of c.pts) {
+    expect(x).toBeGreaterThan(8); expect(x).toBeLessThan(c.w - 8);
+    expect(y).toBeGreaterThan(8); expect(y).toBeLessThan(c.h - 8);
+  }
+});
+
+// A big site (Matt's hospital has dozens of walks): 22 sidewalk walks, 10 m x 4 m each, four to a row 14 m apart, rows 8 m apart.
+//   Walk NN = zone W(NN), index i = NN - 1: (i % 4) x 14 m east and floor(i / 4) x 8 m north of PAC.
+//   Walk 17 (i = 16): column 0, row 4: 0-10 m east, 32-36 m north.
+//   The fit: 10 m is a third of Z1's 30 m, so the width alone would allow 17.863 + log2 3 = 17.863 + 1.585 = 19.448, past the cap:
+//   zoom 19, where the walk is 190 / 2^0.448 = 190 / 1.364 = 139.3 px wide, centred on the canvas middle (143, 216).
+const BIG_WALKS = () => Array.from({ length: 22 }, (_, i) => {
+  const nn = String(i + 1).padStart(2, '0');
+  const lng = PAC[0] + ((i % 4) * 14) / (RE * Math.cos(PAC[1] * DEGR)) / DEGR, lat = NORTH_OF_PAC(Math.floor(i / 4) * 8);
+  return { id: 'W' + nn, site_id: 'S1', type: 'sidewalk', name: 'Walk ' + nn, priority: false, note: '', ring: ring(lng, lat, 10, 4), area_sqft: 431, rev: 1 };
+});
+test('walk on map: on a 22-walk site, Walk 17 opens on Walk 17 (zoom 19 cap), its tap lands, and the phone\'s Back returns to Walk 17 in the open list', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  await tiles(page);
+  await nws(page);
+  const w = tapWorld(); w.zones = BIG_WALKS();
+  const calls = await openStorm(page, w);
+  // More than 8 walks: the site starts folded, and opens with one tap.
+  await page.click('[data-showwalks="S1"]');
+  await expect(page.locator('[data-walkrow^="S1|"]')).toHaveCount(22);
+  await expect(page.locator('[data-walkmap^="S1|"]')).toHaveCount(22);
+  await walkRow(page, 'S1|W17').evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  const before = await walkRow(page, 'S1|W17').evaluate((el) => ({ top: el.getBoundingClientRect().top, y: window.scrollY }));
+  expect(before.y).toBeGreaterThan(500); // well down the list
+  await walkMapBtn(page, 'S1|W17').click();
+  await zoneSource(page);
+  await expect.poll(() => focusIds(page)).toEqual(['W17']);
+  await expect(inSheet(page, 'h2')).toContainText('Walk 17');
+  await mapSettled(page);
+  const c = await onCanvas(page, [w.zones.find((z) => z.id === 'W17').ring]);
+  expect(c.zoom).toBeCloseTo(19, 6);
+  const xs = c.pts.map((p) => p[0]), ys = c.pts.map((p) => p[1]);
+  expect(Math.max(...xs) - Math.min(...xs)).toBeCloseTo(139.3, 0);
+  expect((Math.min(...xs) + Math.max(...xs)) / 2).toBeCloseTo(143, 0);
+  expect((Math.min(...ys) + Math.max(...ys)) / 2).toBeCloseTo(216, 0);
+  await inSheet(page, '[data-walk="S1|W17"][data-state="treated"]').click();
+  await expect(inSheet(page, '[data-walkrow="S1|W17"]')).toContainText('Treated · Jordan Demo · 7:50 AM');
+  expect(tapCalls(calls).map((x) => x.body.zone_id)).toEqual(['W17']);
+  // The page's ‹ Back. The tap made PAC's bar a line taller ("1 of 22 walks done", 22.6 px at 320 px), above Walk 17: the list
+  // still lands with Walk 17 where it was on the screen, not where the old scroll would put it (22.6 px lower).
+  const top17 = () => walkRow(page, 'S1|W17').evaluate((el) => el.getBoundingClientRect().top);
+  await page.click('#mapback');
+  await backSettled(page).catch(() => {}); // the map's step popped (the route stack under it is empty here)
+  await expect(page.locator('#mapbox')).toHaveCount(0);
+  await expect(page.locator('[data-walkrow^="S1|"]')).toHaveCount(22); // still open
+  await expect(walkRow(page, 'S1|W17')).toContainText('Treated · Jordan Demo · 7:50 AM');
+  await expect.poll(top17).toBeCloseTo(before.top, 0);
+  await page.waitForTimeout(300);
+  expect(Math.abs((await top17()) - before.top)).toBeLessThanOrEqual(2); // and it stays there
+  // The phone's Back button, from the same walk again.
+  await walkMapBtn(page, 'S1|W17').click();
+  await zoneSource(page);
+  await expect.poll(() => focusIds(page)).toEqual(['W17']);
+  await page.goBack();
+  await expect(page.locator('#mapbox')).toHaveCount(0);
+  await expect(page.locator('[data-walkrow^="S1|"]')).toHaveCount(22);
+  await expect.poll(top17).toBeCloseTo(before.top, 0);
+  await page.waitForTimeout(300);
+  expect(Math.abs((await top17()) - before.top)).toBeLessThanOrEqual(2);
+});
+
+// Two curb lines, one item (Curbs for the crew ticked): Z6 along Main entry's north edge (394 sq ft), Z7 along its south edge,
+// the same 30 m x 1.2192 m = 394 sq ft. Together 2 x 98.5 = 197 ft, one item under 2,000 ft: "Curbs: clear 4 ft back (about 200 ft)".
+const CURB_Z7 = { ...CURB_Z6, id: 'Z7', name: 'Curb - south', ring: ring(PAC[0], NORTH_OF_PAC(-1.2192), 30, 1.2192) };
+test('walk on map: a curb item outlines every curb line it covers, and its card carries the item', async ({ page }) => {
+  await tiles(page);
+  await nws(page);
+  const w = crewCurbsOn(tapWorld([CURB_Z6, CURB_Z7]), 'S1');
+  await openStorm(page, w);
+  await expect(walkRow(page, 'S1|curbs-1')).toContainText('Curbs: clear 4 ft back (about 200 ft)');
+  await walkMapBtn(page, 'S1|curbs-1').click();
+  await zoneSource(page);
+  await expect.poll(() => focusIds(page)).toEqual(['Z6', 'Z7']);
+  await expect(inSheet(page, '[data-walkrow="S1|curbs-1"]')).toContainText('Curbs: clear 4 ft back (about 200 ft)');
+  await mapSettled(page);
+  const c = await onCanvas(page, [CURB_Z6.ring, CURB_Z7.ring]);
+  for (const [x, y] of c.pts) { expect(x).toBeGreaterThan(40); expect(x).toBeLessThan(c.w - 40); expect(y).toBeGreaterThan(40); expect(y).toBeLessThan(c.h - 40); }
+});
+
+test('walk on map: tapping another zone on the map moves the card there and takes the outline off', async ({ page }) => {
+  await tiles(page);
+  await nws(page);
+  await openStorm(page, tapWorld());
+  await walkMapBtn(page, 'S1|Z1').click();
+  await zoneSource(page);
+  await expect.poll(() => focusIds(page)).toEqual(['Z1']);
+  await tapAt(page, ON_HEATED);
+  await expect(inSheet(page, 'h2')).toContainText('Heated walk');
+  await expect.poll(() => focusIds(page)).toEqual([]);
+  // Back on Main entry by a tap on the map: its card, no outline (the outline is the list's question, now answered).
+  await tapAt(page, MID);
+  await expect(inSheet(page, 'h2')).toContainText('Main entry');
+  expect(await focusIds(page)).toEqual([]);
+});
+
+// Outlines on demand (10/11/26): a map draws what this phone kept and asks the server meanwhile. Here the kept copy has Main
+// entry only; Heated walk's outline comes with the reply (held 1 s), and only then can it be outlined and its card shown.
+test('walk on map: a walk this phone has not kept yet is outlined, with its card, once the reply brings its outline', async ({ page }) => {
+  await tiles(page);
+  await nws(page);
+  const w = tapWorld();
+  const kept = JSON.stringify({ v: 1, sites: { S1: { at: '2026-10-03T06:00:00.000Z', rings: { Z1: w.zones.find((z) => z.id === 'Z1').ring } } } });
+  await page.addInitScript((k) => localStorage.setItem('snow-outlines', k), kept);
+  await openStorm(page, w, { delay: { getZones: 1000 } });
+  await walkMapBtn(page, 'S1|Z2').click();
+  await expect(page.locator('#mapbox canvas')).toHaveCount(1); // the kept copy draws at once
+  await expect.poll(() => focusIds(page)).toEqual(['Z2']);
+  await expect(inSheet(page, 'h2')).toContainText('Heated walk');
+  expect(await inSheet(page, '[data-walk="S1|Z2"]').evaluateAll((els) => els.map((e) => e.dataset.state))).toEqual(['checked', 'problem']);
+});
+
+test("walk on map: Matt's route drill-in has the button too, and his tap there is saved", async ({ page }) => {
+  await tiles(page);
+  await nws(page);
+  const calls = await openStorm(page, tapWorld(), { token: 'tok-matt' });
+  await openRoute(page, 'R1');
+  await walkMapBtn(page, 'S1|Z2').click();
+  await zoneSource(page);
+  await expect.poll(() => focusIds(page)).toEqual(['Z2']);
+  await inSheet(page, '[data-walk="S1|Z2"][data-state="checked"]').click();
+  await expect.poll(() => tapCalls(calls).length).toBe(1);
+  expect(tapCalls(calls)[0].body).toMatchObject({ site_id: 'S1', zone_id: 'Z2', state: 'checked' });
+  await page.click('#mapback');
+  await expect(page.locator('#liveBack')).toBeVisible(); // still in the route he opened
+  await expect(walkBtn(page, 'S1|Z2', 'checked')).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('walk on map: at 320 px a long walk name wraps beside its button, nothing runs off the side', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  const w = tapWorld();
+  w.zones = w.zones.map((z) => (z.id === 'Z1' ? { ...z, name: 'North sidewalk from the emergency doors to the parking garage stairs' } : z));
+  await openStorm(page, w);
+  await expect(walkMapBtn(page, 'S1|Z1')).toBeVisible(); // measured once the Storm tab has drawn it
+  const m = await walkRow(page, 'S1|Z1').evaluate((row) => {
+    const b = row.querySelector('[data-walkmap]').getBoundingClientRect(), r = row.getBoundingClientRect(), n = row.querySelector('.walk-name span').getBoundingClientRect();
+    return { bRight: b.right, rRight: r.right, bH: b.height, bW: b.width, nameRight: n.right, bLeft: b.left, over: document.documentElement.scrollWidth - document.documentElement.clientWidth };
+  });
+  expect(m.over).toBeLessThanOrEqual(0);
+  expect(m.bRight).toBeLessThanOrEqual(m.rRight + 0.5);
+  expect(m.bH).toBeGreaterThanOrEqual(36);           // a gloved thumb's target
+  expect(m.nameRight).toBeLessThanOrEqual(m.bLeft);  // the name wraps beside it, never under it
+});
+
+test('walk on map: Spanish: the button reads Mapa', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('snow-lang', 'es'));
+  await openStorm(page, tapWorld());
+  await expect(walkMapBtn(page, 'S1|Z1')).toHaveText('Mapa');
+});
+
 // ---------------- final review fixes (10/3/26) ----------------
 // A post with Jordan (C03) as the member of one route only (Alex leads both, as in POST).
 const postWith = (id, shift, jordanOn) => ({ ...POST, id, shift, posted_at: '2026-10-03T15:00:00.000Z',

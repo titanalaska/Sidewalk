@@ -222,6 +222,11 @@ body.has-ref.ref-min #mapbox{height:62vh}
 .shift-route{font-size:17px;margin:14px 0 8px}
 .walk{padding:10px 0;border-top:1px solid var(--line)}
 .walk-name{font-weight:600;margin-bottom:6px}
+/* Walk on the map (Matt, 11/27/26): the walk's name, and its Map button at the right end of the line; a long name wraps beside it */
+.walk-head{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.walk-head .walk-name{flex:1;min-width:0;margin-bottom:0;overflow-wrap:anywhere}
+.walk-head .walkmap{flex:none;margin-left:0;display:inline-flex;align-items:center;gap:4px}
+.walkmap .pin{flex:none}
 .walk-btns{display:flex;gap:8px;flex-wrap:wrap}
 .walkbtn{flex:1;min-width:84px;min-height:52px;font-weight:600}
 .walkbtn[aria-pressed="true"]{background:var(--black);color:var(--gold);border-color:var(--btn-edge)}

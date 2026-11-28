@@ -904,3 +904,16 @@ test('route marks: On: and Not on a route read Spanish; the bare words around th
   assert.equal(Es.translateString('On'), 'On');
   assert.equal(Es.translateString('On: Night Route 10'), 'On: Night Route 10');   // never drawn as one node; the rule is exact
 });
+
+// The Not on a route button joins Add sites…'s hidden line as a third reason: "A and B", or "A, B and C" with all three.
+test('route marks: the hidden line with the Not on a route button reads Spanish, one to three reasons', () => {
+  assert.equal(Es.translateString('1 hidden by the Not on a route button'), '1 oculto por el botón Sin ruta');
+  assert.equal(Es.translateString('2 hidden by search and the Not on a route button'), '2 ocultos por la búsqueda y el botón Sin ruta');
+  assert.equal(Es.translateString('2 hidden by the customer button and the Not on a route button'), '2 ocultos por el botón del cliente y el botón Sin ruta');
+  assert.equal(Es.translateString('3 hidden by search, the customer button and the Not on a route button'),
+    '3 ocultos por la búsqueda, el botón del cliente y el botón Sin ruta');
+  // the lines from before are unchanged
+  assert.equal(Es.translateString('2 hidden by search'), '2 ocultos por la búsqueda');
+  assert.equal(Es.translateString('1 hidden by the customer button'), '1 oculto por el botón del cliente');
+  assert.equal(Es.translateString('2 hidden by search and the customer button'), '2 ocultos por la búsqueda y el botón del cliente');
+});

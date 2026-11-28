@@ -423,6 +423,8 @@ const BUILT = {
   'ticked, not added yet': ['3 ticked, not added yet', '3 marcados, sin agregar todavía'],
   'the customer button': ['2 hidden by the customer button', '2 ocultos por el botón del cliente'],
   'hidden by': ['2 hidden by search and the customer button', '2 ocultos por la búsqueda y el botón del cliente'],
+  // Route marks (11/27/26): the Not on a route button is the hidden line's third reason ("A, B and C" with all three).
+  'the Not on a route button': ['3 hidden by search, the customer button and the Not on a route button', '3 ocultos por la búsqueda, el botón del cliente y el botón Sin ruta'],
   'Archived (': ['Archived (4)', 'Archivados (4)'],
   'site is missing': ['line 2: site is missing', 'línea 2: falta el sitio'],
   'dates must be YYYY-MM-DD': ['line 4: dates must be YYYY-MM-DD', 'línea 4: las fechas deben ser AAAA-MM-DD'],
@@ -597,6 +599,7 @@ const BUILT_SITES = {
   'ticked, not added yet': ['lib/app.js draw'],
   'the customer button': ['lib/app.js markPick'],
   'hidden by': ['lib/app.js markPick'],
+  'the Not on a route button': ['lib/app.js markPick'],
   'Archived (': ['lib/app.js archivedHtml'],
   'site is missing': ['lib/forms.js parseClearances'],
   'dates must be YYYY-MM-DD': ['lib/forms.js parseClearances'],

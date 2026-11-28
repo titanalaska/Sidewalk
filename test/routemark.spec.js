@@ -277,3 +277,133 @@ test('route marks: both lines can be read on a plain and a striped row, in light
     expect(m.onBold, scheme).toBeLessThan(700);
   }
 });
+
+// ---------- the Not on a route button (options A and B of Matt's Q1) ----------
+// Beside All and the customer buttons, "Not on a route N": N counts the rows on no live route whatever the search and the customer
+// button say (as a customer button counts). On paper, N1's Add sites…: S5 Cedar Yard, S7 Elm Plaza, S11 Fir Annex -> 3.
+// A tap shows only those; it narrows WITH the customer button and the search; Clear (No sites match) and Add ticked let it go.
+const off = (page) => page.locator('#pick_off');
+
+test('not on a route button: it counts 3, shows only those, narrows with a customer and the search, and Back keeps it', async ({ page }) => {
+  const calls = await openRoutes(page, world());
+  await pickFor(page, 'R1');
+  await expect(page.locator('#pick_chips [data-pickcust]')).toHaveText(['All 5', 'ANTHC 2', 'MOA 2', 'No customer yet 1']);
+  await expect(off(page)).toHaveText('Not on a route 3');
+  await expect(off(page)).toHaveAttribute('aria-pressed', 'false');
+  await off(page).click();
+  expect(await pickIds(page)).toEqual(['S5', 'S7', 'S11']);
+  await expect(off(page)).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('[data-pickcust="*"]')).toHaveAttribute('aria-pressed', 'true');   // a customer is still "All"
+  // With MOA: Elm Plaza only (Dogwood Row is on two routes). The counts never move with the filters.
+  await page.click('[data-pickcust="MOA"]');
+  expect(await pickIds(page)).toEqual(['S7']);
+  await expect(off(page)).toHaveText('Not on a route 3');
+  await expect(page.locator('[data-pickcust="MOA"]')).toHaveText('MOA 2');
+  await page.click('[data-pickcust="*"]');
+  expect(await pickIds(page)).toEqual(['S5', 'S7', 'S11']);
+  // With a search: "cedar" is Cedar Yard alone.
+  await page.fill('#pick_q', 'cedar');
+  expect(await pickIds(page)).toEqual(['S5']);
+  await page.fill('#pick_q', '');
+  // Back to the route view and in again: the button is still on, as the search and the customer button stay.
+  await page.click('#pick_back');
+  await page.click('#r_pick');
+  await expect(off(page)).toHaveAttribute('aria-pressed', 'true');
+  expect(await pickIds(page)).toEqual(['S5', 'S7', 'S11']);
+  // A second tap lets it go.
+  await off(page).click();
+  await expect(off(page)).toHaveAttribute('aria-pressed', 'false');
+  expect(await pickIds(page)).toEqual(['S2', 'S5', 'S9', 'S7', 'S11']);
+  expect(calls.errors).toEqual([]);
+});
+
+test('not on a route button: nothing matching says so, and Clear lets the search, the customer and the button go', async ({ page }) => {
+  const calls = await openRoutes(page, world());
+  await pickFor(page, 'R1');
+  await off(page).click();
+  await page.fill('#pick_q', 'birch');   // Birch Court is on Night Route 10: nothing shows
+  await expect(page.locator('#pick_nomatch')).toHaveText('No sites match');
+  await page.click('#pick_reset');
+  await expect(page.locator('#pick_q')).toHaveValue('');
+  await expect(off(page)).toHaveAttribute('aria-pressed', 'false');
+  expect(await pickIds(page)).toEqual(['S2', 'S5', 'S9', 'S7', 'S11']);
+  expect(calls.errors).toEqual([]);
+});
+
+test('not on a route button: ticks it hides are counted and named; Add ticked adds them and lets the button go', async ({ page }) => {
+  const calls = await openRoutes(page, world());
+  await pickFor(page, 'R1');
+  // Birch Court (S2) and Dogwood Row (S9) are on routes: the button hides both.
+  await page.click('[data-pick="S2"]');
+  await page.click('[data-pick="S9"]');
+  await off(page).click();
+  await expect(page.locator('#pick_hidden')).toHaveText('2 hidden by the Not on a route button');
+  // A search too: "cedar" leaves Cedar Yard showing; the ticks stay hidden for two reasons.
+  await page.fill('#pick_q', 'cedar');
+  await expect(page.locator('#pick_hidden')).toHaveText('2 hidden by search and the Not on a route button');
+  // And a customer: MOA with "cedar" shows nothing; three reasons, the last after "and".
+  await page.click('[data-pickcust="MOA"]');
+  await expect(page.locator('#pick_hidden')).toHaveText('2 hidden by search, the customer button and the Not on a route button');
+  await page.fill('#pick_q', '');
+  await page.click('[data-pickcust="*"]');
+  await expect(page.locator('#pick_hidden')).toHaveText('2 hidden by the Not on a route button');
+  // Add ticked adds the hidden ticks, in tick order, as it always has.
+  await expect(page.locator('#pick_add')).toHaveText('Add ticked (2)');
+  await page.click('#pick_add');
+  await expect(page.locator('#r_added')).toHaveText('2 added');
+  // In again: the button is off, still 3 (S2 and S9 were on routes), and the rows are every site not on N1.
+  await page.click('#r_pick');
+  await expect(off(page)).toHaveAttribute('aria-pressed', 'false');
+  await expect(off(page)).toHaveText('Not on a route 3');
+  expect(await pickIds(page)).toEqual(['S5', 'S7', 'S11']);
+  await page.click('#pick_back');
+  await page.click('#r_save');
+  await expect.poll(() => calls.filter((c) => c.body.action === 'saveRoute').length).toBe(1);
+  expect(calls.filter((c) => c.body.action === 'saveRoute')[0].body.record.site_ids).toEqual(['S1', 'S2', 'S9']);
+  expect(calls.errors).toEqual([]);
+});
+
+test('not on a route button: one customer has no customer buttons but still the button', async ({ page }) => {
+  const w = world();
+  w.sites = w.sites.map((s) => ({ ...s, customer: 'ANTHC' }));
+  const calls = await openRoutes(page, w);
+  await pickFor(page, 'R1');
+  await expect(page.locator('#pick_chips [data-pickcust]')).toHaveCount(0);
+  await expect(off(page)).toHaveText('Not on a route 3');
+  expect(calls.errors).toEqual([]);
+});
+
+test('not on a route button: when every site is on a live route there is no button', async ({ page }) => {
+  // Old Night (R6) live again: Cedar Yard, Elm Plaza and Fir Annex are on it, so no row is off a route.
+  const w = world();
+  w.routes = w.routes.map((r) => (r.id === 'R6' ? { ...r, archived: false } : r));
+  const calls = await openRoutes(page, w);
+  await pickFor(page, 'R1');
+  await expect(off(page)).toHaveCount(0);
+  await expect(page.locator('#pick_chips [data-pickcust]')).toHaveText(['All 5', 'ANTHC 2', 'MOA 2', 'No customer yet 1']);
+  expect(calls.errors).toEqual([]);
+});
+
+test('not on a route button: on a Spanish phone it reads Sin ruta and the hidden line reads Spanish', async ({ page }) => {
+  const calls = await openRoutes(page, world(), { lang: 'es' });
+  await pickFor(page, 'R1');
+  await expect(off(page)).toHaveText('Sin ruta 3');
+  await page.click('[data-pick="S2"]');
+  await off(page).click();
+  await expect(page.locator('#pick_hidden')).toHaveText('1 oculto por el botón Sin ruta');
+  await page.fill('#pick_q', 'cedar');
+  await page.click('[data-pickcust="MOA"]');
+  await expect(page.locator('#pick_hidden')).toHaveText('1 oculto por la búsqueda, el botón del cliente y el botón Sin ruta');
+  expect(calls.errors).toEqual([]);
+});
+
+test('not on a route button: at 320 px the buttons wrap and nothing goes sideways', async ({ page }) => {
+  await openRoutes(page, world(), { width: 320, height: 640 });
+  await pickFor(page, 'R1');
+  const m = await page.evaluate(() => ({ inner: window.innerWidth, right: Math.ceil(document.getElementById('pick_off').getBoundingClientRect().right),
+    pane: [document.getElementById('pick_scroll').scrollWidth, document.getElementById('pick_scroll').clientWidth],
+    h: document.getElementById('pick_off').getBoundingClientRect().height }));
+  expect(m.right).toBeLessThanOrEqual(m.inner);
+  expect(m.pane[0]).toBeLessThanOrEqual(m.pane[1]);
+  expect(m.h).toBeGreaterThanOrEqual(36);   // a finger-sized button, like the customer buttons
+});

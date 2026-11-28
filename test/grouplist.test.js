@@ -685,3 +685,62 @@ test('route marks: pure; the routes are not changed and each answer is a new lis
   assert.deepEqual(on('S2'), ['anthc route', 'Night Route 10']);
   assert.deepEqual(routes, before);
 });
+
+// ---------------------------------------------------------------- the Not on a route filter (route marks, 11/27/26)
+// group(sites, { routesOf, offRoute }): with routesOf (a routeMarks answer), `off` counts the sites left (not archived, not
+// excluded) that are on no live route, WHATEVER the query, the customer and offRoute say (as a customer button counts);
+// offRoute: true shows only those. The customer buttons keep counting as before. Worked on paper on mk():
+//   routes: R1 live [S9, S7]; R2 ARCHIVED [S2]  -> on a route: S9 Zeta, S7 Beta. On none: S2 alpha (archived route only),
+//   S5 4001 Tudor, S4 Delta, S3 Gamma -> off = 4.
+//   offRoute: ANTHC shows 4001 Tudor, alpha, Delta (Zeta is on R1); MOA shows nothing (Beta is on R1), so no MOA group;
+//   no customer shows Gamma. matched 4. Buttons: ANTHC 4, MOA 1, none 1, as without the filter. total 6.
+const offRoutes = () => [{ id: 'R1', name: 'A', site_ids: ['S9', 'S7'] }, { id: 'R2', name: 'B', site_ids: ['S2'], archived: true }];
+
+test('not on a route: off counts the sites on no live route; the list is unchanged until offRoute is on', () => {
+  const routesOf = SnowGroupList.routeMarks(offRoutes());
+  const r = SnowGroupList.group(mk(), { routesOf });
+  assert.equal(r.off, 4);
+  assert.equal(r.matched, 6);
+  assert.deepEqual(keys(r), ['ANTHC', 'MOA', '']);
+});
+
+test('not on a route: offRoute shows only those, the customer buttons count as before', () => {
+  const r = SnowGroupList.group(mk(), { routesOf: SnowGroupList.routeMarks(offRoutes()), offRoute: true });
+  assert.deepEqual(keys(r), ['ANTHC', '']);
+  assert.deepEqual(siteNames(r.groups[0]), ['4001 Tudor', 'alpha', 'Delta']);
+  assert.deepEqual(siteNames(r.groups[1]), ['Gamma']);
+  assert.deepEqual(r.groups.map((g) => g.showing), [3, 1]);
+  assert.equal(r.matched, 4);
+  assert.equal(r.off, 4);
+  assert.equal(r.total, 6);
+  assert.deepEqual(counts(r), [4, 1, 1]);
+});
+
+test('not on a route: it narrows WITH the customer button and the search, and off never moves with them', () => {
+  const routesOf = SnowGroupList.routeMarks(offRoutes());
+  // ANTHC and off: 4001 Tudor, alpha, Delta.
+  const a = SnowGroupList.group(mk(), { routesOf, offRoute: true, customer: 'ANTHC' });
+  assert.deepEqual(a.groups.map(siteNames), [['4001 Tudor', 'alpha', 'Delta']]);
+  assert.equal(a.off, 4);
+  // MOA and off: nothing (Beta is on R1).
+  const m = SnowGroupList.group(mk(), { routesOf, offRoute: true, customer: 'MOA' });
+  assert.deepEqual(m.groups, []);
+  assert.equal(m.matched, 0);
+  assert.equal(m.off, 4);
+  // "a" and off: alpha, Delta, Gamma ("4001 Tudor" has no a; Zeta and Beta have one but are on R1).
+  const q = SnowGroupList.group(mk(), { routesOf, offRoute: true, query: 'a' });
+  assert.deepEqual(q.groups.map(siteNames), [['alpha', 'Delta'], ['Gamma']]);
+  assert.equal(q.off, 4);
+});
+
+test('not on a route: an excluded site (on the route being edited) is neither shown nor counted; no routesOf = no filter', () => {
+  const routesOf = SnowGroupList.routeMarks(offRoutes());
+  const r = SnowGroupList.group(mk(), { routesOf, offRoute: true, exclude: ['S5'] });
+  assert.equal(r.off, 3);
+  assert.equal(r.total, 5);
+  assert.deepEqual(r.groups.map(siteNames), [['alpha', 'Delta'], ['Gamma']]);
+  // offRoute without routesOf is not a filter, and off is 0: there is nothing to count it by.
+  const n = SnowGroupList.group(mk(), { offRoute: true });
+  assert.equal(n.matched, 6);
+  assert.equal(n.off, 0);
+});

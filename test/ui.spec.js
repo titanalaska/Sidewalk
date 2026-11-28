@@ -5744,6 +5744,36 @@ test('walk on map: on a 22-walk site, Walk 17 opens on Walk 17 (zoom 19 cap), it
   expect(Math.abs((await top17()) - before.top)).toBeLessThanOrEqual(2);
 });
 
+// The phone's Back right after a tap on the map. The browser puts back, after the popstate the app lands the list in, the scroll
+// it kept for the list's step: the scroll from before the Map tap. The tap made PAC's bar a line taller ("1 of 22 walks done",
+// 22.6 px at 320 px) above Walk 17, so that old scroll would leave Walk 17 22.6 px lower than it sat. The app lands it again the
+// frame after (landAgain), so it is where it was: before.top, within 2 px. (The test above taps, then Backs with the page's ‹ Back;
+// its phone's Back comes after a second open with no tap, where the old scroll is right, so it cannot tell.)
+test("walk on map: the phone's Back right after a tap on the map still lands on Walk 17", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  await tiles(page);
+  await nws(page);
+  const w = tapWorld(); w.zones = BIG_WALKS();
+  await openStorm(page, w);
+  await page.click('[data-showwalks="S1"]');
+  await expect(page.locator('[data-walkrow^="S1|"]')).toHaveCount(22);
+  await walkRow(page, 'S1|W17').evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  const before = await walkRow(page, 'S1|W17').evaluate((el) => ({ top: el.getBoundingClientRect().top, y: window.scrollY }));
+  expect(before.y).toBeGreaterThan(500);
+  const top17 = () => walkRow(page, 'S1|W17').evaluate((el) => el.getBoundingClientRect().top);
+  await walkMapBtn(page, 'S1|W17').click();
+  await zoneSource(page);
+  await expect.poll(() => focusIds(page)).toEqual(['W17']);
+  await inSheet(page, '[data-walk="S1|W17"][data-state="treated"]').click();
+  await expect(inSheet(page, '[data-walkrow="S1|W17"]')).toContainText('Treated · Jordan Demo · 7:50 AM');
+  await page.goBack();
+  await expect(page.locator('#mapbox')).toHaveCount(0);
+  await expect(page.locator('[data-walkrow^="S1|"]')).toHaveCount(22);
+  await expect.poll(top17).toBeCloseTo(before.top, 0);
+  await page.waitForTimeout(300);
+  expect(Math.abs((await top17()) - before.top)).toBeLessThanOrEqual(2);
+});
+
 // Two curb lines, one item (Curbs for the crew ticked): Z6 along Main entry's north edge (394 sq ft), Z7 along its south edge,
 // the same 30 m x 1.2192 m = 394 sq ft. Together 2 x 98.5 = 197 ft, one item under 2,000 ft: "Curbs: clear 4 ft back (about 200 ft)".
 const CURB_Z7 = { ...CURB_Z6, id: 'Z7', name: 'Curb - south', ring: ring(PAC[0], NORTH_OF_PAC(-1.2192), 30, 1.2192) };

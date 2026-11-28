@@ -12,7 +12,8 @@
 //   C21 Chad Lowry   ARCHIVED, rev 5, phone 555-0121
 //   C22 Pat Waiting  ARCHIVED, rev 2, a waiting card (pending), phone 555-0122
 //   C23 Sam Twice    ARCHIVED, rev 3, sign-in 3 = Jordan's: the server refuses to bring it back (one sign-in, one card)
-// The Crew grid: Alex Test, Jordan Demo (2). Archived, A to Z: Chad Lowry, Pat Waiting, Sam Twice (3).
+// The Crew grid: Alex Test, Jordan Demo (2). Archived, A to Z: Chad Lowry, Pat Waiting, Sam Twice (3). The fixture holds them
+// in another order (Sam, Pat, Chad, with a live card between), so the list's own sort is what the tests see.
 //
 // This file has its own small fake of the backend (a spec file exports nothing). It answers like the real server and no
 // better: every POST reply carries `action`; Matt's bootstrap carries every card, archived ones too; a stale rev is a
@@ -35,10 +36,10 @@ const person = (id, name, extra) => ({ id, name, rev: 1, phone: '', is_lead: fal
 const world = () => ({
   crew: [
     person('C01', 'Alex Test', { phone: '555-0101', profile_id: '2' }),
+    person('C23', 'Sam Twice', { rev: 3, archived: true, phone: '555-0123', profile_id: '3' }),
+    person('C22', 'Pat Waiting', { rev: 2, archived: true, pending: true, phone: '555-0122', photo_thumb: PNG, profile_id: '5' }),
     person('C03', 'Jordan Demo', { phone: '555-0103', profile_id: '3' }),
     person('C21', 'Chad Lowry', { rev: 5, archived: true, phone: '555-0121', photo_thumb: PNG, profile_id: '4' }),
-    person('C22', 'Pat Waiting', { rev: 2, archived: true, pending: true, phone: '555-0122', photo_thumb: PNG, profile_id: '5' }),
-    person('C23', 'Sam Twice', { rev: 3, archived: true, phone: '555-0123', profile_id: '3' }),
   ],
   sites: [], routes: [], zones: [], moves: [],
 });

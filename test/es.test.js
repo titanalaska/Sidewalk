@@ -773,6 +773,9 @@ test('the server\'s refusals read Spanish, one by one and joined', () => {
   assert.equal(Es.translateString('Not saved: Phone is 30 characters at most; That picture is too big'),
     'No se guardó: El teléfono puede tener 30 caracteres como máximo; Esa foto es demasiado grande');
   assert.equal(Es.translateString('Not saved: Only Matt can do that.'), 'No se guardó: Solo Matt puede hacer eso.');
+  // Dispatcher-only storm controls (11/27/26): the door's words, and the crew's no-storm line.
+  assert.equal(Es.translateString('Not saved: Only the dispatcher or Matt can do that.'), 'No se guardó: Solo el despachador o Matt puede hacer eso.');
+  assert.equal(Es.translateString('The dispatcher starts the storm or check night.'), 'El despachador empieza la tormenta o la noche de revisión.');
   assert.equal(Es.translateString("Not saved: You're not on tonight's Board. Ask Matt to add you."),
     'No se guardó: No estás en el tablero de esta noche. Pídele a Matt que te agregue.');
   assert.equal(Es.translateString('Not saved: That time is not on the night you picked'), 'No se guardó: Esa hora no está en el turno de noche que elegiste');

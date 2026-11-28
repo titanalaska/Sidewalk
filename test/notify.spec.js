@@ -286,8 +286,9 @@ test.describe('notify:', () => {
   for (const [who, token] of [['a Board lead', 'tok-alex'], ['a crew phone', 'tok-jordan']]) {
     test(who + ' has neither the button nor a bell nor a Last alert line on any of its tabs', async ({ page }) => {
       await open(page, world(), token);
-      // The lead runs the storm: the live view (its route card) is on the Storm tab, so a missing button there means something.
-      if (token === 'tok-alex') await expect(page.locator('[data-openroute="R1"]')).toBeVisible();
+      // The Storm tab has drawn the lead's own route (the crew's view since 11/27/26: the live view is the dispatcher's), so a
+      // missing button there means something.
+      if (token === 'tok-alex') await expect(page.locator('[data-shiftsite="S1"]')).toBeVisible();
       for (const tab of ['storm', 'tonight', 'routes', 'sites', 'crew']) {
         await page.click('#tabs [data-tab="' + tab + '"]');
         await expect(page.locator('#tabs [data-tab="' + tab + '"]')).toHaveAttribute('aria-current', 'page');

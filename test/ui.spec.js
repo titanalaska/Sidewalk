@@ -384,7 +384,9 @@ function fakeSnow(state, opts = {}) {
       }
       const storm = SL.stormState(state.storms);
       if (body.action === 'stormAction') {
-        if (role === 'crew') return refuse('forbidden', 'Only Matt can do that.');
+        // The storm is the dispatcher's (snow-app-script stormcontrols-1, Matt 11/25/26): an admin (Matt, or a card marked
+        // Dispatcher) runs it; a lead or a member is refused at the door, in its words.
+        if (role !== 'admin') return refuse('forbidden', 'Only the dispatcher or Matt can do that.');
         const kind = body.kind;
         if (!['start', 'end', 'reopen', 'snowing', 'stopped', 'night_on', 'to_storm'].includes(kind)) return refuse('invalid', 'Unknown storm control');
         // Check night (11/24/26), the server's stormAction_ in its order: a start's check is true or left out; Make it a storm
@@ -422,13 +424,13 @@ function fakeSnow(state, opts = {}) {
         state.storms.push(row);
         return { ok: true, record: stormView(row), ...v };
       }
-      // Hand off now (snow-app-script handOffNow_, 10/5/26): Matt or a Board lead. Refused, in this order:
+      // Hand off now (snow-app-script handOffNow_, 10/5/26): Matt or the dispatcher (stormcontrols-1). Refused, in this order:
       // no storm open; the server's own shift is not a night; no real tap that night in this storm (an undo,
       // a tap whose undo stands, a '*' row are not work); this night already handed off. The mark carries the
       // newest seq of Log, Visits and Trucks, and the night's routes frozen (CrewHandoff.nightRouteIds).
       if (body.action === 'handOff') {
         const HO = require('../lib/handoff.js'), RS = require('../lib/routesheet.js');
-        if (role === 'crew') return refuse('forbidden', "Only Matt or a route lead on tonight's Board can do that.");
+        if (role !== 'admin') return refuse('forbidden', 'Only the dispatcher or Matt can do that.');
         if (!storm.open) return refuse('invalid', 'No storm is open');
         const shift = SL.shiftFor(stamp, state.storms);
         if (shift.indexOf('night-') !== 0) return refuse('invalid', "It isn't night shift");
@@ -2607,9 +2609,19 @@ test('no post yet: the crew still get the walk buttons, and the server decides',
   await expect(page.locator('[data-walk^="S1|"]').first()).toBeVisible();
 });
 
-test('a Board lead who is crew on the roster gets the storm controls, in Matt\'s words', async ({ page }) => {
+test('a Board lead who is crew on the roster gets the lead\'s site buttons and no storm controls (the dispatcher runs the storm)', async ({ page }) => {
   const w = stormWorld();
   w.posts = [boardPost({ lead: 'C03' }, {})]; // Jordan (is_lead false) leads N1 tonight
+  await openStorm(page, w);
+  await expect(page.locator('#stormhead')).toHaveText('Storm open · Snow stopped');
+  await expect(page.locator('[data-again="S1"]')).toBeVisible();
+  await expect(page.locator('[data-bt="S1"]')).toBeVisible();
+  await expect(page.locator('#stormctl')).toHaveCount(0);
+});
+
+test('a crew card marked Dispatcher gets the storm controls, in Matt\'s words', async ({ page }) => {
+  const w = stormWorld();
+  w.crew = w.crew.map((c) => (c.id === 'C03' ? { ...c, dispatch: true } : c)); // Jordan (is_lead false) is the dispatcher
   await openStorm(page, w);
   await expect(page.locator('#stormctl')).toBeVisible();
   await expect(page.locator('[data-storm="stopped"]')).toHaveText('Snow stopped (melt + rock OK)');
@@ -2631,15 +2643,16 @@ test('a roster lead who is not on the posted Board gets no storm controls', asyn
 
 // Review fix (10/4/26): Matt posts Jordan as N1's lead while Jordan has the Storm tab open.
 // The 60 s post check redraws the tab, and the controls follow the new post, no reopen needed.
-test('a new post that makes you lead brings the storm controls without reopening the tab', async ({ page }) => {
+test('a new post that makes you lead brings the lead\'s site buttons without reopening the tab, never the storm controls', async ({ page }) => {
   const w = stormWorld();
   w.posts = [boardPost({ members: ['C03'] }, {})]; // Jordan rides N1
   await openStorm(page, w);
   await expect(page.locator('[data-walk^="S1|"]').first()).toBeVisible();
-  await expect(page.locator('#stormctl')).toHaveCount(0);
+  await expect(page.locator('[data-again="S1"]')).toHaveCount(0);
   w.posts = [{ ...boardPost({ lead: 'C03' }, {}), id: 'P2', posted_at: '2026-10-03T15:30:00.000Z' }];
   await page.clock.runFor(60000); // three 20 s ticks: the third re-reads the post
-  await expect(page.locator('#stormctl')).toBeVisible();
+  await expect(page.locator('[data-again="S1"]')).toBeVisible();
+  await expect(page.locator('#stormctl')).toHaveCount(0);
 });
 
 
@@ -2682,7 +2695,6 @@ test('a member sees no Clean again; the posted lead does', async ({ page }) => {
 test('the posted lead gets Clean again; a refusal shows its reason', async ({ page }) => {
   const w = stormWorld(); // nothing done yet at PAC
   await openStorm(page, w, { token: 'tok-alex' }); // Alex leads N1 on the post
-  await openRoute(page, 'R1');
   await page.click('[data-again="S1"]');
   await page.click('#ag_yes');
   await expect(page.locator('[data-shiftsite="S1"]')).toContainText('Nothing to clean again yet');
@@ -2694,7 +2706,6 @@ test('the posted lead gets Clean again; a refusal shows its reason', async ({ pa
 test('a refused Clean again stays until a newer row at that site comes in', async ({ page }) => {
   const w = stormWorld(); // nothing done yet at PAC
   await openStorm(page, w, { token: 'tok-alex' });
-  await openRoute(page, 'R1');
   await page.click('[data-again="S1"]');
   await page.click('#ag_yes');
   const site = page.locator('[data-shiftsite="S1"]');
@@ -2717,7 +2728,6 @@ test('a refused Clean again stays until a newer row at that site comes in', asyn
 test('no signal: a Clean again says not saved, and Retry sends it', async ({ page }) => {
   const net = { down: true }, w2 = cleanedWorld();
   const calls = await openStorm(page, w2, { token: 'tok-alex', abortIf: (b) => net.down && b.action === 'cleanAgain' });
-  await openRoute(page, 'R1');
   await page.click('[data-again="S1"]');
   await page.click('#ag_yes');
   const site = page.locator('[data-shiftsite="S1"]');
@@ -4206,7 +4216,6 @@ test('the lead copies a site\'s BT note and sees the times to type', async ({ pa
     logRow(2, 'S1', 'Z2', 'checked', 'Alex Test', { at: '2026-10-03T06:45:00.000-08:00' })];
   await stubClipboard(page);
   const calls = await openStorm(page, w, { token: 'tok-alex' });
-  await openRoute(page, 'R1');
   await page.locator('[data-bt="S1"]').click();
   await expect(page.locator('#bt_in')).toHaveText('6:30 AM');
   await expect(page.locator('#bt_out')).toHaveText('6:45 AM');
@@ -4581,8 +4590,9 @@ test('crew see no storm controls and no live view', async ({ page }) => {
   await expect(page.getByRole('button', { name: /^(Start|End|Reopen) storm$/ })).toHaveCount(0);
 });
 
-test('a lead can start a storm; End asks first', async ({ page }) => {
+test('a Dispatcher card can start a storm; End asks first', async ({ page }) => {
   const w = stormWorld(); w.storms = [];
+  w.crew = w.crew.map((c) => (c.id === 'C01' ? { ...c, dispatch: true } : c)); // Alex: posted lead and the dispatcher
   const calls = await openStorm(page, w, { token: 'tok-alex' });
   await expect(page.locator('#stormhead')).toHaveText('No storm open');
   // No storm yet: only Start. (Reopen needs a storm to reopen; the rest need one open.)
@@ -4725,7 +4735,7 @@ test('Back on a route opened from the live view returns to the live view', async
 });
 
 test('the in-app ‹ Live view and the phone Back agree', async ({ page }) => {
-  await openStorm(page, problemWorld(), { token: 'tok-alex' }); // a lead gets the same
+  await openStorm(page, problemWorld(), { token: 'tok-matt' });
   await openRoute(page, 'R2');
   await page.click('#liveBack');
   await expect(page.locator('#problems')).toBeVisible();
@@ -5054,7 +5064,7 @@ test('Callouts: with every callout above the estimate the box is hidden', async 
   await expect(page.locator('#callouts')).toBeHidden();
 });
 
-test('Callouts: a lead measures new snow; the depth goes as a number and the line says measured', async ({ page }) => {
+test('Callouts: a lead measures new snow on the crew view; the depth goes as a number', async ({ page }) => {
   // PAC has a callout but no saved view and no outline: no point, so no estimate and no fetch.
   // TUDOR-TRANSIT has no callout: no New snow button.
   const seen = await nws(page);
@@ -5063,13 +5073,11 @@ test('Callouts: a lead measures new snow; the depth goes as a number and the lin
   w.log = [logRow(1, 'S1', 'Z1', 'cleared', 'Alex Test')];
   const calls = await openStorm(page, w, { token: 'tok-alex' }); // Alex leads N1 and N2 on the post
   const depthCalls = () => calls.filter((c) => c.body.action === 'depthNow');
-  await expect(page.locator('#stormctl')).toBeVisible();
-  await expect(page.locator('#callouts')).toBeHidden();
-  await openRoute(page, 'R2');
+  // The crew's view (11/27/26): both his routes on screen, no panel, no Callouts box.
   await expect(page.locator('[data-shiftsite="S2"]')).toBeVisible();
-  await expect(page.locator('[data-depth]')).toHaveCount(0);
-  await page.click('#liveBack');
-  await openRoute(page, 'R1');
+  await expect(page.locator('#stormctl')).toHaveCount(0);
+  await expect(page.locator('#callouts')).toHaveCount(0);
+  await expect(page.locator('[data-depth="S2"]')).toHaveCount(0);
   // A refusal shows its reason on the site, as Clean again's does.
   await page.click('[data-depth="S1"]');
   await expect(page.locator('#dlgIn h2')).toHaveText('New snow at PAC');
@@ -5085,10 +5093,18 @@ test('Callouts: a lead measures new snow; the depth goes as a number and the lin
   expect(depthCalls()[1].body.site_id).toBe('S1');
   expect(depthCalls()[1].body.depth_in).toBe(2); // the number 2: the server refuses the text '2'
   await expect(page.locator('[data-shiftsite="S1"]')).not.toContainText('Not saved');
-  await page.click('#liveBack');
+  expect(gridHits(seen)).toBe(0);
+});
+
+test('Callouts: a lead\'s measured reading lists in Matt\'s Callouts box', async ({ page }) => {
+  // The box is the dispatcher's since 11/27/26; a lead's New snow still feeds it. On paper: PAC (callout 1") was cleared at
+  // 6:30 AM; Alex measured 2" at 7:50 AM, after the cleaning, so the measured reading lists it (no point: no estimate).
+  const w = stormWorld();
+  w.sites = w.sites.map((s) => (s.id === 'S1' ? { ...s, callout_in: 1 } : s));
+  w.log = [logRow(1, 'S1', 'Z1', 'cleared', 'Alex Test'), depthRow(2, 'S1', 2, '2026-10-03T07:50:18.000-08:00')];
+  await openStorm(page, w, { token: 'tok-matt' });
   await expect(page.locator('#callouts')).toBeVisible();
   await expect(page.locator('#callouts [data-callout="S1"]')).toContainText('PAC · 2" measured 7:50 AM by Alex Test · callout 1"');
-  expect(gridHits(seen)).toBe(0);
 });
 
 test('Callouts: a crew member never sees the box or New snow, and never asks the NWS for snowfall', async ({ page }) => {
@@ -6399,6 +6415,7 @@ test("a lead changes their own route's truck from the Storm tab", async ({ page 
   w.trucks = [truckRow(1, 'R1', 'T-9')];
   const calls = await openStorm(page, w, { token: 'tok-alex' });
   await expect(page.locator('[data-truckinput="R1"]')).toHaveValue('T-9');
+  await page.click('#otherRoutes');                                    // N2 is not his: behind Other routes on the crew view
   await expect(page.locator('[data-truckinput="R2"]')).toHaveCount(0);
   await expect(page.locator('[data-truckrow="R2"]')).toHaveText('Truck: —');
   await expect(page.locator('[data-settruck="R2"]')).toHaveCount(0);
@@ -6408,8 +6425,6 @@ test("a lead changes their own route's truck from the Storm tab", async ({ page 
   expect(truckCalls(calls)[0].body).toMatchObject({ route_id: 'R1', truck: 'T-22' });
   expect(truckCalls(calls)[0].body.shift).toBeUndefined(); // a lead's truck is the shift running: the server's, never the phone's
   await expect(page.locator('[data-truckinput="R1"]')).toHaveValue('T-22'); // the newest row wins over Matt's T-9
-  // The same control is on the route when it is opened.
-  await openRoute(page, 'R1');
   await expect(page.locator('[data-truckinput="R1"]')).toHaveValue('T-22');
 });
 
@@ -6726,7 +6741,8 @@ test("the Sheets status, Retry and Print sheets are Matt's alone", async ({ page
   w.sheets = [{ id: 'SH-1', seq: 1, storm_id: 'ST-1', route_id: 'R1', shift_id: SHIFT, end_seq: 2, status: 'failed', error: 'x', name: 'N1 Night of 10-2.pdf', updated: false }];
   await openStorm(page, w, { token: 'tok-alex' });
   await expect(page.locator('#stormhead')).toHaveText('No storm open');
-  await expect(page.locator('#stormctl')).toBeVisible();                 // the controls drew: Reopen is there
+  await expect(page.locator('#stormwho')).toBeVisible();                 // the tab drew; the storm panel is the dispatcher's
+  await expect(page.locator('#stormctl')).toHaveCount(0);
   await expect(page.locator('#sheetsstatus')).toHaveCount(0);
   await expect(page.locator('#retrySheets')).toHaveCount(0);
   await expect(page.locator('#printSheets')).toHaveCount(0);
@@ -7088,7 +7104,7 @@ test('a crew card shows the same measured callout line, and the crew phone never
 const nightWorld = () => { const w = handoffWorld(); w.posts = [HO_NIGHT_POST]; w.storms = [START_ROW]; w.clock = at('06:30'); return w; };
 const handOffCalls = (calls) => calls.filter((c) => c.body.action === 'handOff');
 
-test('Hand off now is in the live view at 6:30 for Matt and for the posted night lead', async ({ page, browser }) => {
+test('Hand off now is in the live view at 6:30 for Matt; the posted night lead has none (the dispatcher\'s)', async ({ page, browser }) => {
   await openStorm(page, nightWorld(), { token: 'tok-matt', clockAt: HO_NIGHT });
   await expect(page.locator('#shiftnow')).toHaveText('Night shift');
   await expect(page.locator('#handOffNow')).toBeVisible();
@@ -7097,8 +7113,10 @@ test('Hand off now is in the live view at 6:30 for Matt and for the posted night
   try {
     const p2 = await lead.newPage();
     await openStorm(p2, nightWorld(), { token: 'tok-alex', clockAt: HO_NIGHT });
-    await expect(p2.locator('#stormctl')).toBeVisible();
-    await expect(p2.locator('#handOffNow')).toBeVisible();
+    await expect(p2.locator('#stormhead')).toHaveText('Storm open · Snow stopped');
+    await expect(walkBtn(p2, 'S1|Z1', 'cleared')).toBeVisible();
+    await expect(p2.locator('#stormctl')).toHaveCount(0);
+    await expect(p2.locator('#handOffNow')).toHaveCount(0);
   } finally { await lead.close(); }
 });
 
@@ -7159,6 +7177,7 @@ test('a refused Hand off now shows its reason: nothing tapped tonight', async ({
 
 test('two phones: the second Hand off now is refused with the first one\'s time, and the phone catches up', async ({ page }) => {
   const w = nightWorld();
+  w.crew = w.crew.map((c) => (c.id === 'C01' ? { ...c, dispatch: true } : c)); // Alex's phone runs the night as the dispatcher
   await openStorm(page, w, { token: 'tok-alex', clockAt: HO_NIGHT });
   await expect(page.locator('#handOffNow')).toBeVisible();
   // Matt's phone handed off at 6:20; Alex's has not heard yet.
@@ -8793,7 +8812,6 @@ test('Spanish: the Copy for BT text is byte-identical in EN and ES', async ({ pa
     logRow(2, 'S1', 'Z2', 'checked', 'Alex Test', { at: '2026-10-03T06:45:00.000-08:00' })];
   await stubClipboard(page);
   await openStorm(page, w, { token: 'tok-alex' });
-  await openRoute(page, 'R1');
   await page.locator('[data-bt="S1"]').click();
   await page.click('#bt_copy');
   await page.click('#dlgClose'); // the dialog is modal: the header switch is reachable only between openings
@@ -8860,16 +8878,15 @@ test('Spanish: data-no-es holds for a text node set later and for attributes und
   await expect(page.locator('#who [data-no-es]')).toHaveText('Map Start');
 });
 
-test("Spanish: a lead's storm controls are not half-translated; the card's Start and Finish are", async ({ page }) => {
+test("Spanish: a lead's no-storm line reads Spanish, and the card's Start and Finish are", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('snow-lang', 'es'));
   const w = stormWorld(); w.storms = [];                                       // no storm open: Start storm shows
   await openStorm(page, w, { token: 'tok-alex' });
-  // Spanish everywhere (Matt 11/25/26): the leads' controls read Spanish too, whole ("Empezar tormenta", never "Inicio storm").
-  await expect(page.locator('[data-storm="start"]')).toHaveText('Empezar tormenta');
+  // Spanish everywhere (Matt 11/25/26): the line that stands where the lead's Start was (11/27/26) reads Spanish, whole.
+  await expect(page.locator('#stormwho')).toHaveText('El despachador empieza la tormenta o la noche de revisión.');
   w.storms = [START_ROW];
   await page.reload();                                                        // the storm is open now
   await page.click('nav [data-tab="storm"]');
-  await openRoute(page, 'R1');
   await openCard(page, 'S1');
   await expect(page.locator('.vc-times')).toContainText('Inicio');
   await expect(page.locator('.vc-times')).toContainText('Fin');
@@ -9291,11 +9308,12 @@ test('outlook: a crew phone never sees the card', async ({ page }) => {
   expect(gridAsks(seen)).toEqual([]);
 });
 
-test('outlook: a Board lead has the live view and still no outlook card', async ({ page }) => {
-  // Alex leads N1 on the post (stormWorld): he runs the storm from the live view, but the outlook is the dispatcher's.
+test('outlook: a Board lead has no live view and no outlook card', async ({ page }) => {
+  // Alex leads N1 on the post (stormWorld): the crew's view since 11/27/26; the live view and the outlook are the dispatcher's.
   await nwsMany(page);
   await openStorm(page, stormWorld(), { token: 'tok-alex' });
-  await expect(page.locator('[data-openroute="R1"]')).toBeVisible();   // the live view, proof he is past the crew screen
+  await expect(page.locator('[data-shiftsite="S1"]')).toBeVisible();   // the tab drew his own route
+  await expect(page.locator('[data-openroute]')).toHaveCount(0);
   await expect(page.locator('#outlook')).toHaveCount(0);
 });
 
@@ -9392,8 +9410,8 @@ test('route lists: one route reads "1 route list"; no live route reads "No route
 });
 
 test('route lists: a crew member and a lead never see the button; an admin does in the same world', async ({ page, browser }) => {
-  // The storm world of the Sheets-are-Matt's-alone test, storm closed: Alex (lead) draws the storm controls there
-  // (#stormctl), so the button's absence on his phone is the admin gate and not a tab that never got as far.
+  // The storm world of the Sheets-are-Matt's-alone test, storm closed: Alex (lead) draws his own route and the dispatcher
+  // line there, so the button's absence on his phone is the admin gate and not a tab that never got as far.
   const w = stormWorld();
   w.storms = [START_ROW, { id: 'ST-2', seq: 2, kind: 'end', storm_id: 'ST-1', at: at('08:00'), by_name: 'Matthew' }];
   await openStorm(page, w, { token: 'tok-jordan' });
@@ -9406,7 +9424,7 @@ test('route lists: a crew member and a lead never see the button; an admin does 
       const p = await c.newPage();
       await openStorm(p, w, { token });
       await expect(p.locator('#stormhead')).toBeVisible();
-      if (token === 'tok-alex') await expect(p.locator('#stormctl')).toBeVisible(); // the lead's storm controls drew, so the button's absence is the gate and not a tab that never reached it
+      if (token === 'tok-alex') await expect(p.locator('#stormwho')).toBeVisible(); // the lead's tab drew, so the button's absence is the gate and not a tab that never reached it
       if (want) await expect(p.locator('#printRouteLists')).toBeVisible(); else await expect(p.locator('#printRouteLists')).toHaveCount(0);
     } finally { await c.close(); }
   }
@@ -10160,7 +10178,6 @@ test('times rows: the fake answers the six actions as the server does', async ()
 test('times rows: a refused Clean again stays when only an Arrived or a typed time comes in at that site', async ({ page }) => {
   const w = stormWorld(); // nothing done yet at PAC
   await openStorm(page, w, { token: 'tok-alex' });
-  await openRoute(page, 'R1');
   await page.click('[data-again="S1"]');
   await page.click('#ag_yes');
   const site = page.locator('[data-shiftsite="S1"]');
@@ -10613,7 +10630,6 @@ test('site times: a member and a lead have no Set times', async ({ page, browser
   const p2 = await lead.newPage();
   try {
     await openStorm(p2, timesWorld(), { token: 'tok-alex' });
-    await openRoute(p2, 'R1');
     await expect(arrivedBtn(p2, 'S1')).toBeVisible();
     await expect(p2.locator('[data-settimes]')).toHaveCount(0);
   } finally { await lead.close(); }
@@ -10983,7 +10999,6 @@ test('site times: two people tapping Arrived leave one row, and the second phone
   const p2 = await ctx2.newPage();
   try {
     await openStorm(p2, w, { token: 'tok-alex' });   // Alex, the lead
-    await openRoute(p2, 'R1');
     await expect(arrivedBtn(p2, 'S1')).toBeVisible();
     await arrivedBtn(page, 'S1').click();
     await expect(timesLine(page, 'S1')).toHaveText('In 3:02 AM · Out');
@@ -12587,7 +12602,7 @@ test('print crew times: an admin with no storm sees the button; a crew member an
       const p = await c.newPage();
       await openStorm(p, w, { token });
       await expect(p.locator('#stormhead')).toBeVisible();
-      if (token === 'tok-alex') await expect(p.locator('#stormctl')).toBeVisible();   // the lead's storm controls drew: the absence is the gate, not a tab that never got there
+      if (token === 'tok-alex') await expect(p.locator('[data-shiftsite="S1"]')).toBeVisible();   // the lead's own route drew: the absence is the gate, not a tab that never got there
       if (want) { await expect(p.locator('#printCrewTimes')).toBeVisible(); await expect(p.locator('#printSheets')).toBeVisible(); }
       else await expect(p.locator('#printCrewTimes')).toHaveCount(0);
     } finally { await c.close(); }
@@ -13068,7 +13083,6 @@ test('crew curbs: Copy for BT at a No site carries no curb line and no "Not done
   const w = ccWorld();
   w.log = [logRow(1, 'S1', 'Z1', 'cleared', 'Alex Test', { at: '2026-10-03T06:30:00.000-08:00' }), logRow(2, 'S1', 'Z2', 'checked', 'Alex Test', { at: '2026-10-03T06:45:00.000-08:00' })];
   await openStorm(page, w, { token: 'tok-alex' });
-  await openRoute(page, 'R1');
   await page.locator('[data-bt="S1"]').click();
   await expect(page.locator('#bt_text')).toHaveValue('Cleared: Main entry. Checked: Heated walk.');
 });
@@ -13734,7 +13748,6 @@ test('Spanish screens: a crew member\'s Tonight and Storm tab have no English le
 test('Spanish screens: a lead\'s Storm tab and site card have no English left', async ({ page }) => {
   await esOn(page);
   await openStorm(page, esWorld(), { token: 'tok-alex' });
-  await openRoute(page, 'R1');
   expect(await englishLeft(page)).toEqual([]);
   await openCard(page, 'S1');
   expect(await englishLeft(page, '#dlg')).toEqual([]);
@@ -14000,4 +14013,260 @@ test('typed words: the handoff card marks the Problem note as a crew note, and n
   await expect(page.locator('[data-leftover="S3"]')).toContainText('Problem: ice at door');
   const marks = await page.locator('#handoff [data-typed]').evaluateAll((els) => els.map((e) => [e.textContent, e.getAttribute('data-typed'), e.hasAttribute('data-no-es')]));
   expect(marks).toEqual([['ice at door', 'crew', true]]);
+});
+
+// ---------------- dispatcher only (Matt 11/25/26, design approved 11/27/26) ----------------
+// "only the dispatchers can see the start storm, start check night, reopen storm, print sheets, that whole tab", scope
+// "All of it". Q1 (11/27): a lead's Storm tab is the crew's (own route first, Other routes behind a button). Q2 (11/27):
+// a lead keeps Set truck (own route), Clean again (+ Undo), New snow and Copy for BT, on any site they open, as today.
+// The storm panel, the live view, Problems, Callouts and Hand off now are Matt's and a Dispatcher card's (role admin).
+const DISPATCH_ONLY = 'Only the dispatcher or Matt can do that.';
+const WHO_LINE = 'The dispatcher starts the storm or check night.';
+const WHO_LINE_ES = 'El despachador empieza la tormenta o la noche de revisión.';
+
+test('dispatcher only: a posted lead gets the crew view: own route at once, no panel, no live view, the four site buttons', async ({ page }) => {
+  // On paper: Alex leads N1 (PAC, with Jordan) and Jordan leads N2, so Alex's own route is N1 and N2 sits behind Other routes.
+  const w = stormWorld();
+  w.posts = [postOf({ R2: { lead: 'C03', members: [] } })];
+  await openStorm(page, w, { token: 'tok-alex' });
+  await expect(page.locator('#stormhead')).toHaveText('Storm open · Snow stopped');
+  await expect(walkBtn(page, 'S1|Z1', 'cleared')).toBeVisible();      // no route tap first
+  await expect(page.locator('[data-again="S1"]')).toBeVisible();
+  await expect(page.locator('[data-bt="S1"]')).toBeVisible();
+  await expect(page.locator('#otherRoutes')).toBeVisible();
+  for (const sel of ['#stormctl', '[data-liveroute]', '[data-openroute]', '#problems', '#callouts', '#handOffNow', '#stormwho'])
+    await expect(page.locator(sel), sel).toHaveCount(0);
+  await expect(page.locator('#shiftnow')).toHaveText('Night shift');   // Matt's safety net: the line is on every phone
+});
+
+test('dispatcher only: a lead keeps Clean again and Copy for BT on an Other route\'s site; its truck is read-only', async ({ page }) => {
+  // Q2 "as today": neither has a route check (phone or server); Set truck stays the lead's own route only (canSetTruck).
+  const w = stormWorld();
+  w.posts = [postOf({ R2: { lead: 'C03', members: [] } })];
+  await openStorm(page, w, { token: 'tok-alex' });
+  await expect(page.locator('[data-shiftsite="S2"]')).toHaveCount(0);
+  await page.click('#otherRoutes');
+  await expect(page.locator('[data-again="S2"]')).toBeVisible();
+  await expect(page.locator('[data-bt="S2"]')).toBeVisible();
+  await expect(page.locator('[data-truckrow="R2"]')).toHaveText('Truck: —');
+  await expect(page.locator('[data-truckinput="R2"]')).toHaveCount(0);
+});
+
+const noStorm = () => { const w = stormWorld(); w.storms = []; return w; };
+for (const [who, token] of [['a lead', 'tok-alex'], ['a member', 'tok-jordan']]) {
+  test('dispatcher only: with no storm open, ' + who + ' reads the dispatcher line and gets no Start', async ({ page }) => {
+    await openStorm(page, noStorm(), { token });
+    await expect(page.locator('#stormhead')).toHaveText('No storm open');
+    await expect(page.locator('#stormwho')).toHaveText(WHO_LINE);
+    await expect(page.locator('[data-storm]')).toHaveCount(0);
+  });
+}
+
+test('dispatcher only: with no storm open, Matt gets Start and no dispatcher line', async ({ page }) => {
+  await openStorm(page, noStorm(), { token: 'tok-matt' });
+  await expect(ctl(page, 'start')).toBeVisible();
+  await expect(page.locator('#stormwho')).toHaveCount(0);
+});
+
+test('dispatcher only: the dispatcher line waits for the real state', async ({ page }) => {
+  // Before the first answer the phone's own state reads "no storm" (S.storms is []): a line keyed on that alone would
+  // say "starts the storm" under "Checking for a storm…" in the middle of a live one. It waits for the answer.
+  const net = { hang: true };
+  const w = stormWorld(); w.storms = [];
+  await openStorm(page, w, { token: 'tok-alex', hangIf: (b) => net.hang && b.action === 'getShiftLog' });
+  await expect(page.locator('#stormhead')).toHaveText('Checking for a storm…');
+  await expect(page.locator('#stormwho')).toHaveCount(0);
+  net.hang = false;
+  // The hung reads end at the phone's 45 s timeout; the next one is answered: no storm, so the line comes.
+  await expect.poll(async () => { await page.clock.runFor(20000); return page.locator('#stormhead').textContent(); }, { timeout: 90000 }).toBe('No storm open');
+  await expect(page.locator('#stormwho')).toHaveText(WHO_LINE);
+});
+
+test('dispatcher only: a card marked Dispatcher gets the panel and the live view, even as a posted lead', async ({ page }) => {
+  const w = stormWorld(); w.storms = [];
+  w.crew = w.crew.map((c) => (c.id === 'C01' ? { ...c, dispatch: true } : c)); // Alex: posted lead of N1 and N2, and the dispatcher
+  await openStorm(page, w, { token: 'tok-alex' });
+  await expect(page.locator('#stormctl')).toBeVisible();
+  await expect(ctl(page, 'start')).toBeVisible();
+  await expect(page.locator('[data-liveroute]')).toHaveCount(2);
+  await expect(page.locator('#stormwho')).toHaveCount(0);
+});
+
+test('dispatcher only: on a check night the lead reads "Check night open", with no Close, no Make it a storm and no line', async ({ page }) => {
+  const w = stormWorld(); w.storms = [{ ...START_ROW, check: true }];
+  await openStorm(page, w, { token: 'tok-alex' });
+  await expect(page.locator('#stormhead')).toHaveText('Check night open');
+  await expect(walkBtn(page, 'S1|Z1', 'cleared')).toBeVisible();
+  await expect(page.locator('[data-storm]')).toHaveCount(0);
+  await expect(page.locator('#stormwho')).toHaveCount(0);
+});
+
+test('dispatcher only: a lead keeps New snow on the crew view, and the phone asks the NWS for no snowfall', async ({ page }) => {
+  // calloutsOn (New snow) stays the lead's; the Callouts box and its per-site snowfall fetch are the dispatcher's now.
+  // calloutWorld: both sites have callout 1 and a point; Alex leads N1 and N2 on the post, so both are his own routes.
+  const seen = await nws(page, { grid: GRID_30MM });
+  await openStorm(page, calloutWorld(1), { token: 'tok-alex' });
+  await expect(page.locator('[data-depth="S1"]')).toBeVisible();
+  await expect(page.locator('[data-depth="S2"]')).toBeVisible();
+  await pollNow(page);
+  await page.waitForTimeout(500);
+  await expect(page.locator('#callouts')).toHaveCount(0);
+  expect(gridHits(seen)).toBe(0);
+});
+
+test('dispatcher only: a refused storm control re-reads the sign-in, and the panel goes', async ({ page }) => {
+  // Jordan signs in marked Dispatcher; Matt takes the mark back while his phone still draws the panel.
+  const w = stormWorld(); w.storms = [];
+  w.crew = w.crew.map((c) => (c.id === 'C03' ? { ...c, dispatch: true } : c));
+  const calls = await openStorm(page, w);
+  await expect(ctl(page, 'start')).toBeVisible();
+  const boots = () => calls.filter((c) => c.body.action === 'bootstrap').length;
+  const before = boots();
+  w.crew = w.crew.map((c) => (c.id === 'C03' ? { ...c, dispatch: false } : c));
+  await ctl(page, 'start').click();
+  await page.click('#sc_yes');
+  await expect(page.locator('#toast')).toHaveText('Not saved: ' + DISPATCH_ONLY);
+  await expect.poll(boots).toBe(before + 1);
+  await expect(page.locator('#stormctl')).toHaveCount(0);
+  await expect(page.locator('#stormwho')).toHaveText(WHO_LINE);
+  expect(w.storms).toEqual([]); // nothing written
+});
+
+for (const [who, token] of [['a crew member', 'tok-jordan'], ['a lead', 'tok-alex']]) {
+  test('dispatcher only: Spanish: the Storm tab of ' + who + ' with no storm reads the dispatcher line in Spanish, no English left', async ({ page }) => {
+    await esOn(page);
+    const w = esWorld(); w.storms = [];
+    await openStorm(page, w, { token });
+    await expect(page.locator('#stormwho')).toHaveText(WHO_LINE_ES);
+    expect(await englishLeft(page)).toEqual([]);
+  });
+}
+
+// ---------------- the Night shift safety net (Matt 11/27/26, "Both") ----------------
+// "Everyone's Storm tab shows a read-only "Night shift" / "Day shift" line, so a lead can spot a miss and call the dispatcher,
+// AND an evening Start storm offers Night shift on as the next tap." Worked on paper with the shared shiftFor: before 9 AM it
+// is the night that began the evening before; after 9 AM it is the day unless a same-date night_on (at or after 9 AM, not in
+// the future) was logged. Alaska is -08:00 on 10/3. The fake stamps a written row with w.clock.
+const EVE = (hhmm, day = '03') => '2026-10-' + day + 'T' + hhmm + ':00-08:00';           // a page clock
+const EVE_AT = (hhmm, day = '03') => '2026-10-' + day + 'T' + hhmm + ':00.000-08:00';    // a row's at
+const eveWorld = (storms) => {
+  const w = stormWorld();
+  w.posts = [{ ...POST, shift: 'night-2026-10-03' }];   // tonight's post (10/3 evening): not stale after 9 AM
+  w.storms = storms;
+  return w;
+};
+const startAt = (hhmm, extra = {}) => ({ ...START_ROW, at: EVE_AT(hhmm), ...extra });
+const NIGHT_NEXT = "Started in the evening: tap Night shift on next, so tonight's taps file under the night shift.";
+
+for (const [who, token] of [['a crew member', 'tok-jordan'], ['a lead', 'tok-alex']]) {
+  test('night shift line: ' + who + ' reads Night shift at 7:30 AM (still last night by the 9 AM rule)', async ({ page }) => {
+    await openStorm(page, stormWorld(), { token });
+    await expect(page.locator('#stormhead')).toHaveText('Storm open · Snow stopped');
+    await expect(page.locator('#shiftnow')).toHaveText('Night shift');
+    await expect(page.locator('#stormctl')).toHaveCount(0);
+  });
+}
+
+test('night shift line: Matt has exactly one line, in his storm panel', async ({ page }) => {
+  await openStorm(page, stormWorld(), { token: 'tok-matt' });
+  await expect(page.locator('#stormctl #shiftnow')).toHaveText('Night shift');
+  await expect(page.locator('#shiftnow')).toHaveCount(1);
+});
+
+test('night shift line: at 2 PM with no Night shift on, a crew phone reads Day shift', async ({ page }) => {
+  await openStorm(page, eveWorld([startAt('06:00')]), { clockAt: EVE('14:00') });
+  await expect(page.locator('#shiftnow')).toHaveText('Day shift');
+});
+
+test('night shift line: at 8 PM after a Night shift on at 6:30 PM, a crew phone reads Night shift', async ({ page }) => {
+  const w = eveWorld([startAt('06:00'), { id: 'ST-2', seq: 2, kind: 'night_on', storm_id: 'ST-1', at: EVE_AT('18:30'), by_name: 'Matthew' }]);
+  await openStorm(page, w, { clockAt: EVE('20:00') });
+  await expect(page.locator('#shiftnow')).toHaveText('Night shift');
+});
+
+test('night shift line: none with no storm open', async ({ page }) => {
+  const w = stormWorld(); w.storms = [];
+  await openStorm(page, w);
+  await expect(page.locator('#stormwho')).toBeVisible();
+  await expect(page.locator('#shiftnow')).toHaveCount(0);
+});
+
+test('night shift line: a check night shows it too', async ({ page }) => {
+  const w = stormWorld(); w.storms = [{ ...START_ROW, check: true }];
+  await openStorm(page, w);
+  await expect(page.locator('#stormhead')).toHaveText('Check night open');
+  await expect(page.locator('#shiftnow')).toHaveText('Night shift');
+});
+
+test('night shift line: none before the first answer', async ({ page }) => {
+  // Before the first answer the phone's S.storms is [], so shiftFor would say "Day shift" over a night storm: it waits.
+  const net = { hang: true };
+  await openStorm(page, stormWorld(), { hangIf: (b) => net.hang && b.action === 'getShiftLog' });
+  await expect(page.locator('#stormhead')).toHaveText('Checking for a storm…');
+  await expect(page.locator('#shiftnow')).toHaveCount(0);
+  net.hang = false;
+  await expect.poll(async () => { await page.clock.runFor(20000); return page.locator('#stormhead').textContent(); }, { timeout: 90000 }).toBe('Storm open · Snow stopped');
+  await expect(page.locator('#shiftnow')).toHaveText('Night shift');
+});
+
+test('evening start: Matt starts a storm at 6:30 PM and Night shift on is offered next; one tap sends it and the prompt goes', async ({ page }) => {
+  const w = eveWorld([]); w.clock = EVE_AT('18:30');   // the fake stamps both rows 6:30 PM (the page clock starts there)
+  const calls = await openStorm(page, w, { token: 'tok-matt', clockAt: EVE('18:30') });
+  await expect(page.locator('#nightnext')).toHaveCount(0);   // no storm yet: nothing to offer
+  await ctl(page, 'start').click();
+  await page.click('#sc_yes');
+  await expect(page.locator('#stormhead')).toHaveText('Storm open · Snow stopped');
+  await expect(page.locator('#nightnext')).toHaveText(NIGHT_NEXT);
+  await expect(ctl(page, 'night_on')).toHaveClass(/\bprimary\b/);
+  await expect(page.locator('#shiftnow')).toHaveText('Day shift');   // what the prompt is about
+  await ctl(page, 'night_on').click();
+  await expect(page.locator('#shiftnow')).toHaveText('Night shift');
+  await expect(page.locator('#nightnext')).toHaveCount(0);
+  await expect(ctl(page, 'night_on')).not.toHaveClass(/\bprimary\b/);
+  expect(stormCalls(calls).map((c) => c.body.kind)).toEqual(['start', 'night_on']);   // the dispatcher's tap: nothing automatic
+  expect(w.storms.map((r) => [r.kind, r.at])).toEqual([['start', EVE_AT('18:30')], ['night_on', EVE_AT('18:30')]]);
+});
+
+test('evening start: Start check night at 7 PM offers it too', async ({ page }) => {
+  const w = eveWorld([]); w.clock = EVE_AT('19:00');
+  await openStorm(page, w, { token: 'tok-matt', clockAt: EVE('19:00') });
+  await ctl(page, 'startcheck').click();
+  await page.click('#sc_yes');
+  await expect(page.locator('#stormhead')).toHaveText('Check night open');
+  await expect(page.locator('#nightnext')).toHaveText(NIGHT_NEXT);
+  await expect(ctl(page, 'night_on')).toHaveClass(/\bprimary\b/);
+});
+
+// No prompt: a day Start (2 PM, and 5:30 PM, before the 6 PM evening), a Start already followed by tonight's Night shift on,
+// a Start the evening before seen after midnight (already the night by the 9 AM rule), and a Reopen at 7 PM of a morning storm.
+for (const [why, storms, clock] of [
+  ['a Start at 2 PM', [startAt('14:00')], EVE('14:05')],
+  ['a Start at 5:30 PM, before the evening', [startAt('17:30')], EVE('17:35')],
+  ['tonight\'s Night shift on already written', [startAt('18:10'), { id: 'ST-2', seq: 2, kind: 'night_on', storm_id: 'ST-1', at: EVE_AT('18:20'), by_name: 'Matthew' }], EVE('18:30')],
+  ['after midnight (a Start at 11 PM, seen at 12:30 AM)', [startAt('23:00')], EVE('00:30', '04')],
+  ['a Reopen at 7 PM of a storm started at 6 AM', [startAt('06:00'), { id: 'ST-2', seq: 2, kind: 'end', storm_id: 'ST-1', at: EVE_AT('08:00'), by_name: 'Matthew' },
+    { id: 'ST-3', seq: 3, kind: 'reopen', storm_id: 'ST-1', at: EVE_AT('19:00'), by_name: 'Matthew' }], EVE('19:05')],
+]) {
+  test('evening start: no prompt for ' + why, async ({ page }) => {
+    await openStorm(page, eveWorld(storms), { token: 'tok-matt', clockAt: clock });
+    await expect(page.locator('#stormctl')).toBeVisible();
+    await expect(page.locator('#shiftnow')).toBeVisible();   // the panel drew with a storm open
+    await expect(page.locator('#nightnext')).toHaveCount(0);
+    await expect(ctl(page, 'night_on')).not.toHaveClass(/\bprimary\b/);
+  });
+}
+
+test('night shift line and evening prompt: Spanish', async ({ page }) => {
+  await esOn(page);
+  await openStorm(page, eveWorld([startAt('18:10')]), { token: 'tok-matt', clockAt: EVE('18:30') });
+  await expect(page.locator('#nightnext')).toHaveText('Empezó en la tarde: toca Turno de noche activado ahora, para que lo de esta noche quede en el turno de noche.');
+  await expect(page.locator('#shiftnow')).toHaveText('Turno de día');
+  expect(await englishLeft(page, '#stormctl')).toEqual([]);
+});
+
+test('night shift line: Spanish on a crew phone', async ({ page }) => {
+  await esOn(page);
+  await openStorm(page, esWorld());
+  await expect(page.locator('#shiftnow')).toHaveText('Turno de noche');
+  expect(await englishLeft(page)).toEqual([]);
 });

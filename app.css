@@ -219,6 +219,8 @@ body.has-ref.ref-min #mapbox{height:62vh}
 /* Storm tab: crew tap each walk (10/3/26). Big buttons: gloves, snow, a phone in one hand. */
 .stormhead{font-weight:700;font-size:17px;padding:10px 14px;border-radius:12px;background:var(--chip);color:var(--muted);margin-bottom:12px}
 .stormhead.open{background:var(--ok-bg);color:var(--ok)}
+/* The evening Start's prompt (11/27/26): the dispatcher's next tap, said plainly above the storm buttons. */
+.nightnext{font-weight:700;margin:0 0 10px}
 .shift-route{font-size:17px;margin:14px 0 8px}
 .walk{padding:10px 0;border-top:1px solid var(--line)}
 .walk-name{font-weight:600;margin-bottom:6px}

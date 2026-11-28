@@ -49,16 +49,29 @@ const world = () => ({
     { id: 'R6', name: 'Old Night', rev: 1, site_ids: ['S5', 'S11', 'S7'], archived: true },
     { id: 'R8', name: 'Day Route', rev: 1, site_ids: [] },
   ],
-  crew: [], zones: [], moves: [],
+  // Ben is the dispatcher (his card is marked, so the server signs him in as an admin WITH his crew id); Jordan is crew.
+  crew: [{ id: 'C03', name: 'Jordan Demo', phone: '555-0103', rev: 1 }, { id: 'C05', name: 'Ben Dispatch', phone: '555-0105', rev: 1, dispatch: true }],
+  zones: [], moves: [],
 });
+
+// Who each token signs in as, the way the server resolves it (auth.js): Matt by name with no crew id, the dispatcher as an
+// admin with his crew id, Jordan as crew.
+const WHO = {
+  'tok-matt': { name: 'Matthew', role: 'admin', crew_id: null },
+  'tok-ben': { name: 'Ben Dispatch', role: 'admin', crew_id: 'C05' },
+  'tok-jordan': { name: 'Jordan Demo', role: 'crew', crew_id: 'C03' },
+};
 
 function fakeSnow(state) {
   return (body) => {
     const v = { version: VERSION, action: body.action };
-    if (body.token !== 'tok-matt') return { ok: false, code: 'signin', reason: 'Session expired. Sign in again.', ...v };
-    const me = { name: 'Matthew', role: 'admin', crew_id: null };
+    const me = WHO[body.token];
+    if (!me) return { ok: false, code: 'signin', reason: 'Session expired. Sign in again.', ...v };
     if (body.action === 'bootstrap') {
-      return { ok: true, me, sites: state.sites, routes: state.routes, zones: state.zones, crew: state.crew, post: null, moves: state.moves, callouts: [], gear: [], ...v };
+      const out = { ok: true, me, admin_name: 'Matthew', sites: state.sites, routes: state.routes, zones: state.zones, crew: state.crew, post: null, ...v };
+      if (me.role === 'admin') return { ...out, moves: state.moves, callouts: [], gear: [] };
+      // a crew phone gets its own card (the self view), never the moves
+      return { ...out, crew: state.crew.map((c) => ({ id: c.id, name: c.name, phone: c.phone, photo_thumb: null, is_lead: false })), card: { id: me.crew_id, name: me.name, pending: false, phone: '555-0103', photo_thumb: null } };
     }
     if (body.action === 'getPost') return { ok: true, post: null, ...v };
     if (body.action === 'saveRoute') {
@@ -71,7 +84,8 @@ function fakeSnow(state) {
   };
 }
 
-// The page, signed in as Matt, on the Routes tab. o.lang: 'es' for a phone set to Spanish. o.width: the viewport width.
+// The page, signed in (Matt unless o.token says), on the Routes tab (or o.tab). o.lang: 'es' for a phone set to Spanish. o.width: the
+// viewport width.
 async function openRoutes(page, state, o = {}) {
   const calls = [];
   calls.errors = [];
@@ -84,12 +98,12 @@ async function openRoutes(page, state, o = {}) {
     await route.fulfill({ contentType: 'application/json', body: JSON.stringify(fake(body)) });
   });
   await page.route(isInv, (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ profiles: PROFILES }) }));
-  await page.addInitScript((lang) => {
-    localStorage.setItem('titan-snow-token', 'tok-matt');
+  await page.addInitScript(([lang, token]) => {
+    localStorage.setItem('titan-snow-token', token);
     if (lang) localStorage.setItem('snow-lang', lang);
-  }, o.lang || null);
+  }, [o.lang || null, o.token || 'tok-matt']);
   await page.goto(PAGE);
-  await page.click('nav [data-tab="routes"]');
+  await page.click('nav [data-tab="' + (o.tab || 'routes') + '"]');
   return calls;
 }
 // Edit a route (or Add route when id is null) and open Add sites….
@@ -406,4 +420,137 @@ test('not on a route button: at 320 px the buttons wrap and nothing goes sideway
   expect(m.right).toBeLessThanOrEqual(m.inner);
   expect(m.pane[0]).toBeLessThanOrEqual(m.pane[1]);
   expect(m.h).toBeGreaterThanOrEqual(36);   // a finger-sized button, like the customer buttons
+});
+
+// ---------- the Sites tab (Matt's Q1, option A): the same line and button, for Matt and the dispatcher only ----------
+// Every live site, nothing left out (no route is being edited). On paper, in screen order:
+//   ANTHC  S1 Alder Lot    On: N1, Night Route 10     (R1 and R4; "N1" before "Night": 1 sorts before i)
+//          S2 Birch Court  On: Night Route 10
+//          S5 Cedar Yard   Not on a route             (Old Night is archived)
+//   MOA    S9 Dogwood Row  On: Night Route 2, Night Route 10
+//          S7 Elm Plaza    Not on a route
+//   none   S11 Fir Annex   Not on a route
+// The buttons: All 6, ANTHC 3, MOA 2, No customer yet 1, then Not on a route 3. Crews see none of it.
+const siteIds = (page) => page.locator('#site_list [data-site]').evaluateAll((els) => els.map((e) => e.dataset.site));
+const siteMarks = (page) => page.locator('#site_list [data-site]').evaluateAll((els) => Object.fromEntries(els.map((e) => {
+  const on = e.querySelector('.grp-on'), offEl = e.querySelector('.grp-off');
+  return [e.dataset.site, (on ? on.textContent : '') + (offEl ? offEl.textContent : '')];
+})));
+const siteOff = (page) => page.locator('#site_off');
+const SITE_LINES = {
+  S1: 'On: N1, Night Route 10', S2: 'On: Night Route 10', S5: 'Not on a route',
+  S9: 'On: Night Route 2, Night Route 10', S7: 'Not on a route', S11: 'Not on a route',
+};
+
+test('Sites tab: Matt sees each site\'s live routes or Not on a route, and a Not on a route button that narrows with the others', async ({ page }) => {
+  const calls = await openRoutes(page, world(), { tab: 'sites' });
+  expect(await siteIds(page)).toEqual(['S1', 'S2', 'S5', 'S9', 'S7', 'S11']);
+  expect(await siteMarks(page)).toEqual(SITE_LINES);
+  await expect(page.locator('[data-site="S9"] .grp-on [data-no-es]')).toHaveText('Night Route 2, Night Route 10');
+  await expect(page.locator('#site_chips [data-sitecust]')).toHaveText(['All 6', 'ANTHC 3', 'MOA 2', 'No customer yet 1']);
+  await expect(siteOff(page)).toHaveText('Not on a route 3');
+  await expect(siteOff(page)).toHaveAttribute('aria-pressed', 'false');
+  await siteOff(page).click();
+  expect(await siteIds(page)).toEqual(['S5', 'S7', 'S11']);
+  await expect(siteOff(page)).toHaveAttribute('aria-pressed', 'true');
+  // With MOA: Elm Plaza; with "cedar" (All again): Cedar Yard. The counts never move.
+  await page.click('[data-sitecust="MOA"]');
+  expect(await siteIds(page)).toEqual(['S7']);
+  await expect(siteOff(page)).toHaveText('Not on a route 3');
+  await page.click('[data-siteany]');
+  await page.fill('#site_q', 'cedar');
+  expect(await siteIds(page)).toEqual(['S5']);
+  // A tab switch and back keeps it on (the filter is the tab's memory, like the search).
+  await page.click('nav [data-tab="routes"]');
+  await page.click('nav [data-tab="sites"]');
+  await expect(siteOff(page)).toHaveAttribute('aria-pressed', 'true');
+  expect(await siteIds(page)).toEqual(['S5']);
+  // "alder" with the button on: nothing (Alder Lot is on two routes); Clear lets the search and the button go.
+  await page.fill('#site_q', 'alder');
+  await expect(page.locator('#site_list')).toContainText('No sites match');
+  await page.click('#site_clear');
+  await expect(page.locator('#site_q')).toHaveValue('');
+  await expect(siteOff(page)).toHaveAttribute('aria-pressed', 'false');
+  expect(await siteIds(page)).toEqual(['S1', 'S2', 'S5', 'S9', 'S7', 'S11']);
+  expect(calls.errors).toEqual([]);
+});
+
+test('Sites tab: after the last sites off a route go on one, the button goes and the list is never left empty under it', async ({ page }) => {
+  const calls = await openRoutes(page, world(), { tab: 'sites' });
+  await siteOff(page).click();
+  expect(await siteIds(page)).toEqual(['S5', 'S7', 'S11']);
+  // N1 takes all three, saved, from the Routes tab.
+  await page.click('nav [data-tab="routes"]');
+  await page.click('[data-edit="route:R1"]');
+  await page.click('#r_pick');
+  for (const id of ['S5', 'S7', 'S11']) await page.click('[data-pick="' + id + '"]');
+  await page.click('#pick_add');
+  await page.click('#r_save');
+  await expect.poll(() => calls.filter((c) => c.body.action === 'saveRoute').length).toBe(1);
+  await expect(page.locator('#dlg')).not.toBeVisible();
+  await backSettled(page);
+  // Back on Sites: no site is off a route, so no button, and the filter it held is let go: all six show, the three on N1 now.
+  await page.click('nav [data-tab="sites"]');
+  await expect(siteOff(page)).toHaveCount(0);
+  expect(await siteIds(page)).toEqual(['S1', 'S2', 'S5', 'S9', 'S7', 'S11']);
+  expect(await siteMarks(page)).toEqual({ ...SITE_LINES, S5: 'On: N1', S7: 'On: N1', S11: 'On: N1' });
+  expect(calls.errors).toEqual([]);
+});
+
+test('Sites tab: the dispatcher sees the lines and the button too', async ({ page }) => {
+  const calls = await openRoutes(page, world(), { tab: 'sites', token: 'tok-ben' });
+  expect(await siteMarks(page)).toEqual(SITE_LINES);
+  await expect(siteOff(page)).toHaveText('Not on a route 3');
+  expect(calls.errors).toEqual([]);
+});
+
+test('Sites tab: a crew phone sees no route line and no button; its Sites tab is as it was', async ({ page }) => {
+  await openRoutes(page, world(), { tab: 'sites', token: 'tok-jordan' });
+  expect(await siteIds(page)).toEqual(['S1', 'S2', 'S5', 'S9', 'S7', 'S11']);
+  await expect(page.locator('#site_list .grp-on, #site_list .grp-off')).toHaveCount(0);
+  await expect(siteOff(page)).toHaveCount(0);
+  await expect(page.locator('#site_chips [data-sitecust]')).toHaveText(['All 6', 'ANTHC 3', 'MOA 2', 'No customer yet 1']);
+  await expect(page.locator('#site_list')).not.toContainText('Night Route');
+  await expect(page.locator('#site_list')).not.toContainText('Not on a route');
+});
+
+test('Sites tab: on a Spanish phone the lines and the button read Spanish, the route names as typed', async ({ page }) => {
+  const calls = await openRoutes(page, world(), { tab: 'sites', lang: 'es' });
+  expect(await siteMarks(page)).toEqual({
+    S1: 'En: N1, Night Route 10', S2: 'En: Night Route 10', S5: 'Sin ruta',
+    S9: 'En: Night Route 2, Night Route 10', S7: 'Sin ruta', S11: 'Sin ruta',
+  });
+  await expect(siteOff(page)).toHaveText('Sin ruta 3');
+  expect(calls.errors).toEqual([]);
+});
+
+test('Sites tab: at 320 px long route names wrap inside the card, and the lines read on the card in light and dark', async ({ page }) => {
+  const w = world();
+  w.routes.push({ id: 'R20', name: 'Mountain View + AHFC East + Eagle River long night', rev: 1, site_ids: ['S9'] }, { id: 'R21', name: 'R' + 'x'.repeat(59), rev: 1, site_ids: ['S9'] });
+  await openRoutes(page, w, { tab: 'sites', width: 320, height: 640 });
+  const m = await page.evaluate(() => {
+    const wide = Array.from(document.querySelectorAll('main *')).filter((e) => e.getClientRects().length && e.getBoundingClientRect().right > window.innerWidth + 1)
+      .slice(0, 6).map((e) => e.tagName + '.' + String(e.className) + ' right ' + Math.round(e.getBoundingClientRect().right));
+    const card = document.querySelector('[data-site="S9"]').getBoundingClientRect(), line = document.querySelector('[data-site="S9"] .grp-on').getBoundingClientRect();
+    return { wide, docWide: document.documentElement.scrollWidth, inner: window.innerWidth, lineRight: Math.ceil(line.right), cardRight: Math.ceil(card.right), lineH: line.height };
+  });
+  expect(m.wide).toEqual([]);
+  expect(m.docWide).toBeLessThanOrEqual(m.inner);
+  expect(m.lineRight).toBeLessThanOrEqual(m.cardRight);
+  expect(m.lineH).toBeGreaterThan(30);
+  for (const scheme of ['light', 'dark']) {
+    await page.emulateMedia({ colorScheme: scheme });
+    const c = await page.evaluate(() => {
+      const rgb = (x) => x.match(/[\d.]+/g).slice(0, 3).map(Number);
+      const lum = (x) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; const [r, g, b] = rgb(x); return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+      const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+      const css = (el) => getComputedStyle(el), bg = css(document.querySelector('[data-site="S5"]')).backgroundColor;
+      return { bgSolid: !/rgba\(0, 0, 0, 0\)/.test(bg), on: ratio(css(document.querySelector('[data-site="S9"] .grp-on')).color, bg),
+        off: ratio(css(document.querySelector('[data-site="S5"] .grp-off')).color, bg), offBold: Number(css(document.querySelector('[data-site="S5"] .grp-off')).fontWeight) };
+    });
+    expect(c.bgSolid, scheme + ': the card has its own background').toBe(true);
+    expect(c.on, scheme + ': On: on the card').toBeGreaterThanOrEqual(4.5);
+    expect(c.off, scheme + ': Not on a route on the card').toBeGreaterThanOrEqual(4.5);
+    expect(c.offBold, scheme).toBeGreaterThanOrEqual(700);
+  }
 });

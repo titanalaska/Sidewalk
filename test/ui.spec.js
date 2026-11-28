@@ -14039,15 +14039,17 @@ test('dispatcher only: a posted lead gets the crew view: own route at once, no p
   await expect(page.locator('#shiftnow')).toHaveText('Night shift');   // Matt's safety net: the line is on every phone
 });
 
-test('dispatcher only: a lead keeps Clean again and Copy for BT on an Other route\'s site; its truck is read-only', async ({ page }) => {
-  // Q2 "as today": neither has a route check (phone or server); Set truck stays the lead's own route only (canSetTruck).
+test('dispatcher only: a lead keeps Clean again, Copy for BT and New snow on an Other route\'s site; its truck is read-only', async ({ page }) => {
+  // Q2 "as today": none has a route check (phone or server); Set truck stays the lead's own route only (canSetTruck).
   const w = stormWorld();
   w.posts = [postOf({ R2: { lead: 'C03', members: [] } })];
+  w.sites = w.sites.map((x) => (x.id === 'S2' ? { ...x, callout_in: 1 } : x));   // TUDOR-TRANSIT gets a callout: New snow shows
   await openStorm(page, w, { token: 'tok-alex' });
   await expect(page.locator('[data-shiftsite="S2"]')).toHaveCount(0);
   await page.click('#otherRoutes');
   await expect(page.locator('[data-again="S2"]')).toBeVisible();
   await expect(page.locator('[data-bt="S2"]')).toBeVisible();
+  await expect(page.locator('[data-depth="S2"]')).toBeVisible();
   await expect(page.locator('[data-truckrow="R2"]')).toHaveText('Truck: —');
   await expect(page.locator('[data-truckinput="R2"]')).toHaveCount(0);
 });
@@ -14199,7 +14201,8 @@ test('night shift line: a check night shows it too', async ({ page }) => {
 });
 
 test('night shift line: none before the first answer', async ({ page }) => {
-  // Before the first answer the phone's S.storms is [], so shiftFor would say "Day shift" over a night storm: it waits.
+  // Before the first answer the phone holds no storm rows (S.storms is []), so no line can show; the `loaded` guard in draw
+  // stands behind that, as the panel's does. What this pins: nothing before the answer, the right line after it.
   const net = { hang: true };
   await openStorm(page, stormWorld(), { hangIf: (b) => net.hang && b.action === 'getShiftLog' });
   await expect(page.locator('#stormhead')).toHaveText('Checking for a storm…');
@@ -14241,6 +14244,7 @@ test('evening start: Start check night at 7 PM offers it too', async ({ page }) 
 // a Start the evening before seen after midnight (already the night by the 9 AM rule), and a Reopen at 7 PM of a morning storm.
 for (const [why, storms, clock] of [
   ['a Start at 2 PM', [startAt('14:00')], EVE('14:05')],
+  ['a storm started at 7 PM yesterday, seen at 2 PM today', [{ ...START_ROW, at: EVE_AT('19:00', '02') }], EVE('14:00')],
   ['a Start at 5:30 PM, before the evening', [startAt('17:30')], EVE('17:35')],
   ['tonight\'s Night shift on already written', [startAt('18:10'), { id: 'ST-2', seq: 2, kind: 'night_on', storm_id: 'ST-1', at: EVE_AT('18:20'), by_name: 'Matthew' }], EVE('18:30')],
   ['after midnight (a Start at 11 PM, seen at 12:30 AM)', [startAt('23:00')], EVE('00:30', '04')],
@@ -14269,4 +14273,61 @@ test('night shift line: Spanish on a crew phone', async ({ page }) => {
   await openStorm(page, esWorld());
   await expect(page.locator('#shiftnow')).toHaveText('Turno de noche');
   expect(await englishLeft(page)).toEqual([]);
+});
+
+// ---- the whole-branch review's gaps (11/27/26) ----
+test('evening start: a storm started at 7 PM, closed and reopened, keeps the prompt (its night is still not on)', async ({ page }) => {
+  const storms = [startAt('19:00'), { id: 'ST-2', seq: 2, kind: 'end', storm_id: 'ST-1', at: EVE_AT('19:10'), by_name: 'Matthew' },
+    { id: 'ST-3', seq: 3, kind: 'reopen', storm_id: 'ST-1', at: EVE_AT('19:20'), by_name: 'Matthew' }];
+  await openStorm(page, eveWorld(storms), { token: 'tok-matt', clockAt: EVE('19:25') });
+  await expect(page.locator('#nightnext')).toHaveText(NIGHT_NEXT);
+});
+
+test('evening start: the prompt goes once Night shift on is written, even with the phone\'s clock behind the server\'s', async ({ page }) => {
+  // The server stamps the Night shift on 6:32 PM while this phone reads 6:30: shiftFor still calls that row the future ("Day
+  // shift"), but the row is there, so the prompt goes and the dispatcher is not asked to tap it a second time.
+  const w = eveWorld([startAt('18:10')]); w.clock = EVE_AT('18:32');
+  const calls = await openStorm(page, w, { token: 'tok-matt', clockAt: EVE('18:30') });
+  await expect(page.locator('#nightnext')).toHaveText(NIGHT_NEXT);
+  await ctl(page, 'night_on').click();
+  await expect.poll(() => stormCalls(calls).length).toBe(1);
+  await expect(page.locator('#nightnext')).toHaveCount(0);
+});
+
+test('dispatcher only: the posted lead undoes their own Clean again on the pass line', async ({ page }) => {
+  await openStorm(page, cleanedWorld(), { token: 'tok-alex' });   // Alex leads N1 on the post: PAC is on his own route
+  await page.click('[data-again="S1"]');
+  await page.click('#ag_yes');
+  await expect(page.locator('[data-passline="S1"]')).toContainText('Pass 2 · Clean again');
+  await page.click('[data-passline="S1"] [data-undo]');
+  await expect(page.locator('[data-passline="S1"]')).toHaveCount(0);
+  await expect(pressed(page, 'S1|Z1')).toHaveCount(1);
+});
+
+test('dispatcher only: a lead keeps Clean again and Copy for BT on a site opened from the hand-off card', async ({ page }) => {
+  // 9:30 AM, the day Post: Alex leads D1 and N2. LEFT-RANK-2 (S3) is on N1, nobody's route by day, left by night.
+  await openStorm(page, handoffWorld(), { token: 'tok-alex', clockAt: HO_DAY });
+  await page.click('[data-leftover="S3"]');
+  await expect(page.locator('[data-shiftsite="S3"]')).toBeVisible();
+  await expect(page.locator('[data-again="S3"]')).toBeVisible();
+  await expect(page.locator('[data-bt="S3"]')).toBeVisible();
+  await expect(page.locator('#stormctl')).toHaveCount(0);
+});
+
+test('dispatcher only: a refused Hand off now re-reads the sign-in, and the panel goes', async ({ page }) => {
+  // Alex runs the night as the dispatcher; Matt takes the mark back before the 6:30 AM tap.
+  const w = nightWorld();
+  w.crew = w.crew.map((c) => (c.id === 'C01' ? { ...c, dispatch: true } : c));
+  const calls = await openStorm(page, w, { token: 'tok-alex', clockAt: HO_NIGHT });
+  await expect(page.locator('#handOffNow')).toBeVisible();
+  const boots = () => calls.filter((c) => c.body.action === 'bootstrap').length;
+  const before = boots();
+  w.crew = w.crew.map((c) => (c.id === 'C01' ? { ...c, dispatch: false } : c));
+  await page.click('#handOffNow');
+  await page.click('#ho_yes');
+  await expect(page.locator('#toast')).toHaveText('Not saved: ' + DISPATCH_ONLY);
+  await expect.poll(boots).toBe(before + 1);
+  await expect(page.locator('#stormctl')).toHaveCount(0);
+  await expect(page.locator('#handOffNow')).toHaveCount(0);
+  expect(w.storms.filter((r) => r.kind === 'handoff')).toHaveLength(0);   // nothing written
 });

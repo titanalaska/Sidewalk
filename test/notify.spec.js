@@ -34,8 +34,8 @@ function world() {
       { id: 'C02', name: 'Ben Dispatch', rev: 1, phone: '', is_lead: false, dispatch: true, push_phones: 1 },
       { id: 'C03', name: 'Jordan Demo', rev: 1, phone: '', is_lead: false, push_phones: 0 }],
     sites: [{ id: 'S1', name: 'PAC', rev: 1 }], routes: [{ id: 'R1', name: 'N1', rev: 1, site_ids: ['S1'] }],
-    // Tonight's post (night-2026-12-05 is the night shift on offer at 5:40 PM on 12/5): Alex leads N1, so on his phone the Storm tab
-    // is the live view, the same screen Matt's outlook card sits on. A lead never gets the card: that is what the lead test checks.
+    // Tonight's post (night-2026-12-05 is the night shift on offer at 5:40 PM on 12/5): Alex leads N1. Since 11/27/26 his Storm tab
+    // is the crew's view (the live view, where Matt's outlook card sits, is the dispatcher's). The lead test checks he gets no card.
     post: { id: 'P1', rev: 1, shift: 'night-2026-12-05', posted_at: '2026-12-06T01:00:00.000Z',
       people: { C01: { name: 'Alex Test', phone: null, shifts: { night: 0, day: 0 } }, C03: { name: 'Jordan Demo', phone: null, shifts: { night: 0, day: 0 } } },
       routes: [{ id: 'R1', name: 'N1', sites: [{ id: 'S1', name: 'PAC' }], lead: 'C01', members: ['C03'] }] },
@@ -269,6 +269,18 @@ test.describe('notify:', () => {
     await page.click('#nt_send');
     await expect(page.locator('#notifyResult')).toHaveText('Sent to 7 phones at 6:00 PM.');
     await expect(page.locator('#notifyMsg')).toHaveCount(0);
+  });
+
+  test('a send that reached nobody (the list emptied since sign-in): Sent to 0 phones, and Last alert keeps the newest real send', async ({ page }) => {
+    // The server records nothing for it (stormcontrols-1, Matt 11/27/26), so the phone names no such send either.
+    const w = world();
+    w.lastNotice = { at: EARLIER, by_name: 'Jordan Demo', sent: 4, gone: 0, failed: 1 };
+    w.notify = { ok: true, sent: 0, gone: 0, failed: 0, at: AT, by_name: 'Matthew' };
+    await open(page, w);
+    await page.click('#notifyCrew');
+    await page.click('#nt_send');
+    await expect(page.locator('#notifyResult')).toHaveText('Sent to 0 phones at 6:00 PM.');
+    await expect(page.locator('#lastNotice')).toHaveText('Last alert: 5:55 PM by Jordan Demo · 4 phones.');
   });
 
   test('the Last alert line is there at sign-in from the newest send', async ({ page }) => {

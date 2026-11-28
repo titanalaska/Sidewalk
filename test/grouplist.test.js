@@ -614,3 +614,74 @@ test('people: pure; the crew is not changed and each item is the caller\'s own o
   assert.ok(people.length > 0);
   people.forEach((i) => assert.equal(i.person, crew.find((c) => c.id === i.person.id)));
 });
+
+// ---------------------------------------------------------------- route marks (Matt, 11/27/26)
+// "When building routes, it would be nice to know which sites are on a route and which ones are not."
+// routeMarks(routes, { skip }) -> a function: site id -> the names of the LIVE routes that site is on.
+// The fixture, worked on paper (route ids run against the names on purpose):
+//   R7 "Night Route 10"  live      [S2, S9]
+//   R3 "Night Route 2"   live      [S9, S4, S9]   S9 twice by mistake: named once
+//   R5 "anthc route"     live      [S2]           lower case on purpose
+//   R1 "Night Route 1"   ARCHIVED  [S3, S2]       never counts: S3 is on it alone, so S3 is on no route
+//   R8 "Day Route"       live      []             empty: names nobody
+//   R6 "Old list"        live      no site_ids    a record without the list: names nobody, no crash
+// Names in A to Z order with numbers as numbers: "anthc route" (a < n, case aside), then
+// "Night Route 2" before "Night Route 10" (2 < 10; a plain text sort would put "10" first).
+//   S2 -> anthc route, Night Route 10      (R1 is archived)
+//   S9 -> Night Route 2, Night Route 10    (R3 once, though listed twice)
+//   S4 -> Night Route 2
+//   S3 -> nothing (its only route is archived); S5 -> nothing (on no list at all)
+const routesMk = () => [
+  { id: 'R7', name: 'Night Route 10', site_ids: ['S2', 'S9'] },
+  { id: 'R3', name: 'Night Route 2', site_ids: ['S9', 'S4', 'S9'] },
+  { id: 'R5', name: 'anthc route', site_ids: ['S2'] },
+  { id: 'R1', name: 'Night Route 1', site_ids: ['S3', 'S2'], archived: true },
+  { id: 'R8', name: 'Day Route', site_ids: [] },
+  { id: 'R6', name: 'Old list' },
+];
+
+test('route marks: each site names its live routes A to Z with numbers as numbers; an archived route never counts', () => {
+  const on = SnowGroupList.routeMarks(routesMk());
+  assert.deepEqual(on('S2'), ['anthc route', 'Night Route 10']);
+  assert.deepEqual(on('S9'), ['Night Route 2', 'Night Route 10']);
+  assert.deepEqual(on('S4'), ['Night Route 2']);
+  assert.deepEqual(on('S3'), []);
+  assert.deepEqual(on('S5'), []);
+});
+
+test('route marks: skip leaves out the route being edited (its saved list is not the editor\'s)', () => {
+  const on = SnowGroupList.routeMarks(routesMk(), { skip: 'R3' });
+  // Without R3: S9 is on R7 alone, S4 on nothing; S2 is not on R3, so it is unchanged.
+  assert.deepEqual(on('S9'), ['Night Route 10']);
+  assert.deepEqual(on('S4'), []);
+  assert.deepEqual(on('S2'), ['anthc route', 'Night Route 10']);
+  // skip of an archived route or of no route changes nothing.
+  assert.deepEqual(SnowGroupList.routeMarks(routesMk(), { skip: 'R1' })('S2'), ['anthc route', 'Night Route 10']);
+  assert.deepEqual(SnowGroupList.routeMarks(routesMk(), { skip: null })('S4'), ['Night Route 2']);
+});
+
+test('route marks: two live routes with the same name are both named, in the list\'s order; a name is trimmed', () => {
+  const on = SnowGroupList.routeMarks([
+    { id: 'Rb', name: ' Night Route 3 ', site_ids: ['S1'] },
+    { id: 'Ra', name: 'Night Route 3', site_ids: ['S1'] },
+  ]);
+  assert.deepEqual(on('S1'), ['Night Route 3', 'Night Route 3']);
+});
+
+test('route marks: ids are text, so "constructor" and the like are only ids; no routes at all is nothing', () => {
+  const on = SnowGroupList.routeMarks([{ id: 'R1', name: 'North', site_ids: ['constructor'] }]);
+  assert.deepEqual(on('constructor'), ['North']);
+  assert.deepEqual(on('toString'), []);
+  assert.deepEqual(on('__proto__'), []);
+  assert.deepEqual(SnowGroupList.routeMarks(null)('S1'), []);
+  assert.deepEqual(SnowGroupList.routeMarks([])('S1'), []);
+});
+
+test('route marks: pure; the routes are not changed and each answer is a new list', () => {
+  const routes = routesMk();
+  const before = JSON.parse(JSON.stringify(routes));
+  const on = SnowGroupList.routeMarks(routes);
+  on('S2').push('changed');
+  assert.deepEqual(on('S2'), ['anthc route', 'Night Route 10']);
+  assert.deepEqual(routes, before);
+});

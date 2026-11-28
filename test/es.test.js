@@ -893,3 +893,14 @@ test('notify the crew: the button, the dialog, the results, Last alert, the refu
   assert.equal(Es.translateString('Send request'), 'Enviar solicitud');
   assert.equal(Es.translateString('Snow alerts on this phone: on'), 'Alertas de nieve en este teléfono: activadas');
 });
+
+// Route marks (Matt, 11/27/26): each Add sites… row says "On: " before the route names (held in their own data-no-es span, so the
+// label is a text node of its own) or "Not on a route". Draft, tú; Matt's or the dispatcher's read owed.
+test('route marks: On: and Not on a route read Spanish; the bare words around them are left alone', () => {
+  assert.equal(Es.translateString('On: '), 'En: ');                // the label, its space kept before the names' span
+  assert.equal(Es.translateString('On:'), 'En:');
+  assert.equal(Es.translateString('Not on a route'), 'Sin ruta');
+  // Only the whole label: "On" alone, and longer English that starts with it, are untouched by this rule.
+  assert.equal(Es.translateString('On'), 'On');
+  assert.equal(Es.translateString('On: Night Route 10'), 'On: Night Route 10');   // never drawn as one node; the rule is exact
+});

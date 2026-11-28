@@ -497,6 +497,11 @@ header #who{flex:1 1 auto;min-width:0;text-align:left}
 .grp-row input{flex:none;width:24px;height:24px;margin:0;padding:0;accent-color:var(--gold-ink)}
 .grp-row .grp-name{flex:1;min-width:0;display:flex;flex-direction:column;overflow-wrap:anywhere}
 .grp-row .site-addr{font-size:14px}
+/* Route marks (11/27/26): the line under a site's name in Add sites…, inside .grp-text with the name (so it is part of the row's one tap).
+   A run of long route names wraps anywhere, never sideways. "Not on a route" is bold ink: the one Matt is looking for. */
+.grp-row .grp-text{flex:1;min-width:0;display:flex;flex-direction:column;overflow-wrap:anywhere}
+.grp-row .grp-on{font-size:14px}
+.grp-row .grp-off{font-size:14px;font-weight:700;color:var(--ink)}
 .pickbar{flex:none;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 16px;background:var(--card);border-top:2px solid var(--gold-ink)}
 .pickbar #pick_hidden{flex:1 0 100%}
 .pickbar button{flex:1 1 0;min-width:0}

@@ -9479,7 +9479,10 @@ const routeListsPdf = async (page) => {
   const boxes = [...pdf.matchAll(/\/MediaBox\s*\[\s*0\s+0\s+([\d.]+)\s+([\d.]+)\s*\]/g)].map((m) => [Math.round(+m[1]), Math.round(+m[2])]);
   return { pages, boxes };
 };
-test('route lists: a 12-site route prints on TWO landscape letter pages, never more; the next route starts its own page', async ({ page }) => {
+// Matt 11/28/26, shown the squeezed English page and asked what Spanish should do: "2 pages in Spanish is fine (Recommended)" =
+// ship as it is: English 12 sites on one page, Spanish spills onto a second page, nothing smaller or narrower; bigger routes print one
+// page more than before in both languages (the site column is narrower).
+test('route lists: the bigger 12-site route prints on THREE landscape letter pages (4 with the next route), never more; the next route starts its own page', async ({ page }) => {
   const w = bigRouteWorld();
   await stubPrint(page);
   await openStorm(page, w, { token: 'tok-matt' });
@@ -9490,7 +9493,7 @@ test('route lists: a 12-site route prints on TWO landscape letter pages, never m
   await expect(lists.nth(0).locator('.rl-curbs')).toHaveCount(4);
   await expect(lists.nth(0).locator('.rl-heated')).toHaveCount(12);
   const { pages, boxes } = await routeListsPdf(page);
-  expect(pages).toBe(3);
+  expect(pages).toBe(4);   // was 3 before the Bobcat / Snowrator columns (Matt's ruling above)
   // Letter landscape in points: 11 in x 72 = 792 wide, 8.5 in x 72 = 612 tall.
   expect(boxes.length).toBeGreaterThan(0);
   for (const b of boxes) expect(b).toEqual([792, 612]);
@@ -9697,7 +9700,10 @@ test('route lists: in Spanish the labels are Spanish and the site name is not', 
 
 // The Spanish words are longer than the English ("Derretidor de hielo (bolsas)", "Soplador de empuje"): in Spanish too a 12-site
 // route takes two landscape pages and never more, and no word to circle breaks across two lines (same paper as the English test).
-test('route lists: in Spanish a 12-site route still prints on two landscape pages and no circle word splits', async ({ page }) => {
+// Matt 11/28/26, shown the squeezed English page and asked what Spanish should do: "2 pages in Spanish is fine (Recommended)" =
+// ship as it is: English 12 sites on one page, Spanish spills onto a second page, nothing smaller or narrower; bigger routes print one
+// page more than before in both languages (the site column is narrower).
+test('route lists: in Spanish the bigger 12-site route prints on three landscape pages (4 with the next route), never more, and no circle word splits', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('snow-lang', 'es'));
   await stubPrint(page);
   await page.setViewportSize({ width: 960, height: 700 });
@@ -9707,7 +9713,7 @@ test('route lists: in Spanish a 12-site route still prints on two landscape page
   await expect(lists).toHaveCount(2);
   await expect(lists.nth(0).locator('.rl-table thead')).toContainText('Paleado');
   const { pages, boxes } = await routeListsPdf(page);
-  expect(pages).toBe(3);
+  expect(pages).toBe(4);   // was 3 before the Bobcat / Snowrator columns (Matt's ruling above)
   for (const b of boxes) expect(b).toEqual([792, 612]);
   await page.emulateMedia({ media: 'print' });
   const split = await lists.nth(0).locator('.rl-pick').evaluateAll((ss) => ss.filter((s) => s.getClientRects().length > 1).map((s) => s.textContent));
@@ -9768,7 +9774,10 @@ async function openSpanishLists(page, w) {
   await expect.poll(() => page.evaluate(() => window.SnowEsTyped && window.SnowEsTyped.pending().inflight)).toBe(0);
 }
 
-test('route lists: a typical 12-site route prints on ONE landscape page in Spanish', async ({ page }) => {
+// Matt 11/28/26, shown the squeezed English page and asked what Spanish should do: "2 pages in Spanish is fine (Recommended)" =
+// ship as it is: English 12 sites on one page, Spanish spills onto a second page, nothing smaller or narrower; bigger routes print one
+// page more than before in both languages (the site column is narrower).
+test('route lists: a typical 12-site route prints on TWO landscape pages in Spanish (one in English)', async ({ page }) => {
   await openSpanishLists(page, typicalRouteWorld());
   const site1 = page.locator('#printsheets .rl-page').nth(0).locator('.rl-sitehead').first();
   if (await site1.locator('.rl-es').count()) await expect(site1.locator('.rl-es')).toHaveText('Clínica del Puerto 1');   // the branch's markup
@@ -9777,7 +9786,21 @@ test('route lists: a typical 12-site route prints on ONE landscape page in Spani
   // MEASURED 11/26/26 (the ledger, Task 5). The base (744fea4): 2 pages, rows 49 px: ONE page and a blank sheet the body's 140 px
   // of room for the bottom tabs pushed out (about 640 + 140 > 720 px). This branch: 1 page, rows 46 px (the Equipment cell, its
   // first line wrapping in Spanish at the 31% width, is the row's floor). The spec's target: one page.
-  expect(n.pages).toBe(1);
+  // 11/28/26 with the Bobcat / Snowrator columns: 2 pages, rows 62 px (the first machine line wraps in Spanish). Matt's ruling above.
+  expect(n.pages).toBe(2);
+});
+
+// Matt's goal (11/28/26, "Squeeze back to one page"): the typical 12-site route in ENGLISH prints on ONE landscape Letter page, with the
+// Bobcat and Snowrator columns and Snow (in). Nothing pinned it before. Seen red with the 4-line machine cells (unit on its own line): 2.
+test('route lists: a typical 12-site route prints on ONE landscape page in English', async ({ page }) => {
+  await stubPrint(page);
+  await page.setViewportSize({ width: 960, height: 700 });
+  await openStorm(page, typicalRouteWorld(), { token: 'tok-matt' });
+  await page.click('#printRouteLists');
+  await expect(page.locator('#printsheets .rl-page').nth(0).locator('.rl-site')).toHaveCount(12);
+  const { pages, boxes } = await routeListsPdf(page);
+  expect(pages).toBe(1);
+  for (const b of boxes) expect(b).toEqual([792, 612]);
 });
 
 test('route lists: the heavy 12-site route in Spanish with names beside prints the pages measured, never more', async ({ page }) => {

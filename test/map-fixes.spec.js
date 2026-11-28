@@ -179,18 +179,19 @@ test('the photo switch tapped on a map whose style is still unparsed takes effec
   const errors = [];
   await unparsedMap(page, errors);
   const moa = () => page.evaluate(() => window.SnowMapView.getLayoutProperty('moa', 'visibility') || 'visible');
-  await expect(page.locator('#photoswitch')).toHaveText('Photo: City 2024');
-  await page.click('#photoswitch');
+  // Since Matt's 11/27/26 word a map opens on Esri (the city layer hidden), so the first tap here shows the city photo.
   await expect(page.locator('#photoswitch')).toHaveText('Photo: Esri');
+  await page.click('#photoswitch');
+  await expect(page.locator('#photoswitch')).toHaveText('Photo: City 2024');
   expect(errors).toEqual([]);
   expect(await styleParsed(page)).toBe(false);
   await releaseFrames(page);
   await page.waitForFunction(() => window.SnowMapView.getSource('zones'));
-  await expect.poll(moa).toBe('none'); // the choice made before the parse, applied by it
+  await expect.poll(moa).toBe('visible'); // the choice made before the parse, applied by it
   // The next tap, on the parsed style, flips straight back.
   await page.click('#photoswitch');
-  await expect(page.locator('#photoswitch')).toHaveText('Photo: City 2024');
-  expect(await moa()).toBe('visible');
+  await expect(page.locator('#photoswitch')).toHaveText('Photo: Esri');
+  expect(await moa()).toBe('none');
   expect(errors).toEqual([]);
 });
 

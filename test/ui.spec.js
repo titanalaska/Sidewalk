@@ -1221,15 +1221,15 @@ test('the legend and the editor list the five zone types in order', async ({ pag
 // after new Map(), before the style is built. MapLibre logs "non-existing
 // layer moa" as a console error on every map open (six in one session in
 // Claude's pane). The real library, no patches: five opens, no errors, and the
-// switch still reads the city photo.
-test('opening site maps logs no errors, and the photo switch reads the city photo', async ({ page }) => {
+// switch reads the photo each map opens on: Esri since Matt's 11/27/26 word (it read the city photo before).
+test('opening site maps logs no errors, and the photo switch reads Esri', async ({ page }) => {
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   await openMap(page, 'tok-jordan', mapWorld());
   for (let i = 0; i < 5; i++) {
     await zoneSource(page);
-    await expect(page.locator('#photoswitch')).toHaveText('Photo: City 2024');
+    await expect(page.locator('#photoswitch')).toHaveText('Photo: Esri');
     if (i < 4) { await page.click('nav [data-tab="sites"]'); await page.click('[data-map="S1"]'); }
   }
   expect(errors.filter((e) => /layer|maplibre|Style/i.test(e))).toEqual([]);
@@ -1677,20 +1677,97 @@ test('a refused Save view says so, even while a zone is being drawn', async ({ p
 
 // Matt, 10/1/26, tracing PAC: tall buildings lean over the walks in the city's
 // photo. A different flight leans differently, so one tap flips the photo.
-test('the photo switch flips between the city photo and Esri', async ({ page }) => {
+// Matt, 11/27/26, on the ER map: the city's 2024 photo is out of date, "I think it should just stay on the ESRI". So a map opens
+// on Esri (the city layer hidden, Esri always underneath), and one tap shows City 2024, as before.
+test('the photo switch: a map opens on Esri, one tap shows the city photo, the next goes back', async ({ page }) => {
   await openMap(page, 'tok-jordan', mapWorld()); // crew get it too: the lean hides walks from them as well
   await zoneSource(page);
   const moa = () => page.evaluate(() => window.SnowMapView.getLayoutProperty('moa', 'visibility') || 'visible');
-  await expect(page.locator('#photoswitch')).toContainText('City 2024');
-  expect(await moa()).toBe('visible');
-  await page.click('#photoswitch');
-  await expect(page.locator('#photoswitch')).toContainText('Esri');
+  await expect(page.locator('#photoswitch')).toHaveText('Photo: Esri');
   expect(await moa()).toBe('none');
   expect(await page.evaluate(() => window.SnowMapView.getLayoutProperty('esri', 'visibility') || 'visible')).toBe('visible');
   await page.click('#photoswitch');
-  await expect(page.locator('#photoswitch')).toContainText('City 2024');
+  await expect(page.locator('#photoswitch')).toHaveText('Photo: City 2024');
   expect(await moa()).toBe('visible');
+  await page.click('#photoswitch');
+  await expect(page.locator('#photoswitch')).toHaveText('Photo: Esri');
+  expect(await moa()).toBe('none');
   expect(await zoneSource(page)).toHaveLength(3); // the zones never move
+});
+
+// Every site map opens through the one SnowMap.open: the crew's from Sites (above), the Storm tab's, a walk row's (walk on the
+// map), Matt's, and Matt's with the editor open. Each starts on Esri. (Print maps for a route opens its maps the same way.)
+test('the photo switch: every map opens on Esri: the Storm tab\'s, a walk row\'s, Matt\'s, and his Edit map', async ({ page }) => {
+  const esriOnly = async () => {
+    await expect(page.locator('#photoswitch')).toHaveText('Photo: Esri');
+    await expect.poll(() => page.evaluate(() => window.SnowMapView.getLayoutProperty('moa', 'visibility') || 'visible')).toBe('none');
+  };
+  await tiles(page);
+  await nws(page);
+  await openStorm(page, tapWorld(), { token: 'tok-matt' });
+  await openRoute(page, 'R1');
+  await page.click('.shift-site [data-map="S1"]');
+  await zoneSource(page);
+  await esriOnly();
+  await page.click('#mapback');
+  await walkMapBtn(page, 'S1|Z1').click();
+  await zoneSource(page);
+  await esriOnly();
+  await page.click('#mapback');
+  await page.click('nav [data-tab="sites"]');
+  await page.click('[data-map="S1"]');
+  await zoneSource(page);
+  await esriOnly();
+  await page.click('#mapedit');
+  await expect(page.locator('#ed_new')).toBeVisible();
+  await esriOnly();
+});
+
+// The banner rule is unchanged (Matt, 10/1/26: warn only when NO photo loads at all). With Esri down and the city's photo
+// there, a map that stayed on Esri would show no photo AND no banner: so it shows the city photo by itself, the switch says so,
+// and one tap still flips it. With both down: the banner, as before (the test above, "if the aerial photo fails").
+test('the photo switch: Esri down and the city photo there: the map shows the city photo, no banner', async ({ page }) => {
+  await page.route((u) => /arcgisonline\.com/.test(u.href), (route) => route.fulfill({ status: 404, body: '' }));
+  await page.route((u) => /ancgis\.com/.test(u.href), (route) => route.fulfill({ contentType: 'image/png', body: PNG1 }));
+  await open(page, { token: 'tok-jordan', snow: fakeSnow(mapWorld()) });
+  await page.click('nav [data-tab="sites"]');
+  await page.click('[data-map="S1"]');
+  await zoneSource(page);
+  await expect(page.locator('#photoswitch')).toHaveText('Photo: City 2024');
+  await expect.poll(() => page.evaluate(() => window.SnowMapView.getLayoutProperty('moa', 'visibility') || 'visible')).toBe('visible');
+  await expect(page.locator('#mapwarn')).toBeHidden();
+  await page.click('#photoswitch');
+  await expect(page.locator('#photoswitch')).toHaveText('Photo: Esri');
+});
+
+test('the photo switch: a tap before the photo check answers is the person\'s choice, and the check never undoes it', async ({ page }) => {
+  // Esri down, the city photo there, every photo answer held until the crew member has tapped City 2024 and then Esri again.
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  let answered = 0;
+  await page.route((u) => /arcgisonline\.com/.test(u.href), async (route) => { await gate; await route.fulfill({ status: 404, body: '' }); answered++; });
+  await page.route((u) => /ancgis\.com/.test(u.href), async (route) => { await gate; await route.fulfill({ contentType: 'image/png', body: PNG1 }); answered++; });
+  await open(page, { token: 'tok-jordan', snow: fakeSnow(mapWorld()) });
+  await page.click('nav [data-tab="sites"]');
+  await page.click('[data-map="S1"]');
+  await zoneSource(page);
+  await page.click('#photoswitch');
+  await page.click('#photoswitch');
+  await expect(page.locator('#photoswitch')).toHaveText('Photo: Esri');
+  release();
+  await expect.poll(() => answered).toBeGreaterThanOrEqual(2); // both checks answered (and the tiles behind them)
+  await page.waitForTimeout(500);                               // the check's own reply has run
+  await expect(page.locator('#photoswitch')).toHaveText('Photo: Esri');
+  expect(await page.evaluate(() => window.SnowMapView.getLayoutProperty('moa', 'visibility') || 'visible')).toBe('none');
+});
+
+test('the photo switch in Spanish reads Foto: Esri on opening, Foto: Ciudad 2024 after a tap', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('snow-lang', 'es'));
+  await openMap(page, 'tok-jordan', mapWorld());
+  await zoneSource(page);
+  await expect(page.locator('#photoswitch')).toHaveText('Foto: Esri');
+  await page.click('#photoswitch');
+  await expect(page.locator('#photoswitch')).toHaveText('Foto: Ciudad 2024');
 });
 
 // Matt, 10/1/26, first real trace: "I'm trying to move the map. It places a dot.
@@ -5683,6 +5760,99 @@ test('walk on map: a curb item outlines every curb line it covers, and its card 
   await mapSettled(page);
   const c = await onCanvas(page, [CURB_Z6.ring, CURB_Z7.ring]);
   for (const [x, y] of c.pts) { expect(x).toBeGreaterThan(40); expect(x).toBeLessThan(c.w - 40); expect(y).toBeGreaterThan(40); expect(y).toBeLessThan(c.h - 40); }
+});
+
+// Matt's Q2 (11/27/26): "Outline + dim the others": only that walk stays in full colour. On this map a faded walk already means
+// DONE, so the dim is not a fade: the other walks still to do turn GREY (fill #808080 at 0.2, line #a0a0a0 at 0.8), and a done walk
+// keeps exactly its done fade (its own colour, fill 0.12, line 0.4). The walk asked about is full strength (fill 0.35, line 1) even
+// once it is done. Lifted (a tap on another zone, a tap on the map away from every zone, leaving the map): the paint is the
+// map's own again, the very expressions the map taps test pins.
+// Read through MapLibre's own evaluation of each layer's paint for one feature, so it is what the map paints, not what was asked.
+//   PAC: Z1 Main entry (sidewalk #1c6fb0 = 28,111,176), Z2 Heated walk (heated #d62828 = 214,40,40), Z3 Ski trail (no touch #e0218a).
+const paintOf = (page, id) => page.evaluate((zid) => {
+  const m = window.SnowMapView, f = m.getSource('zones')._data.features.find((x) => x.properties.id === zid);
+  const feat = { type: 3, properties: f.properties };
+  const ev = (layer, prop) => { const v = m.style._layers[layer].paint.get(prop).evaluate(feat, {}); return typeof v === 'number' ? v : [Math.round(v.r * 255), Math.round(v.g * 255), Math.round(v.b * 255)].join(','); };
+  return { fill: ev('zones-fill', 'fill-color'), fillOp: ev('zones-fill', 'fill-opacity'), line: ev('zones-line', 'line-color'), lineOp: ev('zones-line', 'line-opacity') };
+}, id);
+const ORIGINAL_PAINT = (page) => page.evaluate(() => ['zones-fill|fill-color', 'zones-fill|fill-opacity', 'zones-new-concrete|fill-opacity', 'zones-line|line-color', 'zones-line|line-opacity']
+  .map((k) => { const [l, p] = k.split('|'); return window.SnowMapView.getPaintProperty(l, p); }));
+const PAC_DEFAULT_PAINT = [
+  ['match', ['get', 'type'], 'sidewalk', '#1c6fb0', 'hand', '#d98c00', 'heated', '#d62828', 'storage', '#7d5ba6', 'no_touch', '#e0218a', '#888888'],
+  ['case', ['==', ['get', 'done'], true], 0.12, 0.35],
+  ['case', ['==', ['get', 'done'], true], 0.3, 1],
+  ['match', ['get', 'type'], 'sidewalk', '#1c6fb0', 'hand', '#d98c00', 'heated', '#d62828', 'storage', '#7d5ba6', 'no_touch', '#e0218a', '#888888'],
+  ['case', ['==', ['get', 'done'], true], 0.4, 1],
+];
+test('walk on map: the other walks go grey while the walk is up, a done walk keeps its done fade, and a tap on another zone brings the map back exactly', async ({ page }) => {
+  await tiles(page);
+  await nws(page);
+  const w = tapWorld();
+  w.log = [logRow(1, 'S1', 'Z2', 'checked', 'Alex Test')]; // Heated walk is done
+  await openStorm(page, w);
+  await walkMapBtn(page, 'S1|Z1').click();
+  await zoneSource(page);
+  await expect.poll(() => focusIds(page)).toEqual(['Z1']);
+  // Z1 asked about: its own blue, full. Z2 done: its own red, the done fade. Z3 still to do: grey.
+  await expect.poll(() => paintOf(page, 'Z1')).toEqual({ fill: '28,111,176', fillOp: 0.35, line: '28,111,176', lineOp: 1 });
+  expect(await paintOf(page, 'Z2')).toEqual({ fill: '214,40,40', fillOp: 0.12, line: '214,40,40', lineOp: 0.4 });
+  expect(await paintOf(page, 'Z3')).toEqual({ fill: '128,128,128', fillOp: 0.2, line: '160,160,160', lineOp: 0.8 });
+  // Cleared from the card: Z1 is done now, and stays full while it is the walk asked about (its tick says done).
+  await inSheet(page, '[data-walk="S1|Z1"][data-state="cleared"]').click();
+  await expect(page.locator('.zone-mark[data-zone="Z1"]')).toHaveText('✓');
+  await expect.poll(() => doneOf(page)).toEqual({ Z1: true, Z2: true, Z3: false });
+  expect(await paintOf(page, 'Z1')).toEqual({ fill: '28,111,176', fillOp: 0.35, line: '28,111,176', lineOp: 1 });
+  // Another zone tapped: no outline, no grey, the map's own paint; Z1 now fades as done.
+  await tapAt(page, ON_SKI);
+  await expect(inSheet(page, 'h2')).toContainText('Ski trail');
+  await expect.poll(() => focusIds(page)).toEqual([]);
+  expect(await ORIGINAL_PAINT(page)).toEqual(PAC_DEFAULT_PAINT);
+  await expect.poll(() => paintOf(page, 'Z1')).toEqual({ fill: '28,111,176', fillOp: 0.12, line: '28,111,176', lineOp: 0.4 });
+  expect(await paintOf(page, 'Z3')).toEqual({ fill: '224,33,138', fillOp: 0.35, line: '224,33,138', lineOp: 1 });
+});
+
+test('walk on map: a tap on the map away from every zone lifts the outline and the grey, and leaves the card', async ({ page }) => {
+  await tiles(page);
+  await nws(page);
+  await openStorm(page, tapWorld());
+  await walkMapBtn(page, 'S1|Z1').click();
+  await zoneSource(page);
+  await expect.poll(() => paintOf(page, 'Z3')).toEqual({ fill: '128,128,128', fillOp: 0.2, line: '160,160,160', lineOp: 0.8 });
+  // 60 m west of PAC: the nearest zone (Z1, at 0 m) is 60 m = ~400 px away at zoom 18, far past the 20 px reach.
+  await tapAt(page, [PAC[0] - 60 / (RE * Math.cos(PAC[1] * DEGR)) / DEGR, PAC[1] + 0.00004]);
+  await expect.poll(() => focusIds(page)).toEqual([]);
+  expect(await ORIGINAL_PAINT(page)).toEqual(PAC_DEFAULT_PAINT);
+  await expect(inSheet(page, 'h2')).toContainText('Main entry'); // the card stays: its buttons are still to hand
+});
+
+test('walk on map: leaving the map lifts it: the site\'s own Map opens with no outline and no grey', async ({ page }) => {
+  await tiles(page);
+  await nws(page);
+  await openStorm(page, tapWorld());
+  await walkMapBtn(page, 'S1|Z1').click();
+  await zoneSource(page);
+  await expect.poll(() => focusIds(page)).toEqual(['Z1']);
+  await page.click('#mapback');
+  await page.click('.shift-site [data-map="S1"]');
+  await zoneSource(page);
+  expect(await focusIds(page)).toEqual([]);
+  expect(await ORIGINAL_PAINT(page)).toEqual(PAC_DEFAULT_PAINT);
+  await expect(page.locator('#zonesheet')).toBeHidden(); // no card until a zone is tapped, as before
+});
+
+test("walk on map: Matt's Edit map on a walk's map lifts the outline and the grey: he edits the map as it is", async ({ page }) => {
+  await tiles(page);
+  await nws(page);
+  await openStorm(page, tapWorld(), { token: 'tok-matt' });
+  await openRoute(page, 'R1');
+  await walkMapBtn(page, 'S1|Z1').click();
+  await zoneSource(page);
+  await expect.poll(() => focusIds(page)).toEqual(['Z1']);
+  await expect(page.locator('#mapedit')).toBeEnabled();
+  await page.click('#mapedit');
+  await expect(page.locator('#ed_new')).toBeVisible();
+  await expect.poll(() => focusIds(page)).toEqual([]);
+  expect(await ORIGINAL_PAINT(page)).toEqual(PAC_DEFAULT_PAINT);
 });
 
 test('walk on map: tapping another zone on the map moves the card there and takes the outline off', async ({ page }) => {

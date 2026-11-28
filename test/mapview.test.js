@@ -240,3 +240,33 @@ test('walk on map: the view frames the walk 48 px clear, never closer than zoom 
   assert.strictEqual(FOCUS_PAD, 48);
   assert.strictEqual(FOCUS_MAX_ZOOM, 19);
 });
+
+// Matt's Q2 (11/27/26): "Outline + dim the others". zonePaint(ids) is the zones' paint: no walk up = the map's own (a done zone
+// fades: fill 0.35 -> 0.12, stripes 1 -> 0.3, line 1 -> 0.4); a walk up = that walk full, a done walk its done fade, every other
+// walk GREY (fill #808080 at 0.2, line #a0a0a0 at 0.8), so a dimmed walk never reads as a done one.
+const { zonePaint, typeColour } = require('../lib/mapview.js');
+const DONE = ['==', ['get', 'done'], true];
+test('walk on map: zonePaint with no walk up is the map\'s own paint, the expressions a map opens with', () => {
+  const own = { fillColor: typeColour('#888888'), fillOpacity: ['case', DONE, 0.12, 0.35], stripeOpacity: ['case', DONE, 0.3, 1], lineColor: typeColour('#888888'), lineOpacity: ['case', DONE, 0.4, 1] };
+  assert.deepStrictEqual(zonePaint([]), own);
+  assert.deepStrictEqual(zonePaint(undefined), own);
+});
+test('walk on map: zonePaint with a walk up: it full, done walks their fade, the rest grey', () => {
+  const on = ['in', ['get', 'id'], ['literal', ['Z6', 'Z7']]];
+  assert.deepStrictEqual(zonePaint(['Z6', 'Z7']), {
+    fillColor: ['case', on, typeColour('#888888'), DONE, typeColour('#888888'), '#808080'],
+    fillOpacity: ['case', on, 0.35, DONE, 0.12, 0.2],
+    stripeOpacity: ['case', on, 1, 0.3],
+    lineColor: ['case', on, typeColour('#888888'), DONE, typeColour('#888888'), '#a0a0a0'],
+    lineOpacity: ['case', on, 1, DONE, 0.4, 0.8],
+  });
+});
+test('walk on map: zonePaint hands out fresh arrays: a later change to the ids, or to one answer, is in no other', () => {
+  const ids = ['Z1'];
+  const a = zonePaint(ids), b = zonePaint(ids);
+  ids.push('Z2');
+  assert.deepStrictEqual(a.fillOpacity[1], ['in', ['get', 'id'], ['literal', ['Z1']]]);
+  a.fillOpacity[1][2][1].push('Z9');
+  assert.deepStrictEqual(b.fillOpacity[1][2][1], ['Z1']);
+  assert.deepStrictEqual(a.lineOpacity[1][2][1], ['Z1']); // each property its own copy too
+});

@@ -259,12 +259,12 @@ test('page: Ice melt and Sand cells are empty at every site', () => {
 });
 
 // Bobcat and Snowrator columns (Matt 11/28/26: "the equipment column ... a little more separated with more writing space"; he picked
-// "Bobcat and Snowrator columns"). The one Equipment cell is TWO cells, Bobcat then Snowrator, the last two in the row, one item per
-// line: the unit(s) to circle (blank = #___), the words to circle, Operator:, then a blank to write on that is a bordered div
+// "Bobcat and Snowrator columns"). The one Equipment cell is TWO cells, Bobcat then Snowrator, the last two in the row, three lines
+// (Matt 11/28/26, "Squeeze back to one page"): the unit(s) (blank = #___) then the words to circle on the first, Operator:, then a blank to write on that is a bordered div
 // (class rl-line), never a run of underscores (those wrap). The Bobcat's words are Snowblower · Bucket only (machines spec
 // 11/24/26: no V blade, Sweepster, Plow or Box); the Snowrator's is the walk-behind blower. By hand, page N2:
-//   Zeta Lot has no units:           Bobcat   '#___' | 'Snowblower · Bucket'     | 'Operator:' | blank
-//                                    Snowrator '#___' | 'Walk-behind blower'     | 'Operator:' | blank
+//   Zeta Lot has no units:           Bobcat   '#___ Snowblower · Bucket' | 'Operator:' | blank
+//                                    Snowrator '#___ Walk-behind blower' | 'Operator:' | blank
 //   Alpha Court bobcat ' BC5 ' (trimmed), snowrator '':  Bobcat 'BC5' first line; Snowrator '#___'.
 const machineCells = (row) => {
   const cell = (cls) => { const open = '<td class="rl-equip ' + cls + '">'; const at = row.indexOf(open); assert.ok(at >= 0, cls + ' cell'); return row.slice(at + open.length, row.indexOf('</td>', at)); };
@@ -277,11 +277,11 @@ test('page: the Bobcat and Snowrator cells, one item per line, units from the si
   assert.deepEqual(n2.sites.map((s) => s.units), [{ bobcat: '', snowrator: '' }, { bobcat: 'BC5', snowrator: '' }]);
   const h = RouteList.pageHtml(n2, (s) => s);
   const [zeta, alpha] = h.split('class="rl-site"').slice(1).map(machineCells);
-  const tail = (bobWords) => [['rl-eqline', bobWords], ['rl-eqline rl-oplabel', 'Operator:'], ['rl-line', '']];
-  assert.deepEqual(cellLines(zeta.bobcat), [['rl-eqline', '#___']].concat(tail('Snowblower · Bucket')));
-  assert.deepEqual(cellLines(zeta.snowrator), [['rl-eqline', '#___']].concat(tail('Walk-behind blower')));
-  assert.deepEqual(cellLines(alpha.bobcat), [['rl-eqline', 'BC5']].concat(tail('Snowblower · Bucket')));
-  assert.deepEqual(cellLines(alpha.snowrator), [['rl-eqline', '#___']].concat(tail('Walk-behind blower')));
+  const cell = (first) => [['rl-eqline', first], ['rl-eqline rl-oplabel', 'Operator:'], ['rl-line', '']];
+  assert.deepEqual(cellLines(zeta.bobcat), cell('#___ Snowblower · Bucket'));
+  assert.deepEqual(cellLines(zeta.snowrator), cell('#___ Walk-behind blower'));
+  assert.deepEqual(cellLines(alpha.bobcat), cell('BC5 Snowblower · Bucket'));
+  assert.deepEqual(cellLines(alpha.snowrator), cell('#___ Walk-behind blower'));
   for (const c of [zeta, alpha]) {
     assert.ok(c.both, 'Bobcat before Snowrator');
     assert.equal(count(c.bobcat, '>Operator:<'), 1);
@@ -426,8 +426,8 @@ test('route list: a site with three Bobcat units prints three words to circle', 
   const p = RouteList.pages(o).find((x) => x.name === 'N2');
   const alpha = RouteList.pageHtml(p, (s) => s).split('class="rl-site"')[2];
   const { bobcat, snowrator } = machineCells(alpha);
-  assert.ok(bobcat.startsWith('<div class="rl-eqline"><span class="rl-pick" data-no-es>BC5</span> · <span class="rl-pick" data-no-es>BT13</span> · <span class="rl-pick" data-no-es>BC7</span></div><div class="rl-eqline"><span class="rl-pick">Snowblower</span>'), bobcat);
-  assert.ok(snowrator.startsWith('<div class="rl-eqline"><span data-no-es>1</span></div>'), snowrator);
+  assert.ok(bobcat.startsWith('<div class="rl-eqline"><span class="rl-pick" data-no-es>BC5</span> · <span class="rl-pick" data-no-es>BT13</span> · <span class="rl-pick" data-no-es>BC7</span> <span class="rl-pick">Snowblower</span>'), bobcat);
+  assert.ok(snowrator.startsWith('<div class="rl-eqline"><span data-no-es>1</span> <span class="rl-pick">Walk-behind blower</span></div>'), snowrator);
   assert.ok(alpha.includes('<span data-no-es>1</span>'), 'one unit prints as today');
   assert.equal(count(alpha, '#___'), 0);
 });

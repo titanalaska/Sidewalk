@@ -9777,10 +9777,10 @@ async function openSpanishLists(page, w) {
   await expect.poll(() => page.evaluate(() => window.SnowEsTyped && window.SnowEsTyped.pending().inflight)).toBe(0);
 }
 
-// Matt 11/28/26, shown the squeezed English page and asked what Spanish should do: "2 pages in Spanish is fine (Recommended)" =
-// ship as it is: English 12 sites on one page, Spanish spills onto a second page, nothing smaller or narrower; bigger routes print one
-// page more than before in both languages (the site column is narrower).
-test('route lists: a typical 12-site route prints on TWO landscape pages in Spanish (one in English)', async ({ page }) => {
+// Matt 11/28/26: "Squeeze back to one page (Recommended)" was the goal. Shown the squeezed English page and asked what Spanish should do,
+// he answered "2 pages in Spanish is fine (Recommended)": that accepted a limit, it was not a wish for 2. Then, 11/28, the attachment words
+// came off (Ben, same rates) and the Spanish first line no longer wraps: rows 49 px, ONE page again. Hub ruling A3: the pin is 1.
+test('route lists: a typical 12-site route prints on ONE landscape page in Spanish (and in English)', async ({ page }) => {
   await openSpanishLists(page, typicalRouteWorld());
   const site1 = page.locator('#printsheets .rl-page').nth(0).locator('.rl-sitehead').first();
   if (await site1.locator('.rl-es').count()) await expect(site1.locator('.rl-es')).toHaveText('Clínica del Puerto 1');   // the branch's markup
@@ -9789,8 +9789,8 @@ test('route lists: a typical 12-site route prints on TWO landscape pages in Span
   // MEASURED 11/26/26 (the ledger, Task 5). The base (744fea4): 2 pages, rows 49 px: ONE page and a blank sheet the body's 140 px
   // of room for the bottom tabs pushed out (about 640 + 140 > 720 px). This branch: 1 page, rows 46 px (the Equipment cell, its
   // first line wrapping in Spanish at the 31% width, is the row's floor). The spec's target: one page.
-  // 11/28/26 with the Bobcat / Snowrator columns: 2 pages, rows 62 px (the first machine line wraps in Spanish). Matt's ruling above.
-  expect(n.pages).toBe(2);
+  // 11/28/26: with the Bobcat / Snowrator columns and the attachment words, 2 pages, rows 62 px; with the attachment words gone, 1 page, rows 49 px.
+  expect(n.pages).toBe(1);
 });
 
 // Matt's goal (11/28/26, "Squeeze back to one page"): the typical 12-site route in ENGLISH prints on ONE landscape Letter page, with the

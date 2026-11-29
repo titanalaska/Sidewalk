@@ -298,7 +298,6 @@ const ONE_WORD_ENGLISH = {
   ES: 'the language buttons (index.html)',
   AM: 'the clock\'s own suffix, kept in the Spanish lines ("Nieve hasta las 10 AM")',
   PM: 'the clock\'s own suffix',
-  'Min:': 'the route list skid steer minutes blank (lib/routelist.js): min reads the same in Spanish (Equipo (min))',
   Anchorage: 'a place name (the Home area); Valley has a row (El Valle) because it is also a word',
   Bobcat: 'a machine\'s brand name (spec: proper nouns stay)',
   Snowrator: 'a machine\'s brand name',

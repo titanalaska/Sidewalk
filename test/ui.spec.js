@@ -4254,19 +4254,18 @@ test('the site card sends depth, materials, the walk-behind blower and its machi
   await expect(page.locator('[data-eqmin="blower"]')).toBeDisabled();
   await page.check('[data-eq="blower"]');
   await page.fill('[data-eqmin="blower"]', '30');
-  // One Bobcat line: Not sure for the unit, the bucket, Alex (C01), 45 minutes.
+  // One Bobcat line: Not sure for the unit, Alex (C01), 45 minutes.
   await page.click('#vc_add_bobcat');
   await page.selectOption('[data-munit]', '__notsure');
-  await page.click('[data-matt="bucket"]');
   await page.selectOption('[data-mop]', 'C01');
   await page.fill('[data-mmin]', '45');
   await page.click('#vc_save');
   await expect(page.locator('#dlg')).toBeHidden();
   expect(visitCalls(calls)).toHaveLength(1);
   const body = visitCalls(calls)[0].body;
-  // Worked out: 3.5 in; the text as typed; walk-behind blower 30; one Bobcat line, unit blank (Not sure), bucket, C01, 45.
+  // Worked out: 3.5 in; the text as typed; walk-behind blower 30; one Bobcat line, unit blank (Not sure), no attachment (11/28/26), C01, 45.
   expect(body).toMatchObject({ action: 'saveVisit', site_id: 'S1', depth_in: 3.5, materials_used: 'salt, 2 bags', equipment: { blower: 30 },
-    machines: [{ type: 'bobcat', unit: '', attachment: 'bucket', operator_key: 'C01', minutes: 45 }] });
+    machines: [{ type: 'bobcat', unit: '', attachment: '', operator_key: 'C01', minutes: 45 }] });
   expect(Object.keys(body.equipment)).toEqual(['blower']);
   // The server knows who, when and which shift: the phone sends none of it, nor start/finish.
   for (const k of ['by_name', 'by_key', 'by_profile', 'at', 'shift_id', 'storm_id', 'seq', 'start', 'finish']) expect(body).not.toHaveProperty(k);
@@ -9688,7 +9687,7 @@ test('route lists: in Spanish the labels are Spanish and the site name is not', 
   // The Equipment cell: its words in Spanish, the brand names as typed. The machines spec (11/24/26) circles only Snowblower and
   // Bucket on a Bobcat: Plow (Arado), Box (Caja) and Sweepster are off the paper.
   const bobcat = n2.locator('td.rl-bobcat').first(), snowrator = n2.locator('td.rl-snowrator').first();
-  for (const es of ['Operador:']) await expect(bobcat).toContainText(es);
+  for (const es of ['Operador:', 'Minutos:']) await expect(bobcat).toContainText(es);
   for (const es of ['Soplador de empuje', 'Operador:']) await expect(snowrator).toContainText(es);
   for (const gone of ['Arado', 'Caja', 'Sweepster']) await expect(bobcat).not.toContainText(gone);
   await expect(n10).toContainText('Cuadrilla:');

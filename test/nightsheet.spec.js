@@ -289,7 +289,6 @@ test('site card: an edit to the new boxes takes the Save anyway guard back to Sa
   await page.click('#vc_add_bobcat');
   const l = page.locator('.vc-mline[data-mtype="bobcat"]').first();
   await l.locator('[data-munit]').selectOption('BT13');
-  await l.locator('[data-matt="bucket"]').click();
   await l.locator('[data-mop]').selectOption('C03');
   await l.locator('[data-mmin]').fill('66');
   await page.click('#vc_save');

@@ -137,7 +137,6 @@ const optionTexts = (loc) => loc.locator('option').evaluateAll((os) => os.map((o
 async function fill(page, type, n, p) {
   const l = line(page, type, n);
   if (p.unit !== undefined) await l.locator('[data-munit]').selectOption(p.unit);
-  if (p.att) await l.locator('[data-matt="' + p.att + '"]').click();
   if (p.op) await l.locator('[data-mop]').selectOption(p.op);
   if (p.min !== undefined) await l.locator('[data-mmin]').fill(String(p.min));
 }
@@ -149,16 +148,12 @@ test('a new Bobcat line starts empty and Save names what is missing, line by lin
   await page.click('#vc_add_bobcat');
   const l = line(page, 'bobcat', 1);
   await expect(l.locator('[data-munit]')).toHaveValue('');
-  await expect(l.locator('[data-matt="snowblower"]')).toHaveAttribute('aria-pressed', 'false');
-  await expect(l.locator('[data-matt="bucket"]')).toHaveAttribute('aria-pressed', 'false');
+  await expect(l.locator('[data-matt]')).toHaveCount(0);   // no attachment pick (Matt 11/28/26: Ben, same rates)
   await expect(l.locator('[data-mop]')).toHaveValue('');
   await expect(l.locator('[data-mmin]')).toHaveValue('');
   await page.click('#vc_save');
   await expect(err(page)).toHaveText('Pick the unit for Bobcat 1, or remove it');
   await fill(page, 'bobcat', 1, { unit: 'BC5' });
-  await page.click('#vc_save');
-  await expect(err(page)).toHaveText('Pick an attachment for Bobcat 1, or remove it');
-  await fill(page, 'bobcat', 1, { att: 'snowblower' });
   await page.click('#vc_save');
   await expect(err(page)).toHaveText('Pick who ran Bobcat 1, or remove it');
   await fill(page, 'bobcat', 1, { op: 'C22' });
@@ -174,40 +169,31 @@ test('add two Bobcats and a Snowrator: the payload carries three lines, Not sure
   await page.click('#vc_add_bobcat');
   await page.click('#vc_add_bobcat');
   await page.click('#vc_add_snowrator');
-  await fill(page, 'bobcat', 1, { unit: 'BC5', att: 'snowblower', op: 'C22', min: 106 });
-  await fill(page, 'bobcat', 2, { unit: '__notsure', att: 'bucket', op: 'C23', min: 90 });
+  await fill(page, 'bobcat', 1, { unit: 'BC5', op: 'C22', min: 106 });
+  await fill(page, 'bobcat', 2, { unit: '__notsure', op: 'C23', min: 90 });
   await fill(page, 'snowrator', 1, { unit: 'Snowrator 1', op: 'admin', min: 0 });
   await page.click('#vc_save');
   await expect(page.locator('#dlg')).toBeHidden();
   expect(saves(calls)).toHaveLength(1);
-  // Worked out: Bobcat 1 BC5 / snowblower / Loki (C22) 106; Bobcat 2 Not sure -> '' / bucket / Jake (C23) 90;
+  // Worked out: Bobcat 1 BC5 / Loki (C22) 106; Bobcat 2 Not sure -> '' / Jake (C23) 90; every Bobcat's attachment goes as '' (11/28/26);
   // Snowrator 1 / no attachment / Matt ('admin') 0 (a typed zero is a real answer). The walk-behind blower untouched = blank.
   expect(saves(calls)[0]).toMatchObject({ site_id: 'S1', depth_in: '', materials_used: '', equipment: { blower: '' },
-    machines: [{ type: 'bobcat', unit: 'BC5', attachment: 'snowblower', operator_key: 'C22', minutes: 106 },
-      { type: 'bobcat', unit: '', attachment: 'bucket', operator_key: 'C23', minutes: 90 },
+    machines: [{ type: 'bobcat', unit: 'BC5', attachment: '', operator_key: 'C22', minutes: 106 },
+      { type: 'bobcat', unit: '', attachment: '', operator_key: 'C23', minutes: 90 },
       { type: 'snowrator', unit: 'Snowrator 1', attachment: '', operator_key: 'admin', minutes: 0 }] });
   expect(Object.keys(saves(calls)[0].equipment)).toEqual(['blower']);
   expect(saves(calls)[0].machines.map((m) => Object.keys(m).sort())).toEqual(Array(3).fill(['attachment', 'minutes', 'operator_key', 'type', 'unit']));
 });
 
-test('one attachment per Bobcat: tapping Bucket after Snowblower switches it', async ({ page }) => {
+test('a Bobcat line has no attachment pick, and neither has a Snowrator', async ({ page }) => {
   await open(page, world());
   await openCard(page);
   await page.click('#vc_add_bobcat');
-  const sb = line(page, 'bobcat', 1).locator('[data-matt="snowblower"]'), bk = line(page, 'bobcat', 1).locator('[data-matt="bucket"]');
-  await sb.click();
-  await expect(sb).toHaveAttribute('aria-pressed', 'true');
-  await expect(bk).toHaveAttribute('aria-pressed', 'false');
-  await bk.click();
-  await expect(bk).toHaveAttribute('aria-pressed', 'true');
-  await expect(sb).toHaveAttribute('aria-pressed', 'false');
-  // Tapping the one already on keeps it on: an attachment is never cleared to none.
-  await bk.click();
-  await expect(bk).toHaveAttribute('aria-pressed', 'true');
-  await expect(sb).toHaveAttribute('aria-pressed', 'false');
-  // A Snowrator has no attachment buttons.
   await page.click('#vc_add_snowrator');
-  await expect(line(page, 'snowrator', 1).locator('[data-matt]')).toHaveCount(0);
+  await expect(page.locator('.vc-mline')).toHaveCount(2);
+  await expect(page.locator('[data-matt]')).toHaveCount(0);
+  await expect(page.locator('#dlg')).not.toContainText('Snowblower');
+  await expect(page.locator('#dlg')).not.toContainText('Bucket');
 });
 
 test('a swap: the same operator on BC5 and BT13 saves; on BC5 twice is refused by name', async ({ page }) => {
@@ -215,8 +201,8 @@ test('a swap: the same operator on BC5 and BT13 saves; on BC5 twice is refused b
   await openCard(page);
   await page.click('#vc_add_bobcat');
   await page.click('#vc_add_bobcat');
-  await fill(page, 'bobcat', 1, { unit: 'BC5', att: 'snowblower', op: 'C01', min: 40 });
-  await fill(page, 'bobcat', 2, { unit: 'BC5', att: 'snowblower', op: 'C01', min: 66 });
+  await fill(page, 'bobcat', 1, { unit: 'BC5', op: 'C01', min: 40 });
+  await fill(page, 'bobcat', 2, { unit: 'BC5', op: 'C01', min: 66 });
   await page.click('#vc_save');
   // Same person, same unit twice: refused on the phone, naming him and the unit; nothing sent.
   await expect(err(page)).toHaveText('Alex Test is on BC5 twice');
@@ -235,8 +221,8 @@ test('Remove takes a line off and it is not sent', async ({ page }) => {
   await openCard(page);
   await page.click('#vc_add_bobcat');
   await page.click('#vc_add_bobcat');
-  await fill(page, 'bobcat', 1, { unit: 'BC5', att: 'snowblower', op: 'C22', min: 10 });
-  await fill(page, 'bobcat', 2, { unit: 'BT13', att: 'bucket', op: 'C23', min: 20 });
+  await fill(page, 'bobcat', 1, { unit: 'BC5', op: 'C22', min: 10 });
+  await fill(page, 'bobcat', 2, { unit: 'BT13', op: 'C23', min: 20 });
   await line(page, 'bobcat', 1).locator('[data-mremove]').click();
   await expect(page.locator('.vc-mline[data-mtype="bobcat"]')).toHaveCount(1);
   // What is left is Bobcat 1 now, still holding the second line's picks.
@@ -244,7 +230,7 @@ test('Remove takes a line off and it is not sent', async ({ page }) => {
   await expect(line(page, 'bobcat', 1).locator('[data-mmin]')).toHaveValue('20');
   await page.click('#vc_save');
   await expect(page.locator('#dlg')).toBeHidden();
-  expect(saves(calls)[0].machines).toEqual([{ type: 'bobcat', unit: 'BT13', attachment: 'bucket', operator_key: 'C23', minutes: 20 }]);
+  expect(saves(calls)[0].machines).toEqual([{ type: 'bobcat', unit: 'BT13', attachment: '', operator_key: 'C23', minutes: 20 }]);
 });
 
 test('reopening the card shows each line as saved', async ({ page }) => {
@@ -258,11 +244,9 @@ test('reopening the card shows each line as saved', async ({ page }) => {
   await expect(page.locator('.vc-mline[data-mtype="snowrator"]')).toHaveCount(1);
   const b1 = line(page, 'bobcat', 1), b2 = line(page, 'bobcat', 2), b3 = line(page, 'bobcat', 3), s1 = line(page, 'snowrator', 1);
   await expect(b1.locator('[data-munit]')).toHaveValue('BC5');
-  await expect(b1.locator('[data-matt="snowblower"]')).toHaveAttribute('aria-pressed', 'true');
   await expect(b1.locator('[data-mop]')).toHaveValue('C22');
   await expect(b1.locator('[data-mmin]')).toHaveValue('106');
   await expect(b2.locator('[data-munit]')).toHaveValue('__notsure');       // saved '' = Not sure
-  await expect(b2.locator('[data-matt="bucket"]')).toHaveAttribute('aria-pressed', 'true');
   await expect(b2.locator('[data-mmin]')).toHaveValue('0');                // a saved 0 is a real answer
   await expect(b3.locator('[data-munit]')).toHaveValue('BC99');            // a unit no site lists now is still shown
   await expect(s1.locator('[data-munit]')).toHaveValue('Snowrator 1');
@@ -328,7 +312,7 @@ test("Already logged lists the other cards' counted lines; a replaced line of mi
   const logged = page.locator('#vc_logged');
   await expect(logged).toContainText('Already logged here this shift:');
   // The machine reads as the sheets print it (CrewShiftLog.machineName): unit "Snowrator 1" -> "Snowrator 1", never "Snowrator Snowrator 1".
-  await expect(logged.locator('li')).toHaveText(['Ben Bravo: Bobcat BC5 Snowblower, Loki Haskins 106 min', 'Ben Bravo: Snowrator 1, Jake Moss 50 min']);
+  await expect(logged.locator('li')).toHaveText(['Ben Bravo: Bobcat BC5, Loki Haskins 106 min', 'Ben Bravo: Snowrator 1, Jake Moss 50 min']);
   await expect(page.locator('.vc-replaced')).toHaveCount(1);
   await expect(line(page, 'bobcat', 1).locator('.vc-replaced')).toHaveText('Ben Bravo logged Loki Haskins later; that line counts.');
 });
@@ -348,7 +332,7 @@ test('the server refuses an archived operator: the card stays open with every li
   await openCard(page);
   await page.click('#vc_add_bobcat');
   await page.click('#vc_add_snowrator');
-  await fill(page, 'bobcat', 1, { unit: 'BC5', att: 'bucket', op: 'C04', min: 55 });
+  await fill(page, 'bobcat', 1, { unit: 'BC5', op: 'C04', min: 55 });
   await fill(page, 'snowrator', 1, { unit: 'Snowrator 1', op: 'C22', min: 12 });
   await page.fill('#vc_depth', '4');
   w.crew.find((c) => c.id === 'C04').archived = true;      // Matt archives Pat while the card is open
@@ -358,7 +342,6 @@ test('the server refuses an archived operator: the card stays open with every li
   expect(saves(calls)).toHaveLength(1);
   await expect(page.locator('.vc-mline')).toHaveCount(2);
   await expect(line(page, 'bobcat', 1).locator('[data-mmin]')).toHaveValue('55');
-  await expect(line(page, 'bobcat', 1).locator('[data-matt="bucket"]')).toHaveAttribute('aria-pressed', 'true');
   await expect(line(page, 'snowrator', 1).locator('[data-mop]')).toHaveValue('C22');
   await expect(page.locator('#vc_depth')).toHaveValue('4');
   await expect(page.locator('#vc_save')).toBeEnabled();
@@ -382,8 +365,8 @@ test('line numbers count within a kind, and a Snowrator is named by its own plac
   await page.click('#vc_add_bobcat');
   await page.click('#vc_add_snowrator');
   await page.click('#vc_add_bobcat');
-  await fill(page, 'bobcat', 1, { unit: 'BC5', att: 'snowblower', op: 'C22', min: 10 });
-  await fill(page, 'bobcat', 2, { unit: 'BT13', att: 'bucket', min: 20 });
+  await fill(page, 'bobcat', 1, { unit: 'BC5', op: 'C22', min: 10 });
+  await fill(page, 'bobcat', 2, { unit: 'BT13', min: 20 });
   await page.click('#vc_save');
   await expect(err(page)).toHaveText('Pick who ran Bobcat 2, or remove it');
   await fill(page, 'bobcat', 2, { op: 'C23' });
@@ -418,8 +401,8 @@ test('the card fits at 320 px with two Bobcats, a Snowrator and long names', asy
   await open(page, w);
   await openCard(page);
   await page.click('#vc_add_bobcat'); await page.click('#vc_add_bobcat'); await page.click('#vc_add_snowrator');
-  await fill(page, 'bobcat', 1, { unit: 'BC5-ABCDEFGHIJKLMNOP', att: 'snowblower', op: 'C30', min: 106 });
-  await fill(page, 'bobcat', 2, { unit: 'BT13', att: 'bucket', op: 'C30', min: 10 });
+  await fill(page, 'bobcat', 1, { unit: 'BC5-ABCDEFGHIJKLMNOP', op: 'C30', min: 106 });
+  await fill(page, 'bobcat', 2, { unit: 'BT13', op: 'C30', min: 10 });
   await fill(page, 'snowrator', 1, { unit: 'Snowrator 1', op: 'C30', min: 5 });
   const m = await page.evaluate(() => {
     const dlg = document.querySelector('#dlgIn'), W = document.documentElement.clientWidth;
@@ -446,11 +429,9 @@ test('the card in Spanish fits at 320 px, brand names and people kept', async ({
   await open(page, w);
   await openCard(page);
   await page.click('#vc_add_bobcat'); await page.click('#vc_add_bobcat'); await page.click('#vc_add_snowrator');
-  await fill(page, 'bobcat', 1, { unit: 'BC5-ABCDEFGHIJKLMNOP', att: 'snowblower', op: 'C30', min: 106 });
+  await fill(page, 'bobcat', 1, { unit: 'BC5-ABCDEFGHIJKLMNOP', op: 'C30', min: 106 });
   const l = line(page, 'bobcat', 1);
   await expect(l.locator('label').first()).toHaveText('Unidad:');
-  await expect(l.locator('[data-matt="snowblower"]')).toHaveText('Soplador de nieve');
-  await expect(l.locator('[data-matt="bucket"]')).toHaveText('Cucharón');
   await expect(l.locator('.vc-mremove')).toHaveText('Quitar');
   await expect(l.locator('.vc-mhead b')).toHaveText('Bobcat 1');
   await expect(page.locator('#vc_add_bobcat')).toHaveText('+ Agregar un Bobcat');
@@ -478,7 +459,7 @@ test('the card in Spanish fits at 320 px, brand names and people kept', async ({
 // A first Save that would replace a counted line on SOMEONE ELSE's card sends nothing, names each such line, and the button
 // reads "Save anyway"; the next tap sends. Any edit takes it back to Save. The counting rule (visitTotals) is unchanged.
 const guardText = (page) => page.locator('#vc_guard .vc-guardline');
-const LOKI_BC5_40 = "Saving replaces Ben Bravo's Bobcat BC5 Snowblower line for Loki Haskins (40 min). Add it here too if they ran it.";
+const LOKI_BC5_40 = "Saving replaces Ben Bravo's Bobcat BC5 line for Loki Haskins (40 min). Add it here too if they ran it.";
 
 test('the Save guard: adding only BT13 for Loki replaces Ben\'s BC5 line for him; the first Save sends nothing, Save anyway sends', async ({ page }) => {
   const w = world();
@@ -490,7 +471,7 @@ test('the Save guard: adding only BT13 for Loki replaces Ben\'s BC5 line for him
   const calls = await open(page, w);
   await openCard(page);
   await page.click('#vc_add_bobcat');
-  await fill(page, 'bobcat', 1, { unit: 'BT13', att: 'bucket', op: 'C22', min: 66 });
+  await fill(page, 'bobcat', 1, { unit: 'BT13', op: 'C22', min: 66 });
   await page.click('#vc_save');
   await expect(guardText(page)).toHaveText([LOKI_BC5_40]);
   await expect(page.locator('#vc_save')).toHaveText('Save anyway');
@@ -503,7 +484,7 @@ test('the Save guard: adding only BT13 for Loki replaces Ben\'s BC5 line for him
   await page.click('#vc_save');
   await expect(page.locator('#dlg')).toBeHidden();
   expect(saves(calls)).toHaveLength(1);
-  expect(saves(calls)[0].machines).toEqual([{ type: 'bobcat', unit: 'BT13', attachment: 'bucket', operator_key: 'C22', minutes: 66 }]);
+  expect(saves(calls)[0].machines).toEqual([{ type: 'bobcat', unit: 'BT13', attachment: '', operator_key: 'C22', minutes: 66 }]);
 });
 
 test('the Save guard: nothing of another card\'s is replaced, so the first Save sends', async ({ page }) => {
@@ -513,7 +494,7 @@ test('the Save guard: nothing of another card\'s is replaced, so the first Save 
   const calls = await open(page, w);
   await openCard(page);
   await page.click('#vc_add_bobcat');
-  await fill(page, 'bobcat', 1, { unit: 'BT13', att: 'bucket', op: 'C23', min: 30 });
+  await fill(page, 'bobcat', 1, { unit: 'BT13', op: 'C23', min: 30 });
   await page.click('#vc_save');
   await expect(page.locator('#dlg')).toBeHidden();
   expect(saves(calls)).toHaveLength(1);
@@ -526,10 +507,10 @@ test('the Save guard: an edit takes the button back to Save and clears the notic
   const calls = await open(page, w);
   await openCard(page);
   await page.click('#vc_add_bobcat');
-  await fill(page, 'bobcat', 1, { unit: 'BT13', att: 'bucket', op: 'C22', min: 66 });
-  // Each kind of edit, one at a time: the depth box, a line's minutes, an attachment tap, the walk-behind blower tick.
+  await fill(page, 'bobcat', 1, { unit: 'BT13', op: 'C22', min: 66 });
+  // Each kind of edit, one at a time: the depth box, a line's minutes, a second line's unit, the walk-behind blower tick.
   const edits = [() => page.fill('#vc_depth', '3'), () => fill(page, 'bobcat', 1, { min: 65 }),
-    () => line(page, 'bobcat', 1).locator('[data-matt="snowblower"]').click(), () => page.locator('[data-eq="blower"]').check()];
+    () => fill(page, 'bobcat', 1, { unit: 'BC5' }), () => page.locator('[data-eq="blower"]').check()];
   for (const edit of edits) {
     await page.click('#vc_save');
     await expect(page.locator('#vc_save')).toHaveText('Save anyway');
@@ -557,7 +538,7 @@ test('the Save guard: re-saving an unchanged line that Loki has since logged aga
   await page.click('#vc_save');
   await expect(page.locator('#dlg')).toBeHidden();
   expect(saves(calls)).toHaveLength(1);
-  expect(saves(calls)[0].machines).toEqual([{ type: 'bobcat', unit: 'BC5', attachment: 'snowblower', operator_key: 'C22', minutes: 80 }]);
+  expect(saves(calls)[0].machines).toEqual([{ type: 'bobcat', unit: 'BC5', attachment: '', operator_key: 'C22', minutes: 80 }]);
 });
 
 test('the replaced note when the operator logged the line again on their own card', async ({ page }) => {
@@ -577,11 +558,11 @@ test('the Save guard in Spanish: the notice and Save anyway read Spanish, the na
   await open(page, w);
   await openCard(page);
   await page.click('#vc_add_bobcat');
-  await fill(page, 'bobcat', 1, { unit: 'BT13', att: 'bucket', op: 'C22', min: 66 });
+  await fill(page, 'bobcat', 1, { unit: 'BT13', op: 'C22', min: 66 });
   await page.click('#vc_save');
   // es.js: "Saving replaces " -> "Al guardar se reemplaza la línea de ", "'s " -> ": ", " Snowblower line for " -> " Soplador de nieve para ",
   // " (40 min). Add it here too if they ran it." -> " (40 min). Agrégala aquí también si la operó."
-  await expect(guardText(page)).toHaveText(['Al guardar se reemplaza la línea de Ben Bravo: Bobcat BC5 Soplador de nieve para Loki Haskins (40 min). Agrégala aquí también si la operó.']);
+  await expect(guardText(page)).toHaveText(['Al guardar se reemplaza la línea de Ben Bravo: Bobcat BC5 para Loki Haskins (40 min). Agrégala aquí también si la operó.']);
   await expect(page.locator('#vc_save')).toHaveText('Guardar de todos modos');
   await page.fill('#vc_depth', '2');
   await expect(page.locator('#vc_save')).toHaveText('Guardar');
@@ -599,8 +580,8 @@ test("an operator archived since the card was saved: the unchanged line re-saves
   await page.fill('#vc_depth', '4');
   await page.click('#vc_save');
   await expect(page.locator('#dlg')).toBeHidden();
-  expect(saves(calls)[0].machines).toEqual([{ type: 'bobcat', unit: 'BC5', attachment: 'bucket', operator_key: 'C04', minutes: 55 }]);
-  expect(w.visits[1].machines).toEqual([{ type: 'bobcat', unit: 'BC5', attachment: 'bucket', operator_key: 'C04', operator_name: 'Pat Quit', minutes: 55, since: 1 }]);
+  expect(saves(calls)[0].machines).toEqual([{ type: 'bobcat', unit: 'BC5', attachment: '', operator_key: 'C04', minutes: 55 }]);
+  expect(w.visits[1].machines).toEqual([{ type: 'bobcat', unit: 'BC5', attachment: '', operator_key: 'C04', operator_name: 'Pat Quit', minutes: 55, since: 1 }]);
 });
 
 // The fake's three end-of-night keys mirror the server (nightsheet, S2): left out keeps the saver's previous answer, '' clears it,

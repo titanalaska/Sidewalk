@@ -174,7 +174,8 @@ function fakeSnow(state, opts = {}) {
         state.trucks = state.trucks || []; state.sheets = state.sheets || [];
         const tview = (row) => (role === 'admin' ? { ...row, by_profile: 'P1', rev: 1, archived: false } : row);
         // For BT posted (btpanel-1, Code.js getShiftLog_): the BtPosts tab, read like the Log (cursor + last seq + reset), crew and leads the
-        // public fields (test/btpost-fields.js), Matt the whole row. opts.noBtposts = a server that has never heard of it (boardbulk-1): no key at all.
+        // public fields (test/btpost-fields.js), Matt the whole row. opts.noBtposts = a server that has never heard of it (stormcontrols-1, live before
+        // this ship): no key at all, and btPosted refused at its door (below).
         state.btposts = state.btposts || [];
         [['log', state.log], ['storms', state.storms], ['visits', state.visits], ['trucks', state.trucks], ['sheets', role === 'admin' ? state.sheets : []],
           ...(opts.noBtposts ? [] : [['btposts', state.btposts]])].forEach(([t, rows]) => {
@@ -220,6 +221,9 @@ function fakeSnow(state, opts = {}) {
       // site and pass is the shared SL.btPostedMark. A repeat writes nothing and answers the newest row of that site and pass (or null).
       // The row is flagged off_route off the person's own route, an admin never. Rows are in their own tab (state.btposts), never the Log.
       if (body.action === 'btPosted') {
+        // A server before btpanel-1 (stormcontrols-1) has btPosted in none of auth.js's lists, so can() is false for every role and handle_
+        // answers its door refusal: forbidden, "Only Matt can do that." (the isDispatch() branch is for stormAction / handOff only).
+        if (opts.noBtposts) return refuse('forbidden', 'Only Matt can do that.');
         const B = require('../lib/board.js');
         state.btposts = state.btposts || []; state.moves = state.moves || [];
         if (typeof body.posted !== 'boolean') return refuse('invalid', 'Posted or not posted');
@@ -4313,9 +4317,12 @@ test('For BT: the rows are in BT\'s order with its exact labels, Time Out above 
   w.log.push(logRow(3, 'S1', 'Z1', 'problem', 'Alex Test', { note: 'ice', at: '2026-10-03T06:50:00.000-08:00' }));
   w.visits = [visitRow(1, 'S1', 'C01', 'Alex Test', { materials_used: 'salt', equipment: { blower: '', snowrator: '', bobcat: 45, sweepster: '' } })];
   await openStorm(page, w, { token: 'tok-alex' });
-  await openRoute(page, 'R1');
   await openBt(page);
-  await expect(page.locator('#bt_panel')).toHaveAttribute('data-no-es', '');
+  // R9 (11/28/26): the panel is NOT held whole (its own words read Spanish on a Spanish phone); every BT box name is held, and every
+  // copy row's value sits in a held span (a pick row's value after its lead words, too).
+  expect(await page.locator('#bt_panel').getAttribute('data-no-es')).toBeNull();
+  expect(await page.locator('[data-btrow] .bt-box').evaluateAll((els) => els.filter((e) => !e.hasAttribute('data-no-es')).length)).toBe(0);
+  expect(await page.locator('[data-btrow] .bt-val').evaluateAll((els) => els.filter((e) => e.textContent !== '—' && !e.querySelector('[data-no-es]')).length)).toBe(0);
   await expect(page.locator('[data-btrow]')).toHaveCount(10);
   expect(await page.locator('[data-btrow]').evaluateAll((els) => els.map((e) => e.dataset.btrow)))
     .toEqual(['title', 'job', 'notes', 'issues', 'crew', 'equipment', 'hours', 'materials', 'out', 'in']);
@@ -4331,7 +4338,6 @@ test('For BT: each Copy puts exactly its own row on the clipboard and the toast 
   //   Title -> "Snow removal - sidewalks", Notes -> BT_NOTE, Time Out -> "6:45 AM", Time In -> "6:30 AM".
   await stubClipboard(page);
   const calls = await openStorm(page, BT_BASE(), { token: 'tok-alex' });
-  await openRoute(page, 'R1');
   await openBt(page);
   const steps = [['title', 'Snow removal - sidewalks', 'Title'], ['notes', BT_NOTE, 'Notes'], ['out', '6:45 AM', 'Time Out'], ['in', '6:30 AM', 'Time In']];
   const want = [];
@@ -4349,7 +4355,6 @@ test('For BT: each Copy puts exactly its own row on the clipboard and the toast 
 test('For BT: an empty copy row shows a dash and no button; a pick row has no button', async ({ page }) => {
   // Base world: Equipment Hours and Material Delivered have nothing (dash, no Copy). Job Name, Crew On-site and Equipment Used are pick rows.
   await openStorm(page, BT_BASE(), { token: 'tok-alex' });
-  await openRoute(page, 'R1');
   await openBt(page);
   for (const id of ['hours', 'materials']) {
     await expect(btRow(page, id).locator('.bt-val')).toHaveText('—');
@@ -4371,7 +4376,6 @@ test('For BT: Copy shows a tick that survives closing, and a changed value loses
   w.visits = [visitRow(1, 'S1', 'C01', 'Alex Test', { materials_used: 'salt' })];
   await stubClipboard(page);
   await openStorm(page, w, { token: 'tok-alex' });
-  await openRoute(page, 'R1');
   await openBt(page);
   await expect(btCopy(page, 'title')).toHaveText('Copy');
   await btCopy(page, 'title').click();
@@ -4402,7 +4406,6 @@ for (const [label, stub] of [['writeText rejects', stubClipboardRefused], ['ther
     // The Notes value is BT_NOTE: the selection must read exactly that text; the toast is the old fallback line; no data-copied.
     await stub(page);
     await openStorm(page, BT_BASE(), { token: 'tok-alex' });
-    await openRoute(page, 'R1');
     await openBt(page);
     await btCopy(page, 'notes').click();
     await expect.poll(() => page.evaluate(() => document.getSelection().toString())).toBe(BT_NOTE);
@@ -4420,7 +4423,6 @@ test('For BT: a material with markup is shown as text and copied raw', async ({ 
   w.visits = [visitRow(1, 'S1', 'C01', 'Alex Test', { materials_used: '<b>&"x' })];
   await stubClipboard(page);
   await openStorm(page, w, { token: 'tok-alex' });
-  await openRoute(page, 'R1');
   await openBt(page);
   await expect(btRow(page, 'materials').locator('.bt-val')).toHaveText('<b>&"x');
   await expect(btRow(page, 'materials').locator('b')).toHaveCount(0);
@@ -4440,7 +4442,6 @@ for (const scheme of ['light', 'dark']) {
     await page.setViewportSize({ width: 320, height: 640 });
     await stubClipboard(page);
     await openStorm(page, w, { token: 'tok-alex' });
-    await openRoute(page, 'R1');
     await openBt(page);
     await expect(btRow(page, 'issues')).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
@@ -4454,19 +4455,45 @@ for (const scheme of ['light', 'dark']) {
   });
 }
 
-test('For BT: on a Spanish phone the window stays English and the copied note is the same bytes', async ({ page }) => {
-  // The whole window is data-no-es: the label reads Notes (the dictionary's Notas never applies), Copy and Close stay English, and
-  // the note copied on an ES phone is byte-identical to the EN one.
+// Spanish (hub ruling R9, 11/28/26): a row's name is BT's own box label and its value goes into BT, so both stay as BT shows them, English;
+// the panel's own words read Spanish. BT_BASE on a Spanish phone, worked on paper from the lib/es.js rows (drafts, crew read owed):
+//   title "For BT: PAC"                      -> "Para BT: PAC" (the site's name held)
+//   top line                                  -> "En BT, elige el trabajo primero. Luego toca Copiar, cambia a BT y pega."
+//   box names                                 -> English, BT's order: Title, Job Name, Notes, Crew On-site, Equipment Used, Equipment Hours,
+//                                                Material Delivered, Time Out, Time In (no Problem: no Issues row)
+//   Job Name "pick the job for: PAC"          -> "elige el trabajo de: PAC" (PAC has no address in this world)
+//   Crew "pick: Alex Test, Jordan Demo"       -> "elige: Alex Test, Jordan Demo" (names held)
+//   Equipment "pick: None"                    -> "elige: None" (None is BT's own pick, held)
+//   Notes value                               -> BT_NOTE, English; Copy -> "Copiar", then "Copiado ✓"
+//   toast "Copied. Paste it into BT's Notes"  -> "Copiado. Pégalo en BT, en la casilla Notes" (BT's box name held)
+//   photo line                                -> "Una publicación completa tiene: fotos de antes, fotos de después y la foto de la cinta métrica cuando hay nieve."
+//   BT posted (a storm is open)               -> "Publicado en BT"; Close -> "Cerrar"
+// and the note copied on an ES phone is byte-identical to the EN one.
+test('For BT: on a Spanish phone the panel\'s own words are Spanish, BT\'s box names and the values stay English, the copied note is the same bytes', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('snow-lang', 'es'));
   await stubClipboard(page);
   await openStorm(page, BT_BASE(), { token: 'tok-alex' });
-  await openRoute(page, 'R1');
+  await expect(page.locator('[data-bt="S1"]')).toHaveText('Para BT');
   await openBt(page);
-  await expect(btRow(page, 'notes').locator('.bt-box')).toHaveText('Notes');
-  await expect(btCopy(page, 'notes')).toHaveText('Copy');
-  await expect(page.locator('#dlgClose')).toHaveText('Close');
+  await expect(page.locator('#bt_panel h2')).toHaveText('Para BT: PAC');
+  await expect(page.locator('#bt_panel > p.muted').first()).toHaveText('En BT, elige el trabajo primero. Luego toca Copiar, cambia a BT y pega.');
+  expect(await page.locator('[data-btrow] .bt-box').allTextContents())
+    .toEqual(['Title', 'Job Name', 'Notes', 'Crew On-site', 'Equipment Used', 'Equipment Hours', 'Material Delivered', 'Time Out', 'Time In']);
+  await expect(btRow(page, 'job').locator('.bt-val')).toHaveText('elige el trabajo de: PAC');
+  await expect(btRow(page, 'crew').locator('.bt-val')).toHaveText('elige: Alex Test, Jordan Demo');
+  await expect(btRow(page, 'equipment').locator('.bt-val')).toHaveText('elige: None');
+  await expect(btRow(page, 'notes').locator('.bt-val')).toHaveText(BT_NOTE);
+  await expect(btRow(page, 'title').locator('.bt-val')).toHaveText('Snow removal - sidewalks');
+  await expect(btRow(page, 'in').locator('.bt-val')).toHaveText('6:30 AM');
+  await expect(btCopy(page, 'notes')).toHaveText('Copiar');
+  await expect(page.locator('#bt_photos')).toHaveText('Una publicación completa tiene: fotos de antes, fotos de después y la foto de la cinta métrica cuando hay nieve.');
+  await expect(page.locator('#bt_posted')).toHaveText('Publicado en BT');
+  await expect(page.locator('#dlgClose')).toHaveText('Cerrar');
   await btCopy(page, 'notes').click();
   await expect.poll(() => copiedList(page)).toEqual([BT_NOTE]);
+  await expect(page.locator('#toast')).toHaveText('Copiado. Pégalo en BT, en la casilla Notes');
+  await expect(btCopy(page, 'notes')).toHaveText('Copiado ✓');
+  await expect(btCopy(page, 'notes')).toHaveAttribute('data-copied', '1');
 });
 
 test('the lead copies a site\'s BT note and sees the times to copy', async ({ page }) => {
@@ -4474,7 +4501,6 @@ test('the lead copies a site\'s BT note and sees the times to copy', async ({ pa
   // Walks in name order: "Cleared: Main entry. Checked: Heated walk." Time In 6:30 AM, Time Out 6:45 AM (each its own row, each its own Copy).
   await stubClipboard(page);
   const calls = await openStorm(page, BT_BASE(), { token: 'tok-alex' });
-  await openRoute(page, 'R1');
   await openBt(page);
   await expect(btRow(page, 'in').locator('.bt-val')).toHaveText('6:30 AM');
   await expect(btRow(page, 'out').locator('.bt-val')).toHaveText('6:45 AM');
@@ -4630,7 +4656,6 @@ test('For BT posted: BT posted sends one btPosted call; the window and the site 
   await stubClipboard(page);
   const w = BTP_WORLD();
   const calls = await openStorm(page, w, { token: 'tok-alex' });
-  await openRoute(page, 'R1');
   await openBt(page);
   await expect(page.locator('#bt_photos')).toBeVisible();
   await expect(page.locator('#bt_photos')).toHaveText(BTP_PHOTOS);
@@ -4656,10 +4681,29 @@ test('For BT posted: BT posted sends one btPosted call; the window and the site 
   await expect.poll(() => copiedList(page)).toEqual(['Snow removal - sidewalks']);
 });
 
+// R9 (11/28/26): the posted line is the panel's own words, so it reads Spanish; the person's name in it is held. Worked on paper on an ES
+// phone: Jordan's mark at 7:10 AM -> "Publicado en BT · Jordan Demo · 7:10 AM" on the card and in the window, Not posted -> "No publicado".
+// A Time In typed by Matthew (6:10 AM) carries the typed mark the Storm tab carries, in Spanish too: "(escrito por Matthew)"; the time
+// itself is a value, held.
+test('For BT posted: on a Spanish phone the posted line and the typed mark read Spanish, the names stay as typed', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('snow-lang', 'es'));
+  const w = BTP_WORLD();
+  w.btposts = [btpRow(1)];
+  w.log.push(logRow(3, 'S1', '*', 'typed', 'Matthew', { by_key: 'admin', time_in: '2026-10-03T06:10', time_out: '', at: '2026-10-03T07:00:00.000-08:00' }));
+  await openStorm(page, w, { token: 'tok-alex' });
+  await expect(btpCard(page)).toHaveText('Publicado en BT · Jordan Demo · 7:10 AM');
+  await expect(btpCard(page).locator('[data-no-es]')).toHaveText('Jordan Demo');
+  await openBt(page);
+  await expect(page.locator('#bt_postedline')).toContainText('Publicado en BT · Jordan Demo · 7:10 AM');
+  await expect(page.locator('#bt_unpost')).toHaveText('No publicado');
+  await expect(btRow(page, 'in').locator('.bt-val')).toHaveText('6:10 AM');
+  await expect(btRow(page, 'in').locator('.typed-mark')).toHaveText('(escrito por Matthew)');
+  await expect(btRow(page, 'in').locator('.bt-box')).toHaveText('Time In');
+});
+
 test('For BT posted: Not posted sends posted:false and the line is gone from the window and the card, BT posted offered again', async ({ page }) => {
   const w = BTP_WORLD();
   const calls = await openStorm(page, w, { token: 'tok-alex' });
-  await openRoute(page, 'R1');
   await openBt(page);
   await page.click('#bt_posted');
   await expect(page.locator('#bt_postedline')).toBeVisible();
@@ -4679,7 +4723,6 @@ test('For BT posted: another phone sees the mark after its next poll and loses i
   // exactly that one row, B-7, and its line, and not the two he held before.
   const w = BTP_WORLD();
   await openStorm(page, w, { token: 'tok-alex' });
-  await openRoute(page, 'R1');
   await openBt(page);
   const jordan = await browser.newContext({ timezoneId: 'America/Anchorage', viewport: { width: 390, height: 844 } });
   try {
@@ -4709,7 +4752,6 @@ test('For BT posted: Clean again starts a new unposted pass, and its window says
   // again, and a post there is filed with since 3 and reads in its own right.
   const w = BTP_WORLD();
   await openStorm(page, w, { token: 'tok-alex' });
-  await openRoute(page, 'R1');
   await page.click('[data-again="S1"]');
   await expect(page.locator('#dlgIn')).toContainText("Post pass 1 in BT first if it isn't posted yet.");
   await expect(page.locator('#dlgIn')).not.toContainText('Copy for BT');
@@ -4739,7 +4781,6 @@ test('For BT posted: with no storm open the rows copy, and there is no BT posted
   w.storms.push({ id: 'ST-2', seq: 2, kind: 'end', storm_id: 'ST-1', at: '2026-10-03T07:40:00.000-08:00', by_name: 'Matthew' });
   await openStorm(page, w, { token: 'tok-alex' });
   await expect(page.locator('#stormhead')).toHaveText('No storm open');
-  await openRoute(page, 'R1');
   await openBt(page);
   await btCopy(page, 'title').click();
   await expect.poll(() => copiedList(page)).toEqual(['Snow removal - sidewalks']);
@@ -4766,7 +4807,6 @@ test('For BT posted: a refusal shows the server\'s words with no line and no Ret
 test('For BT posted: a lost signal shows Not saved with Retry, and the retry writes the row once', async ({ page }) => {
   const net = { down: true }, w = BTP_WORLD();
   const calls = await openStorm(page, w, { token: 'tok-alex', abortIf: (b) => net.down && b.action === 'btPosted' });
-  await openRoute(page, 'R1');
   await openBt(page);
   await page.click('#bt_posted');
   await expect(page.locator('#bt_foot')).toContainText('Not saved: no signal');
@@ -4781,17 +4821,24 @@ test('For BT posted: a lost signal shows Not saved with Retry, and the retry wri
   expect(w.btposts).toHaveLength(1);
 });
 
-test('For BT posted: a server that sends no btposts (boardbulk-1) still opens the panel and copies, with no page error', async ({ page }) => {
-  // New phone, old server: getShiftLog has no btposts, no cursor.btposts, no reset.btposts. It is treated as no rows: nothing throws.
+test('For BT posted: a server that sends no btposts (stormcontrols-1) still opens the panel and copies, with no page error; BT posted shows its refusal', async ({ page }) => {
+  // New phone, old server (the phone shell arriving before the server, or a server roll-back): getShiftLog has no btposts, no cursor.btposts,
+  // no reset.btposts. It is treated as no rows: nothing throws. The version banner says the backend is out of date; a BT posted tap is
+  // refused at the old server's door ("Only Matt can do that.", forbidden: no Retry) and no posted line is drawn.
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   await stubClipboard(page);
-  await openStorm(page, BTP_WORLD(), { token: 'tok-alex', fake: { noBtposts: true, version: 'boardbulk-1' } });
-  await openRoute(page, 'R1');
+  const calls = await openStorm(page, BTP_WORLD(), { token: 'tok-alex', fake: { noBtposts: true, version: 'stormcontrols-1' } });
   await openBt(page);
   await btCopy(page, 'title').click();
   await expect.poll(() => copiedList(page)).toEqual(['Snow removal - sidewalks']);
   expect((await phoneState(page)).btposts).toEqual([]);
+  await expect(btpCard(page)).toHaveCount(0);
+  await expect(page.locator('#verwarn')).toBeVisible();
+  await page.click('#bt_posted');
+  await expect(page.locator('#bt_foot .err')).toHaveText('Not saved: Only Matt can do that.');
+  expect(btpCalls(calls)).toHaveLength(1);
+  await expect(page.locator('#bt_postedline')).toHaveCount(0);
   await expect(btpCard(page)).toHaveCount(0);
   expect(errors).toEqual([]);
 });
@@ -4807,14 +4854,12 @@ test('For BT posted: a mark leaves the site\'s times line, walk rows and Arrived
   };
   const cardHtml = (p) => p.evaluate(() => { const c = document.querySelector('[data-shiftsite="S1"]').cloneNode(true); c.querySelectorAll('[data-btposted]').forEach((e) => e.remove()); return c.outerHTML; });
   await openStorm(page, build(true), { token: 'tok-alex' });
-  await openRoute(page, 'R1');
   await expect(btpCard(page)).toHaveText('BT posted · Jordan Demo · 7:10 AM');
   const withMark = await cardHtml(page);
   const other = await browser.newContext({ timezoneId: 'America/Anchorage', viewport: { width: 390, height: 844 } });
   try {
     const p2 = await other.newPage();
     await openStorm(p2, build(false), { token: 'tok-alex' });
-    await openRoute(p2, 'R1');
     await expect(btpCard(p2)).toHaveCount(0);
     const without = await cardHtml(p2);
     expect(withMark).toContain('Cleared');
@@ -4872,7 +4917,6 @@ test('For BT posted: R5 after Clean again a row whose value did not change (Titl
   // the row reads Copy, not Copy ✓.
   await stubClipboard(page);
   await openStorm(page, BTP_WORLD(), { token: 'tok-alex' });
-  await openRoute(page, 'R1');
   await openBt(page);
   await btCopy(page, 'title').click();
   await expect(btCopy(page, 'title')).toHaveText('Copy ✓');
@@ -4894,7 +4938,6 @@ test('For BT posted: R5 with no storm open a tick still works (the storm part of
   const w = BTP_WORLD();
   w.storms.push({ id: 'ST-2', seq: 2, kind: 'end', storm_id: 'ST-1', at: '2026-10-03T07:40:00.000-08:00', by_name: 'Matthew' });
   await openStorm(page, w, { token: 'tok-alex' });
-  await openRoute(page, 'R1');
   await openBt(page);
   await btCopy(page, 'title').click();
   await expect(btCopy(page, 'title')).toHaveText('Copy ✓');
@@ -13065,7 +13108,7 @@ test('site times: a return visit can be tapped', async ({ page }) => {
   expect(log.map((r) => [r.seq, r.state, r.undoes])).toEqual([[1, 'arrived', null], [2, 'left', null], [3, 'arrived', null], [4, 'left', null], [5, 'left_undone', 'L-4'], [6, 'arrived_undone', 'L-3']]);
 });
 
-test('site times: I4 the BT post marks a typed Out too, bare for tapped and walk times, and on a Spanish phone the For BT window stays English', async ({ page }) => {
+test('site times: I4 the BT post marks a typed Out too, bare for tapped and walk times; on a Spanish phone the mark is Spanish, the box and the time as BT shows them', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('snow-lang', 'es'));
   // In tapped 3:02 AM (seq 1); Out typed 6:20 AM by Matthew (seq 2). In bare, Out marked.
   const w = timesWorld();
@@ -13076,10 +13119,12 @@ test('site times: I4 the BT post marks a typed Out too, bare for tapped and walk
   await openRoute(page, 'R1');
   await page.locator('[data-bt="S1"]').click();
   await expect(page.locator('[data-btrow="in"] .bt-val')).toHaveText('3:02 AM');
-  // CHANGED (For BT, 11/18/26): the whole window is data-no-es, so the mark of the typed Out reads "(typed by Matthew)" in English even on
-  // a Spanish phone (it was "(escrito por Matthew)" in the old window). In was tapped: no mark. The mark is not in what Copy hands over.
+  // R9 (hub, 11/28/26): the typed mark is the panel's own words, so on a Spanish phone it reads "(escrito por Matthew)" as on the Storm tab
+  // (and as in the old window); the box's name is BT's own label and stays "Time Out"; the time is a value and stays "6:20 AM". In was
+  // tapped: no mark. The mark is not in what Copy hands over.
   await expect(page.locator('[data-btrow="in"] .typed-mark')).toHaveCount(0);
-  expect((await page.locator('[data-btrow="out"] .typed-mark').textContent()).replace(/\s+/g, ' ').trim()).toBe('(typed by Matthew)');
+  expect((await page.locator('[data-btrow="out"] .typed-mark').textContent()).replace(/\s+/g, ' ').trim()).toBe('(escrito por Matthew)');
+  await expect(page.locator('[data-btrow="out"] .bt-box')).toHaveText('Time Out');
   await expect(page.locator('[data-btrow="out"] .bt-val')).toHaveText('6:20 AM');
   await page.click('[data-btcopy="out"]');
   expect(await page.evaluate(() => window.__copied)).toEqual(['6:20 AM']);
@@ -14759,7 +14804,7 @@ test('typed words: the handoff card marks the Problem note as a crew note, and n
 // ---------------- dispatcher only (Matt 11/25/26, design approved 11/27/26) ----------------
 // "only the dispatchers can see the start storm, start check night, reopen storm, print sheets, that whole tab", scope
 // "All of it". Q1 (11/27): a lead's Storm tab is the crew's (own route first, Other routes behind a button). Q2 (11/27):
-// a lead keeps Set truck (own route), Clean again (+ Undo), New snow and Copy for BT, on any site they open, as today.
+// a lead keeps Set truck (own route), Clean again (+ Undo), New snow and For BT (Copy for BT until btpanel-1), on any site they open, as today.
 // The storm panel, the live view, Problems, Callouts and Hand off now are Matt's and a Dispatcher card's (role admin).
 const DISPATCH_ONLY = 'Only the dispatcher or Matt can do that.';
 const WHO_LINE = 'The dispatcher starts the storm or check night.';
@@ -14780,7 +14825,7 @@ test('dispatcher only: a posted lead gets the crew view: own route at once, no p
   await expect(page.locator('#shiftnow')).toHaveText('Night shift');   // Matt's safety net: the line is on every phone
 });
 
-test('dispatcher only: a lead keeps Clean again, Copy for BT and New snow on an Other route\'s site; its truck is read-only', async ({ page }) => {
+test('dispatcher only: a lead keeps Clean again, For BT and New snow on an Other route\'s site; its truck is read-only', async ({ page }) => {
   // Q2 "as today": none has a route check (phone or server); Set truck stays the lead's own route only (canSetTruck).
   const w = stormWorld();
   w.posts = [postOf({ R2: { lead: 'C03', members: [] } })];
@@ -15045,7 +15090,7 @@ test('dispatcher only: the posted lead undoes their own Clean again on the pass 
   await expect(pressed(page, 'S1|Z1')).toHaveCount(1);
 });
 
-test('dispatcher only: a lead keeps Clean again and Copy for BT on a site opened from the hand-off card', async ({ page }) => {
+test('dispatcher only: a lead keeps Clean again and For BT on a site opened from the hand-off card', async ({ page }) => {
   // 9:30 AM, the day Post: Alex leads D1 and N2. LEFT-RANK-2 (S3) is on N1, nobody's route by day, left by night.
   await openStorm(page, handoffWorld(), { token: 'tok-alex', clockAt: HO_DAY });
   await page.click('[data-leftover="S3"]');

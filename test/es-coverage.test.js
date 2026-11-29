@@ -254,6 +254,8 @@ const NOT_SHOWN = {
   'Pick English or Spanish': 'savePush\'s refusal of a language; never shown (the phone sends only en or es, and any refused save reads Not saved: try again)',
   'Already sent. Wait': 'notifyCrew\'s too_soon words; never shown as sent: the phone writes its own line from the reply\'s at and by_name',
   'minutes between alerts.': 'notifyCrew\'s too_soon words, as the line above',
+  // For BT (11/28/26)
+  'Posted or not posted': 'btPosted\'s refusal of a posted value that is not true or false; never shown (lib/shiftlogui.js btPost sends only true or false)',
 };
 function serverCandidates() {
   const out = [];
@@ -347,8 +349,9 @@ const BUILT = {
   'Save or Cancel this zone first. It has': ['Save or Cancel this zone first. It has 5 corners that are not saved.', 'Guarda o cancela esta zona primero. Tiene 5 esquinas sin guardar.'],
   'Storm · became a storm': ['Storm · became a storm 2:14 AM by Ben Test', 'Tormenta · se volvió tormenta 2:14 AM por Ben Test'],
   'goes back to not done for pass': [' goes back to not done for pass 2. Pass 1 stays on the record.', ' vuelve a Pendiente para la pasada 2. La pasada 1 se queda en el registro.'],
-  'Copy for BT first if pass': ["Copy for BT first if pass 1 isn't posted yet.", 'Usa Copiar para BT primero si la pasada 1 todavía no está publicada.'],
-  "isn't posted yet.": ["Copy for BT first if pass 1 isn't posted yet.", 'Usa Copiar para BT primero si la pasada 1 todavía no está publicada.'],
+  // For BT (11/28/26): Clean again's line while the pass has no BT posted mark.
+  'Post pass': ["Post pass 1 in BT first if it isn't posted yet.", 'Publica la pasada 1 en BT primero si todavía no está publicada.'],
+  "in BT first if it isn't posted yet.": ["Post pass 1 in BT first if it isn't posted yet.", 'Publica la pasada 1 en BT primero si todavía no está publicada.'],
   'No forecast for': ['No forecast for 3 sites.', 'Sin pronóstico para 3 sitios.'],
   'Not saved: the map for': ['Not saved: the map for PAC has changed. Mark the walk again.', 'No se guardó: el mapa de PAC cambió. Marca el recorrido de nuevo.'],
   'clearance not set': ['Alex Test: JBER clearance not set', 'Alex Test: autorización de JBER sin definir'],
@@ -526,8 +529,8 @@ const BUILT_SITES = {
   'Save or Cancel this zone first. It has': ['lib/mapedit.js unsavedWork'],
   'Storm · became a storm': ['lib/shiftlogui.js passHtml'],
   'goes back to not done for pass': ['lib/shiftlogui.js confirmAgain'],
-  'Copy for BT first if pass': ['lib/shiftlogui.js confirmAgain'],
-  'isn\'t posted yet.': ['lib/shiftlogui.js confirmAgain'],
+  'Post pass': ['lib/shiftlogui.js confirmAgain'],
+  "in BT first if it isn't posted yet.": ['lib/shiftlogui.js confirmAgain'],
   'No forecast for': ['lib/shiftlogui.js outlookHtml'],
   'Not saved: the map for': ['lib/shiftlogui.js run'],
   'clearance not set': ['lib/warnings.js warningsFor'],

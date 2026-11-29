@@ -509,7 +509,9 @@ test('half Spanish: the built lines keep their names and numbers', () => {
   assert.equal(Es.translateString('Every walk at'), 'Cada recorrido en');
   assert.equal(Es.translateString(' goes back to not done for pass 2. Pass 1 stays on the record.'),
     ' vuelve a Pendiente para la pasada 2. La pasada 1 se queda en el registro.');
-  assert.equal(Es.translateString("Copy for BT first if pass 1 isn't posted yet."), 'Usa Copiar para BT primero si la pasada 1 todavía no está publicada.');
+  // For BT (11/28/26): the line asks for the BT post now, and only while pass 1 has no BT posted mark (was Copy for BT's line).
+  assert.equal(Es.translateString("Post pass 1 in BT first if it isn't posted yet."), 'Publica la pasada 1 en BT primero si todavía no está publicada.');
+  assert.equal(Es.translateString("Post pass 12 in BT first if it isn't posted yet."), 'Publica la pasada 12 en BT primero si todavía no está publicada.');
   // lib/mapedit.js unsavedWork: corners counted
   assert.equal(Es.translateString('Save or Cancel this zone first. It has 1 corners that are not saved.'), 'Guarda o cancela esta zona primero. Tiene 1 esquina sin guardar.');
   assert.equal(Es.translateString('Save or Cancel this zone first. It has 5 corners that are not saved.'), 'Guarda o cancela esta zona primero. Tiene 5 esquinas sin guardar.');
@@ -917,4 +919,29 @@ test('route marks: the hidden line with the Not on a route button reads Spanish,
   assert.equal(Es.translateString('2 hidden by search'), '2 ocultos por la búsqueda');
   assert.equal(Es.translateString('1 hidden by the customer button'), '1 oculto por el botón del cliente');
   assert.equal(Es.translateString('2 hidden by search and the customer button'), '2 ocultos por la búsqueda y el botón del cliente');
+});
+
+// For BT (hub ruling R9, 11/28/26): the panel's own words read Spanish; BT's box names and the copied values are held English
+// under data-no-es by the page (test/ui.spec.js "For BT" Spanish tests), so here only the panel's words are pinned. Drafts, tú.
+test("For BT: the panel's own words have Spanish rows", () => {
+  const want = [
+    ['For BT', 'Para BT'],
+    ['For BT: ', 'Para BT: '],
+    ['In BT, pick the job first. Then tap Copy, switch to BT, paste.', 'En BT, elige el trabajo primero. Luego toca Copiar, cambia a BT y pega.'],
+    ['pick:', 'elige:'],
+    ['pick the job for:', 'elige el trabajo de:'],
+    ['Copy', 'Copiar'],
+    ['Copy ✓', 'Copiado ✓'],
+    ["Copied. Paste it into BT's ", 'Copiado. Pégalo en BT, en la casilla '],
+    ['A full post has: before photos, after photos, the tape-measure photo when there is snow.',
+      'Una publicación completa tiene: fotos de antes, fotos de después y la foto de la cinta métrica cuando hay nieve.'],
+    ['BT posted', 'Publicado en BT'],
+    ['BT posted · ', 'Publicado en BT · '],
+    ['Not posted', 'No publicado'],
+    ['BT job name (as BuilderTrend lists it), blank if not set', 'Nombre del trabajo en BT (como lo lista BuilderTrend), en blanco si no hay'],
+    ['BT job name must be short text', 'El nombre del trabajo en BT debe ser texto corto'],
+  ];
+  want.forEach(([en, es]) => assert.equal(Es.translateString(en), es, en));
+  // "Copy" never bites into the Share dialog's own row.
+  assert.equal(Es.translateString('Copy this and text it:'), 'Copia esto y mándalo por mensaje:');
 });

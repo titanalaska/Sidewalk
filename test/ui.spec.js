@@ -4454,6 +4454,26 @@ for (const scheme of ['light', 'dark']) {
     await expect.poll(() => copiedList(page)).toEqual(['Main entry (' + note + ')']);
     expect((await copiedList(page))[0]).toHaveLength(413);
   });
+
+  // R12 (11/28/26): a pick row is read, never copied, so a long one WRAPS in full (a cut hint could not be read). A 120-character BT
+  // job name (the longest the server keeps) at 320 px: the Job Name row's text is all on screen (nothing cut: its scrollWidth fits),
+  // it takes more than one line, and still nothing scrolls sideways.
+  test('For BT: at 320 px a long pick row wraps in full and nothing scrolls sideways (' + scheme + ')', async ({ page }) => {
+    const job = ('26 - TEST - ' + 'Example Street '.repeat(8)).slice(0, 120);
+    expect(job).toHaveLength(120);
+    const w = BT_BASE();
+    w.sites = w.sites.map((x) => (x.id === 'S1' ? { ...x, bt_job: job } : x));
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.setViewportSize({ width: 320, height: 640 });
+    await openStorm(page, w, { token: 'tok-alex' });
+    await openBt(page);
+    const v = btRow(page, 'job').locator('.bt-val');
+    await expect(v).toHaveText('pick: ' + job);
+    expect(await v.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
+    expect(await v.evaluate((e) => e.getBoundingClientRect().height)).toBeGreaterThan(40);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+    expect(await page.evaluate(() => { const p = document.querySelector('#bt_panel'); return p.scrollWidth <= p.clientWidth && p.getBoundingClientRect().right <= 320; })).toBe(true);
+  });
 }
 
 // Spanish (hub ruling R9, 11/28/26): a row's name is BT's own box label and its value goes into BT, so both stay as BT shows them, English;

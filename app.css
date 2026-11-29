@@ -572,6 +572,8 @@ header #who{flex:1 1 auto;min-width:0;text-align:left}
 #bt_panel .bt-row{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;padding:8px 0;border-top:1px solid var(--line)}
 #bt_panel .bt-box{flex:1 0 100%;font-size:13px;font-weight:600;color:var(--muted)}
 #bt_panel .bt-val{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* R12 (11/28/26): a pick row is a hint to READ (nothing is copied from it), so it wraps in full instead of being cut. */
+#bt_panel .bt-val.bt-pick{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}
 #bt_panel .bt-row .typed-mark{flex:0 1 auto;font-size:13px;color:var(--muted)}
 #bt_panel .bt-copy{flex:none;margin-left:0}
 .bt-posted{margin:6px 0;font-size:14px;font-weight:600;color:var(--muted)}

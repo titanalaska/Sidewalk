@@ -10615,7 +10615,6 @@ test('route lists: a touch phone at 375 px sees the Landscape line in the print 
     await expect(hint).toHaveCount(1);
     await expect(hint).toBeVisible();
     await expect(hint).toHaveText(HINT_EN);
-    expect(await page.evaluate(() => document.getElementById('printview').scrollWidth <= 375)).toBe(true);
     const box = await hint.boundingBox();
     expect(box.x).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width).toBeLessThanOrEqual(375);

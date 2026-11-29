@@ -2,6 +2,8 @@
 // Fixture shape follows test/btnote.test.js. Made-up data only (this repo is public).
 // Restacked 11/28/26 onto machine lines (machines-1) and the Site card's bags / buckets (nightsheet-1): every expected value
 // below was worked again on paper against TODAY's Copy for BT note (lib/btnote.js btNote), ruling R8 in the build ledger.
+// Then onto noattach-1 (11/28/26 evening): nothing prints a Bobcat attachment any more, even on a line saved with one (the
+// fixtures below keep 'snowblower' / 'bucket' on their lines, as a shell-92 phone saved them), so no expected value carries one.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const N = require('../lib/btnote.js');
@@ -27,8 +29,8 @@ const TAG = ' (this shift, all passes)';
 
 // A full site. Walks in name order (walksFor): Back stairs (Z3), Heated walk (Z2), Main entry (Z1).
 // Taps by seq: Z1 cleared 11:55 PM (1), Z3 problem 'ice under the mat' 12:30 AM (2), Z2 checked 12:53 AM (3).
-// Alex's card (C01): depth 2, 2 bags of ice melt, 1 bucket of sand, shoveled, 'salt by the doors', a Bobcat line on unit BC4 with
-// the snowblower, 45 min, and the walk-behind blower 20 min (still the card's old-shape box). Posted: R1, lead Alex, member Sam.
+// Alex's card (C01): depth 2, 2 bags of ice melt, 1 bucket of sand, shoveled, 'salt by the doors', a Bobcat line on unit BC4 saved
+// with the snowblower (never printed), 45 min, and the walk-behind blower 20 min (still the card's old-shape box). Posted: R1, lead Alex, member Sam.
 const full = () => {
   const o = base();
   o.log = [row(1, 'Z1', 'cleared'), row(2, 'Z3', 'problem', { note: 'ice under the mat', at: '2026-12-05T00:30:00.000-09:00' }),
@@ -45,10 +47,10 @@ const full = () => {
 //   Depth: 2"                                     (one depth)
 //   Ice melt: 2 bags (100 lb). Sand: 1 bucket (75 lb). Shoveled.   (2 x 50 lb, 1 x 75 lb; shoveled true)
 //   Materials: salt by the doors
-//   Equipment: Bobcat BC4 Snowblower 45 min, Walk-behind blower 20 min   (counted line, then the old-shape blower; no names)
+//   Equipment: Bobcat BC4 45 min, Walk-behind blower 20 min   (counted line, then the old-shape blower; no names, no attachment)
 const FULL_NOTE = 'Cleared: Main entry. Checked: Heated walk. Problem: Back stairs (ice under the mat).\nDepth: 2"\n' +
   'Ice melt: 2 bags (100 lb). Sand: 1 bucket (75 lb). Shoveled.\nMaterials: salt by the doors\n' +
-  'Equipment: Bobcat BC4 Snowblower 45 min, Walk-behind blower 20 min';
+  'Equipment: Bobcat BC4 45 min, Walk-behind blower 20 min';
 
 test('the full site: ten rows in BuilderTrend order, Time Out before Time In, exact box labels', () => {
   const rs = rows(full());
@@ -82,7 +84,7 @@ test('every row of the full site, worked on paper', () => {
     issues: 'Back stairs (ice under the mat)',
     crew: 'pick: Alex Test, Sam Test',
     equipment: 'pick: Bobcat BC4, Walk-behind blower',
-    hours: 'Bobcat BC4 Snowblower 45 min, Walk-behind blower 20 min',
+    hours: 'Bobcat BC4 45 min, Walk-behind blower 20 min',
     materials: 'Ice melt: 2 bags (100 lb); Sand: 1 bucket (75 lb); salt by the doors',
     out: '12:53 AM',
     in: '11:55 PM',
@@ -116,27 +118,32 @@ test('no card: hours and materials are blank, equipment is pick: None', () => {
   assert.equal(get(o, 'equipment').value, 'pick: None');
 });
 
-test('machine lines: one hours item per counted line with its unit and attachment, each machine named once, no names', () => {
-  // C01: Bobcat BC5 Snowblower 106 and a Snowrator with no unit 30; C02: Bobcat BC8 Bucket 60; C01's blower 20 (old shape).
+test('machine lines: one hours item per counted line with its unit, no attachment and no names, each machine named once', () => {
+  // C01: Bobcat BC5 (saved with the snowblower) 106 and a Snowrator with no unit 30; C02: Bobcat BC8 (saved with the bucket) 60;
+  // C01's blower 20 (old shape). The attachments are never printed (noattach-1).
   // visitTotals counts Bobcats first (card seq order: BC5 on card 1, BC8 on card 2), then Snowrators; then the blower.
   const o = base();
   o.visits = [card(1, 'C01', { equipment: eq({ blower: 20 }), machines: [line('bobcat', 'BC5', 'snowblower', 106), line('snowrator', '', '', 30)] }),
     card(2, 'C02', { machines: [line('bobcat', 'BC8', 'bucket', 60, 'C02')] })];
-  assert.equal(get(o, 'hours').value, 'Bobcat BC5 Snowblower 106 min, Bobcat BC8 Bucket 60 min, Snowrator 30 min, Walk-behind blower 20 min');
+  assert.equal(get(o, 'hours').value, 'Bobcat BC5 106 min, Bobcat BC8 60 min, Snowrator 30 min, Walk-behind blower 20 min');
   assert.equal(get(o, 'equipment').value, 'pick: Bobcat BC5, Bobcat BC8, Snowrator, Walk-behind blower');
   assert.ok(!/Op C0/.test(rows(o).map((r) => r.value).join('\n')), 'operator names never reach a row');
+  assert.ok(!/Snowblower|Bucket/.test(rows(o).map((r) => r.value).join('\n')), 'no attachment reaches a row');
   // Two people on the same unit: the note lists each line, so hours does (60 and 46, never re-added); the unit is named once.
   o.visits = [card(1, 'C01', { machines: [line('bobcat', 'BC5', 'snowblower', 60)] }),
     card(2, 'C02', { machines: [line('bobcat', 'BC5', 'snowblower', 46, 'C02')] })];
-  assert.equal(get(o, 'hours').value, 'Bobcat BC5 Snowblower 60 min, Bobcat BC5 Snowblower 46 min');
+  assert.equal(get(o, 'hours').value, 'Bobcat BC5 60 min, Bobcat BC5 46 min');
   assert.equal(get(o, 'equipment').value, 'pick: Bobcat BC5');
 });
 
 test('0 minutes is named; a unit that already says Snowrator prints once', () => {
-  // A Bobcat line at 0 min reads "0 min" (0 is a reading); an old-shape Sweepster at 0 likewise.
+  // A Bobcat line at 0 min reads "0 min" (0 is a reading); an old-shape Sweepster at 0 likewise. A line a new phone saved with no
+  // attachment ('') reads the same as one saved with the bucket.
   const o = base();
   o.visits = [card(1, 'C01', { machines: [line('bobcat', 'BC4', 'bucket', 0)] })];
-  assert.deepEqual([get(o, 'equipment').value, get(o, 'hours').value], ['pick: Bobcat BC4', 'Bobcat BC4 Bucket 0 min']);
+  assert.deepEqual([get(o, 'equipment').value, get(o, 'hours').value], ['pick: Bobcat BC4', 'Bobcat BC4 0 min']);
+  o.visits = [card(1, 'C01', { machines: [line('bobcat', 'BC4', '', 0)] })];
+  assert.deepEqual([get(o, 'equipment').value, get(o, 'hours').value], ['pick: Bobcat BC4', 'Bobcat BC4 0 min']);
   o.visits = [card(1, 'C01', { equipment: eq({ sweepster: 0 }) })];
   assert.deepEqual([get(o, 'equipment').value, get(o, 'hours').value], ['pick: Sweepster', 'Sweepster 0 min']);
   // machineName: a unit typed "Snowrator 1" is the whole name.
@@ -177,12 +184,12 @@ test('two passes in the shift: hours and materials carry the tag, equipment does
   const o = base();
   o.log = [row(1, 'Z1', 'cleared'), row(4, '*', 'again'), row(6, 'Z1', 'cleared')];
   o.visits = [card(1, 'C01', { materials_used: 'salt', ice_melt_bags: 2, machines: [line('bobcat', 'BC4', 'snowblower', 45)] })];
-  assert.equal(get(o, 'hours').value, 'Bobcat BC4 Snowblower 45 min' + TAG);
+  assert.equal(get(o, 'hours').value, 'Bobcat BC4 45 min' + TAG);
   assert.equal(get(o, 'materials').value, 'Ice melt: 2 bags (100 lb); salt' + TAG);
   assert.equal(get(o, 'equipment').value, 'pick: Bobcat BC4');
   // One pass: no tag.
   o.log = [row(1, 'Z1', 'cleared')];
-  assert.equal(get(o, 'hours').value, 'Bobcat BC4 Snowblower 45 min');
+  assert.equal(get(o, 'hours').value, 'Bobcat BC4 45 min');
 });
 
 test('issues: a Problem with a note, one without, several, and none', () => {

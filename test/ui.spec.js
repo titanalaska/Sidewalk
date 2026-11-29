@@ -4076,14 +4076,15 @@ test('the phone asks only for rows after its cursor', async ({ page }) => {
   const [first, second] = shiftCalls(calls).map((c) => c.body);
   // Trucks and Sheets (route sheets) are two more tabs on the same cursor; this fake has none of either.
   // Posts ride the cursor too (Matt's only: Jordan's poll gets none, cursor 0); they have no seq, so no `last`.
-  expect(first.cursor).toEqual({ log: 0, storms: 0, visits: 0, trucks: 0, sheets: 0, posts: 0, clock: 0 });
-  expect(second.cursor).toEqual({ log: 2, storms: 1, visits: 0, trucks: 0, sheets: 0, posts: 0, clock: 0 });
-  expect(second.last).toEqual({ log: 2, storms: 1, visits: null, trucks: null, sheets: null, clock: null });
+  // BtPosts too (For BT posted, btpanel-1): this fake holds none, so its cursor is 0 and its last null on every ask.
+  expect(first.cursor).toEqual({ log: 0, storms: 0, visits: 0, trucks: 0, sheets: 0, posts: 0, clock: 0, btposts: 0 });
+  expect(second.cursor).toEqual({ log: 2, storms: 1, visits: 0, trucks: 0, sheets: 0, posts: 0, clock: 0, btposts: 0 });
+  expect(second.last).toEqual({ log: 2, storms: 1, visits: null, trucks: null, sheets: null, clock: null, btposts: null });
   // The pollNow is the THIRD call and says the same as the Storm tab's first: nothing new came, the cursor and last-seq stay put (F7: this
   // is the assertion the old second call carried before the Tonight read moved every count by one).
   const third = shiftCalls(calls)[2].body;
-  expect(third.cursor).toEqual({ log: 2, storms: 1, visits: 0, trucks: 0, sheets: 0, posts: 0, clock: 0 });
-  expect(third.last).toEqual({ log: 2, storms: 1, visits: null, trucks: null, sheets: null, clock: null });
+  expect(third.cursor).toEqual({ log: 2, storms: 1, visits: 0, trucks: 0, sheets: 0, posts: 0, clock: 0, btposts: 0 });
+  expect(third.last).toEqual({ log: 2, storms: 1, visits: null, trucks: null, sheets: null, clock: null, btposts: null });
   await expect.poll(async () => (await phoneState(page)).cursor.log).toBe(2);
   expect((await phoneState(page)).log.map((r) => r.id)).toEqual(['L-1', 'L-2']); // nothing came twice
 });
@@ -10884,8 +10885,9 @@ test('times rows: signing out forgets the Clock rows, the cursor and the tail', 
   await expect(page.locator('#signin')).toBeVisible();
   const s = await phoneState(page);
   expect(s.clock).toEqual([]);
-  expect(s.cursor).toEqual({ log: 0, storms: 0, visits: 0, trucks: 0, sheets: 0, posts: 0, clock: 0 });
-  expect(s.last).toEqual({ log: null, storms: null, visits: null, trucks: null, sheets: null, clock: null });
+  expect(s.btposts).toEqual([]);   // For BT posted (btpanel-1): its rows, cursor and last go with the rest
+  expect(s.cursor).toEqual({ log: 0, storms: 0, visits: 0, trucks: 0, sheets: 0, posts: 0, clock: 0, btposts: 0 });
+  expect(s.last).toEqual({ log: null, storms: null, visits: null, trucks: null, sheets: null, clock: null, btposts: null });
 });
 
 test('times rows: a backend that has never heard of Clock rows leaves the phone working', async ({ page }) => {

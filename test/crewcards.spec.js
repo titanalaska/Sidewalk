@@ -46,7 +46,7 @@ const selfView = (c) => ({ id: c.id, name: c.name, pending: c.pending === true, 
 
 function fakeSnow(state) {
   return async (body) => {
-    const v = { version: 'stormcontrols-1', action: body.action };
+    const v = { version: 'noattach-1', action: body.action };
     const me = WHO[body.token];
     if (!me) return { ok: false, code: 'signin', reason: 'Session expired. Sign in again.', ...v };
     const admin = me.role === 'admin';

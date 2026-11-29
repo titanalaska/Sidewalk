@@ -340,7 +340,6 @@ test('check night (final review I3): the pass line "Storm · became a storm" rea
 test('machine lines: the line-numbered refusals keep the brand name and N', () => {
   const cases = {
     'Pick the unit for Bobcat 2, or remove it': 'Elige la unidad de Bobcat 2, o quítala',
-    'Pick an attachment for Bobcat 2, or remove it': 'Elige el aditamento de Bobcat 2, o quítala',
     'Pick who ran Bobcat 1, or remove it': 'Elige quién operó Bobcat 1, o quítala',
     'Add minutes for Bobcat 3, or remove it': 'Agrega minutos para Bobcat 3, o quítala',
     'Pick the unit for Snowrator 1, or remove it': 'Elige la unidad de Snowrator 1, o quítala',
@@ -362,7 +361,6 @@ test('machine lines: the duplicate refusals keep the name, the unit and the bran
 
 test('machine lines: the server refusals a card can show are not half translated by the shorter rows', () => {
   const cases = {
-    'Pick an attachment for each Bobcat': 'Elige un aditamento para cada Bobcat',
     'Pick who ran each machine': 'Elige quién operó cada máquina',
     'Add minutes for each machine': 'Agrega minutos para cada máquina',
     'A unit number is text, 20 characters at most': 'Un número de unidad es texto, 20 caracteres como máximo',

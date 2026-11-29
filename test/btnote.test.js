@@ -77,7 +77,7 @@ test('BT: machine lines with units and attachments, no names', () => {
   o.visits = [card(1, 'C01', { machines: [m('bobcat', 'BC5', 'snowblower', 106), m('bobcat', 'BT13', 'bucket', 106), m('snowrator', '1', '', 106)] }),
     card(2, 'C03', { equipment: { blower: 20, snowrator: '', bobcat: '', sweepster: '' } })];
   const n = N.btNote(o, 'night-2026-12-04');
-  assert.ok(n.text.split('\n').includes('Equipment: Bobcat BC5 Snowblower 106 min, Bobcat BT13 Bucket 106 min, Snowrator 1 106 min, Walk-behind blower 20 min'), n.text);
+  assert.ok(n.text.split('\n').includes('Equipment: Bobcat BC5 106 min, Bobcat BT13 106 min, Snowrator 1 106 min, Walk-behind blower 20 min'), n.text);
   assert.ok(!/Zed/.test(n.text), 'no operator names');
 });
 
@@ -90,7 +90,7 @@ test('BT: old-shape minutes keep the site unit', () => {
       machines: [{ type: 'bobcat', unit: 'BC5', attachment: 'snowblower', operator_key: 'C01', operator_name: 'Zed', minutes: 100, since: 1 }] }),
     card(2, 'C03', { equipment: { blower: '', snowrator: '', bobcat: 15, sweepster: '' } })];
   const lines = N.btNote(o, 'night-2026-12-04').text.split('\n');
-  assert.ok(lines.includes('Equipment: Bobcat BC5 Snowblower 100 min, Bobcat BCT7 60 min'), lines.join(' | '));
+  assert.ok(lines.includes('Equipment: Bobcat BC5 100 min, Bobcat BCT7 60 min'), lines.join(' | '));
 });
 
 // By hand (CrewShiftLog.machineName): the site's Snowrator unit is typed "Snowrator 1". C01's counted line is a Snowrator with unit

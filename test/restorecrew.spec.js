@@ -27,7 +27,7 @@ const url = require('url');
 const PAGE = url.pathToFileURL(path.resolve(__dirname, '..', 'index.html')).href;
 const isSnow = (u) => u.href.includes('AKfycbwc7dcfmJFa1TAspzBZVprJRwBNvCP6q2bqOH5uoS_hU6ScZOnr9Kn');
 const isInv = (u) => u.href.includes('AKfycbyudFaJ0dsSYMo');
-const VERSION = 'stormcontrols-1'; // lib/config.js EXPECTED_BACKEND
+const VERSION = 'noattach-1'; // lib/config.js EXPECTED_BACKEND
 const STALE = 'Someone changed this since you opened it. Reload and try again.';
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 const PROFILES = [{ id: 1, name: 'Matthew', status: 'approved', hasPin: true }];

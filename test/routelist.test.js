@@ -261,16 +261,16 @@ test('page: Ice melt and Sand cells are empty at every site', () => {
 // Bobcat and Snowrator columns (Matt 11/28/26: "the equipment column ... a little more separated with more writing space"; he picked
 // "Bobcat and Snowrator columns"). The one Equipment cell is TWO cells, Bobcat then Snowrator, the last two in the row, three lines
 // (Matt 11/28/26, "Squeeze back to one page"): the unit(s) (blank = #___) then the words to circle on the first, Operator:, then a blank to write on that is a bordered div
-// (class rl-line), never a run of underscores (those wrap). The Bobcat's words are Snowblower · Bucket only (machines spec
-// 11/24/26: no V blade, Sweepster, Plow or Box); the Snowrator's is the walk-behind blower. By hand, page N2:
-//   Zeta Lot has no units:           Bobcat   '#___ Snowblower · Bucket' | 'Operator:' | blank
+// (class rl-line), never a run of underscores (those wrap). The Bobcat's attachment words are gone (Matt 11/28/26: Ben's
+// notes, they bill at the same rate); the Snowrator's is the walk-behind blower. By hand, page N2:
+//   Zeta Lot has no units:           Bobcat   '#___ Min:' | 'Operator:'   (skid steer pairs, below: one pair per unit)
 //                                    Snowrator '#___ Walk-behind blower' | 'Operator:' | blank
 //   Alpha Court bobcat ' BC5 ' (trimmed), snowrator '':  Bobcat 'BC5' first line; Snowrator '#___'.
 const machineCells = (row) => {
   const cell = (cls) => { const open = '<td class="rl-equip ' + cls + '">'; const at = row.indexOf(open); assert.ok(at >= 0, cls + ' cell'); return row.slice(at + open.length, row.indexOf('</td>', at)); };
   return { bobcat: cell('rl-bobcat'), snowrator: cell('rl-snowrator'), both: row.indexOf('rl-bobcat">') < row.indexOf('rl-snowrator">') };
 };
-const cellLines = (c) => [...c.matchAll(/<div class="([^"]*)">(.*?)<\/div>/g)].map((m) => [m[1], m[2].replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim()]);
+const cellLines = (c) => [...c.matchAll(/<div class="([^"]*)">(.*?)<\/div>/g)].map((m) => [m[1], m[2].replace(/<\/span>/g, ' ').replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim()]);
 test('page: the Bobcat and Snowrator cells, one item per line, units from the site, V blade never', () => {
   const p = RouteList.pages(mk());
   const n2 = p.find((x) => x.name === 'N2');
@@ -278,23 +278,50 @@ test('page: the Bobcat and Snowrator cells, one item per line, units from the si
   const h = RouteList.pageHtml(n2, (s) => s);
   const [zeta, alpha] = h.split('class="rl-site"').slice(1).map(machineCells);
   const cell = (first) => [['rl-eqline', first], ['rl-eqline rl-oplabel', 'Operator:'], ['rl-line', '']];
-  assert.deepEqual(cellLines(zeta.bobcat), cell('#___ Snowblower · Bucket'));
+  const skid = (unit) => [['rl-eqline rl-skid', unit + ' Min:'], ['rl-eqline rl-operline', 'Operator:']];
+  assert.deepEqual(cellLines(zeta.bobcat), skid('#___'));
   assert.deepEqual(cellLines(zeta.snowrator), cell('#___ Walk-behind blower'));
-  assert.deepEqual(cellLines(alpha.bobcat), cell('BC5 Snowblower · Bucket'));
+  assert.deepEqual(cellLines(alpha.bobcat), skid('BC5'));
   assert.deepEqual(cellLines(alpha.snowrator), cell('#___ Walk-behind blower'));
   for (const c of [zeta, alpha]) {
     assert.ok(c.both, 'Bobcat before Snowrator');
     assert.equal(count(c.bobcat, '>Operator:<'), 1);
     assert.equal(count(c.snowrator, '>Operator:<'), 1);
-    assert.ok(!c.bobcat.includes('Walk-behind') && !c.snowrator.includes('Snowblower') && !c.snowrator.includes('Bucket'));
-    // the blank is a bordered div with nothing in it, never underscores
-    assert.ok(!c.bobcat.includes('___') || c.bobcat.includes('#___'));
+    assert.ok(!c.bobcat.includes('Walk-behind') && !/Snowblower|Bucket/.test(c.bobcat + c.snowrator));
     assert.ok(!/_{4}/.test(c.bobcat) && !/_{4}/.test(c.snowrator));
     // the machine names are the column headings, not repeated in the cells
     assert.ok(!c.bobcat.includes('Bobcat') && !c.snowrator.includes('Snowrator'));
   }
   assert.ok(!h.includes('V blade') && !h.includes('V-blade'));
   assert.equal(count(h, 'class="rl-box"'), 5, 'the circle words are not boxes');
+});
+
+// Skid steers (Matt 11/28/26, Ben's notes; asked what each Bobcat's line holds he chose "Unit + operator + minutes"): each unit at the site
+// gets its own pair of lines (the unit with a short Min: blank, then Operator: with a long blank); no unit -> one #___ pair; no attachment
+// words anywhere. By hand: ' BC5, BC3 ' splits to BC5, BC3 -> 2 pairs, 4 lines in that order; '' -> 1 pair, 2 lines; ' BC5, bc5 ' -> the repeat
+// is dropped -> 1 pair.
+test('route list: a skid steer line per Bobcat unit: unit + Min:, then Operator:; none typed gives one #___ pair', () => {
+  const bobcatOf = (units) => { const o = mk(); o.sites[0].units = { bobcat: units, snowrator: '' }; const p = RouteList.pages(o).find((x) => x.name === 'N2'); return machineCells(RouteList.pageHtml(p, (x) => x).split('class="rl-site"')[2]).bobcat; };
+  assert.deepEqual(cellLines(bobcatOf(' BC5, BC3 ')), [['rl-eqline rl-skid', 'BC5 Min:'], ['rl-eqline rl-operline', 'Operator:'], ['rl-eqline rl-skid', 'BC3 Min:'], ['rl-eqline rl-operline', 'Operator:']]);
+  assert.deepEqual(cellLines(bobcatOf('')), [['rl-eqline rl-skid', '#___ Min:'], ['rl-eqline rl-operline', 'Operator:']]);
+  assert.deepEqual(cellLines(bobcatOf(' BC5, bc5 ')), [['rl-eqline rl-skid', 'BC5 Min:'], ['rl-eqline rl-operline', 'Operator:']]);
+  for (const [u, n] of [['', 1], ['BC5', 1], ['BC5, BC3', 2], ['BC5, BT13, BC7', 3]]) {
+    const cellHtml = bobcatOf(u);
+    assert.equal(count(cellHtml, 'class="rl-short"'), n, 'a Min: blank per unit: ' + u);
+    assert.equal(count(cellHtml, 'class="rl-fill"'), n, 'an Operator blank per unit: ' + u);
+  }
+});
+
+// The paper (by hand): the cell is 16% of 960 px = 153.6 px, less 4 + 4 padding and the 1 px grid = about 143 px. A Min: blank is a fixed
+// 40 px (0.42 in); the Operator: blank takes what the label leaves, about 143 - 48 - 3 = 92 px (0.96 in, "about 1 in"), never under 60 px.
+test('css: the Min: blank is 0.4 in, the Operator: blank fills and keeps a floor', () => {
+  const css = RouteList.css;
+  const rule = (sel) => { const at = css.indexOf(sel + ' {'); assert.ok(at >= 0, 'a rule for ' + sel); return css.slice(at, css.indexOf('}', at)); };
+  assert.ok(Number(/width: (\d+)px/.exec(rule('.rl-short'))[1]) >= 38);
+  assert.match(rule('.rl-short'), /border-bottom: 1px solid #000/);
+  assert.match(rule('.rl-fill'), /flex: 1/);
+  assert.match(rule('.rl-fill'), /border-bottom: 1px solid #000/);
+  assert.ok(Number(/min-width: (\d+)px/.exec(rule('.rl-fill'))[1]) >= 60);
 });
 
 // Snow (in) (Matt 11/28/26): its own narrow write-in column right after Out:, before Ice melt (bags): an empty cell in every row,
@@ -398,7 +425,7 @@ test('every label goes through the translator and no data does', () => {
   const up = (s) => String(s).toUpperCase();
   const h = html(0, up);
   for (const label of ['DATE:', 'LEAD', 'CREW:', 'MATERIALS:', 'NOTES:', 'IN:', 'OUT:', 'DONE', 'SHOVELED', 'CURBS DONE', 'PRIORITY:', 'HEATED, CHECK ONLY:',
-    'SNOW (IN)', 'ICE MELT (BAGS)', 'SAND (BUCKETS)', 'BUCKET', 'SNOWBLOWER', 'OPERATOR:', 'WALK-BEHIND BLOWER']) assert.ok(h.includes(label), label);
+    'SNOW (IN)', 'ICE MELT (BAGS)', 'SAND (BUCKETS)', 'MIN:', 'OPERATOR:', 'WALK-BEHIND BLOWER']) assert.ok(h.includes(label), label);
   // Bobcat, Snowrator and Sweepster are brand names: printed as typed, never through the translator.
   for (const brand of ['>Bobcat<', '>Snowrator<']) assert.ok(h.includes(brand), brand);
   assert.ok(html(1, up).includes('NO WALKS DRAWN YET.'));
@@ -407,28 +434,26 @@ test('every label goes through the translator and no data does', () => {
   assert.ok(!h.includes('ALPHA COURT') && !h.includes('ALEX LEAD') && !h.includes('ENTRY PAD'));
   // and no English label is left outside the data: take the data out, nothing English remains
   const plain = html(1, up).replace(/<[^>]*>/g, ' ').replace('Beta Yard', ' ').replace(/N10/, ' ').replace(/Bobcat|Snowrator|Sweepster/g, ' ');
-  assert.ok(!/Date|Lead|Crew|Materials|Notes|In:|Out:|walks|heated|Done|Treated|Curbs|Priority|Sand|Shoveled|Ice|Snow|Equipment|bags|buckets|Bucket|Snowblower|Plow|Box|Operator|Walk/.test(plain), plain);
+  assert.ok(!/Date|Lead|Crew|Materials|Notes|In:|Out:|walks|heated|Done|Treated|Curbs|Priority|Sand|Shoveled|Ice|Snow|Equipment|bags|buckets|Bucket|Snowblower|Plow|Box|Operator|Min:|Walk/.test(plain), plain);
 });
 
-// Machines spec 11/24/26: the Bobcat's words are Snowblower · Bucket and nothing else (Sweepster, Plow and Box are gone), in that order.
-test('route list: Bobcat words are Snowblower · Bucket only', () => {
-  const h = html(0);
-  assert.ok(h.includes('<span class="rl-pick">Snowblower</span> · <span class="rl-pick">Bucket</span>'));
-  for (const w of ['Sweepster', 'Plow', '>Box<']) assert.equal(count(h, w), 0, w);
+// Ben's notes via Matt 11/28/26: the attachment words are gone, on every page, in English and through a translator.
+test('route list: no attachment words anywhere (Snowblower, Bucket, Sweepster, Plow, Box)', () => {
+  for (const h of [html(0), html(1), html(0, (x) => String(x).toUpperCase())]) for (const w of ['Snowblower', 'SNOWBLOWER', '>Bucket<', '>BUCKET<', 'Sweepster', 'Plow', '>Box<']) assert.equal(count(h, w), 0, w);
+  assert.ok(html(0).includes('Walk-behind blower'), 'the Snowrator keeps its word');
 });
 
-// By hand: a site whose Bobcat unit text is " BC5, BT13 , bc5, BC7 " splits to BC5, BT13, BC7 (the repeat bc5 dropped), so three
-// rl-pick words joined by " · " on the first line of the Bobcat cell, then the Snowblower · Bucket line. Its Snowrator text "1" is ONE unit and prints as today
-// (a plain span, not a pick word); the Bobcat's unit is never "#___".
-test('route list: a site with three Bobcat units prints three words to circle', () => {
+// By hand: a site whose Bobcat unit text is " BC5, BT13 , bc5, BC7 " splits to BC5, BT13, BC7 (the repeat bc5 dropped): three skid steer
+// pairs (above). Its Snowrator text "1" is ONE unit and prints as today, beside the walk-behind blower; nothing is "#___".
+test('route list: a site with three Bobcat units prints three skid steer pairs', () => {
   const o = mk();
   o.sites[0].units = { bobcat: ' BC5, BT13 , bc5, BC7 ', snowrator: '1' };
   const p = RouteList.pages(o).find((x) => x.name === 'N2');
   const alpha = RouteList.pageHtml(p, (s) => s).split('class="rl-site"')[2];
   const { bobcat, snowrator } = machineCells(alpha);
-  assert.ok(bobcat.startsWith('<div class="rl-eqline"><span class="rl-pick" data-no-es>BC5</span> · <span class="rl-pick" data-no-es>BT13</span> · <span class="rl-pick" data-no-es>BC7</span> <span class="rl-pick">Snowblower</span>'), bobcat);
+  assert.deepEqual(cellLines(bobcat).filter((l) => l[0].includes('rl-skid')).map((l) => l[1]), ['BC5 Min:', 'BT13 Min:', 'BC7 Min:']);
+  assert.equal(count(bobcat, '>Operator:<'), 3);
   assert.ok(snowrator.startsWith('<div class="rl-eqline"><span data-no-es>1</span> <span class="rl-pick">Walk-behind blower</span></div>'), snowrator);
-  assert.ok(alpha.includes('<span data-no-es>1</span>'), 'one unit prints as today');
   assert.equal(count(alpha, '#___'), 0);
 });
 

@@ -9582,15 +9582,19 @@ test('route lists: the Bobcat and Snowrator cells have a blank 1.4 in long and n
   await expect(page.locator('#printsheets .rl-page').nth(0).locator('.rl-site')).toHaveCount(12);
   await page.emulateMedia({ media: 'print' });
   const cells = await page.locator('#printsheets .rl-page').nth(0).locator('tr.rl-site td.rl-equip').evaluateAll((tds) => tds.map((td) => {
-    const blank = td.querySelector('.rl-line');
+    const snow = td.classList.contains('rl-snowrator');
+    // Snowrator: the ruled blank under Operator:. Bobcat (skid steer lines, 11/28/26): the Operator: blank fills the line (about 1 in = 90 px
+    // or more) and the Min: blank is 0.4 in (38 px or more).
+    const blank = td.querySelector(snow ? '.rl-line' : '.rl-fill'), min = td.querySelector('.rl-short');
     // A word to circle never breaks across two lines (one line box = one client rect for an inline span).
     const split = [...td.querySelectorAll('.rl-pick')].filter((s) => s.getClientRects().length > 1).map((s) => s.textContent);
-    return { cls: td.className, blank: blank ? blank.getBoundingClientRect().width : 0, split };
+    return { cls: td.className, blank: blank ? blank.getBoundingClientRect().width : 0, min: min ? min.getBoundingClientRect().width : 999, split };
   }));
   expect(cells.length).toBe(24);   // 12 sites x (Bobcat, Snowrator)
   expect(cells.filter((c) => c.cls.includes('rl-bobcat')).length).toBe(12);
   for (const c of cells) {
-    expect(c.blank).toBeGreaterThanOrEqual(134);
+    expect(c.blank).toBeGreaterThanOrEqual(c.cls.includes('rl-snowrator') ? 134 : 85);
+    expect(c.min).toBeGreaterThanOrEqual(38);
     expect(c.split).toEqual([]);
   }
 });
@@ -9684,7 +9688,7 @@ test('route lists: in Spanish the labels are Spanish and the site name is not', 
   // The Equipment cell: its words in Spanish, the brand names as typed. The machines spec (11/24/26) circles only Snowblower and
   // Bucket on a Bobcat: Plow (Arado), Box (Caja) and Sweepster are off the paper.
   const bobcat = n2.locator('td.rl-bobcat').first(), snowrator = n2.locator('td.rl-snowrator').first();
-  for (const es of ['Cucharón', 'Soplador de nieve', 'Operador:']) await expect(bobcat).toContainText(es);
+  for (const es of ['Operador:']) await expect(bobcat).toContainText(es);
   for (const es of ['Soplador de empuje', 'Operador:']) await expect(snowrator).toContainText(es);
   for (const gone of ['Arado', 'Caja', 'Sweepster']) await expect(bobcat).not.toContainText(gone);
   await expect(n10).toContainText('Cuadrilla:');

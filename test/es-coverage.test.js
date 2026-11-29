@@ -250,6 +250,7 @@ const NOT_SHOWN = {
   'Crew times (could not be worked out).pdf': 'a Drive file name',
   // Snow alerts (crew notifications, 11/26/26)
   '(display-mode: standalone)': 'a media query (lib/push.js isStandalone): is the app open from the home screen; never shown',
+  '(pointer: coarse)': 'a media query (lib/shiftlogui.js coarsePointer): is this a touch phone; never shown',
   'That is not a push service address': 'savePush\'s refusal of an address; never shown (lib/push.js turnOn shows its own Not saved: try again for any refused save)',
   'Pick English or Spanish': 'savePush\'s refusal of a language; never shown (the phone sends only en or es, and any refused save reads Not saved: try again)',
   'Already sent. Wait': 'notifyCrew\'s too_soon words; never shown as sent: the phone writes its own line from the reply\'s at and by_name',

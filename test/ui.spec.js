@@ -10591,6 +10591,74 @@ test('route lists: the heavy 12-site route in Spanish with names beside prints t
   expect(n.pages).toBe(4);
 });
 
+// Landscape reminder (Matt 11/28/26: on his phone half of each printed page was blank): Android's print screen stays PORTRAIT and shrinks our
+// landscape page to fit it, where desktop Chrome follows @page. On a phone (a coarse pointer: an emulated touch phone here, matchMedia
+// '(pointer: coarse)') the Print route lists bar carries one line telling the person to set Orientation to Landscape; a desktop never sees it,
+// and it never prints (the bar does not).
+const HINT_EN = 'On a phone: in the print screen, set Orientation to Landscape.';
+const HINT_ES = 'En el teléfono: en la pantalla de impresión, elige la orientación Horizontal.';
+const phoneContext = (browser, extra) => browser.newContext({ timezoneId: 'America/Anchorage', viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true, ...(extra || {}) });
+async function openListsOn(page, init) {
+  if (init) await page.addInitScript(init);
+  await stubPrint(page);
+  await openStorm(page, rlWorld(), { token: 'tok-matt' });
+  await page.click('#printRouteLists');
+  await expect(page.locator('#printview')).toBeVisible();
+}
+test('route lists: a touch phone at 375 px sees the Landscape line in the print bar, inside the screen', async ({ browser }) => {
+  const c = await phoneContext(browser);
+  try {
+    const page = await c.newPage();
+    await openListsOn(page);
+    expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true);
+    const hint = page.locator('#printbar #printhint');
+    await expect(hint).toHaveCount(1);
+    await expect(hint).toBeVisible();
+    await expect(hint).toHaveText(HINT_EN);
+    expect(await page.evaluate(() => document.getElementById('printview').scrollWidth <= 375)).toBe(true);
+    const box = await hint.boundingBox();
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(375);
+  } finally { await c.close(); }
+});
+
+test('route lists: a desktop (no touch) never sees the Landscape line', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openListsOn(page);
+  expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(false);
+  await expect(page.locator('#printhint')).toHaveCount(0);
+  await expect(page.locator('#printbar')).not.toContainText('Orientation');
+});
+
+// By hand: the line sits in #printbar, and the print rules hide the bar (body.printing #printbar { display: none }) and the line itself. Printed,
+// nothing visible on the page carries the word Orientation, and the view prints the same pages as without the line (the sheets are untouched).
+test('route lists: the Landscape line never prints', async ({ browser }) => {
+  const c = await phoneContext(browser);
+  try {
+    const page = await c.newPage();
+    await openListsOn(page);
+    await expect(page.locator('#printhint')).toBeVisible();
+    await page.emulateMedia({ media: 'print' });
+    const seen = await page.evaluate(() => {
+      const shown = (el) => { for (let e = el; e; e = e.parentElement) if (getComputedStyle(e).display === 'none') return false; return true; };
+      return { hint: getComputedStyle(document.getElementById('printhint')).display, bar: getComputedStyle(document.getElementById('printbar')).display,
+        visible: [...document.querySelectorAll('body *')].filter((e) => shown(e) && /Orientation/.test(e.textContent) && ![...e.children].some((k) => /Orientation/.test(k.textContent))).length };
+    });
+    expect(seen).toEqual({ hint: 'none', bar: 'none', visible: 0 });
+    expect((await routeListsPdf(page)).pages).toBeGreaterThan(0);
+    await page.emulateMedia({ media: 'screen' });
+  } finally { await c.close(); }
+});
+
+test('route lists: the Landscape line reads in Spanish on a Spanish phone', async ({ browser }) => {
+  const c = await phoneContext(browser);
+  try {
+    const page = await c.newPage();
+    await openListsOn(page, () => localStorage.setItem('snow-lang', 'es'));
+    await expect(page.locator('#printhint')).toHaveText(HINT_ES);
+  } finally { await c.close(); }
+});
+
 test('route lists: with Print sheets open the route lists cannot open a second view, and the other way round', async ({ page }) => {
   await stubPrint(page);
   // liveWorld has a tap and a posted crew (the Print sheets test above), so Print sheets has pages to print: 2 sheets.

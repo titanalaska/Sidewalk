@@ -97,7 +97,7 @@ test('cross-checks: hours is the note\'s Equipment line, every material piece an
   const heavy = base();
   heavy.visits = [card(1, 'C01', { ice_melt_bags: 1, materials_used: 'salt', equipment: eq({ blower: 15, sweepster: 0 }),
     machines: [line('bobcat', 'BC5', 'snowblower', 106), line('snowrator', 'Snowrator 1', '', 30)] }),
-  card(2, 'C02', { sand_buckets: 3, machines: [line('bobcat', 'BC3', 'bucket', 60, 'C02')] })];
+  card(2, 'C02', { sand_buckets: 3, machines: [line('bobcat', 'BC8', 'bucket', 60, 'C02')] })];
   [full(), two, heavy].forEach((o) => {
     const note = N.btNote(o, SHIFT).text, lines = note.split('\n');
     const m = get(o, 'materials').value, h = get(o, 'hours').value, used = get(o, 'equipment').value;
@@ -117,13 +117,13 @@ test('no card: hours and materials are blank, equipment is pick: None', () => {
 });
 
 test('machine lines: one hours item per counted line with its unit and attachment, each machine named once, no names', () => {
-  // C01: Bobcat BC5 Snowblower 106 and a Snowrator with no unit 30; C02: Bobcat BC3 Bucket 60; C01's blower 20 (old shape).
-  // visitTotals counts Bobcats first (card seq order: BC5 on card 1, BC3 on card 2), then Snowrators; then the blower.
+  // C01: Bobcat BC5 Snowblower 106 and a Snowrator with no unit 30; C02: Bobcat BC8 Bucket 60; C01's blower 20 (old shape).
+  // visitTotals counts Bobcats first (card seq order: BC5 on card 1, BC8 on card 2), then Snowrators; then the blower.
   const o = base();
   o.visits = [card(1, 'C01', { equipment: eq({ blower: 20 }), machines: [line('bobcat', 'BC5', 'snowblower', 106), line('snowrator', '', '', 30)] }),
-    card(2, 'C02', { machines: [line('bobcat', 'BC3', 'bucket', 60, 'C02')] })];
-  assert.equal(get(o, 'hours').value, 'Bobcat BC5 Snowblower 106 min, Bobcat BC3 Bucket 60 min, Snowrator 30 min, Walk-behind blower 20 min');
-  assert.equal(get(o, 'equipment').value, 'pick: Bobcat BC5, Bobcat BC3, Snowrator, Walk-behind blower');
+    card(2, 'C02', { machines: [line('bobcat', 'BC8', 'bucket', 60, 'C02')] })];
+  assert.equal(get(o, 'hours').value, 'Bobcat BC5 Snowblower 106 min, Bobcat BC8 Bucket 60 min, Snowrator 30 min, Walk-behind blower 20 min');
+  assert.equal(get(o, 'equipment').value, 'pick: Bobcat BC5, Bobcat BC8, Snowrator, Walk-behind blower');
   assert.ok(!/Op C0/.test(rows(o).map((r) => r.value).join('\n')), 'operator names never reach a row');
   // Two people on the same unit: the note lists each line, so hours does (60 and 46, never re-added); the unit is named once.
   o.visits = [card(1, 'C01', { machines: [line('bobcat', 'BC5', 'snowblower', 60)] }),
@@ -150,9 +150,9 @@ test('old-shape minutes (a card saved before machine lines) keep the site unit t
   o.visits = [card(1, 'C01', { equipment: eq({ bobcat: 45 }) })];
   assert.deepEqual([get(o, 'equipment').value, get(o, 'hours').value], ['pick: Bobcat BC4', 'Bobcat BC4 45 min']);
   // A site whose box lists two units prints the box as typed, the note's way (a known limit: old cards only).
-  o.site = { ...SITE, units: { bobcat: 'BC5, BC3' } };
-  assert.deepEqual([get(o, 'equipment').value, get(o, 'hours').value], ['pick: Bobcat BC5, BC3', 'Bobcat BC5, BC3 45 min']);
-  assert.ok(N.btNote(o, SHIFT).text.split('\n').includes('Equipment: Bobcat BC5, BC3 45 min'));
+  o.site = { ...SITE, units: { bobcat: 'BC5, BC8' } };
+  assert.deepEqual([get(o, 'equipment').value, get(o, 'hours').value], ['pick: Bobcat BC5, BC8', 'Bobcat BC5, BC8 45 min']);
+  assert.ok(N.btNote(o, SHIFT).text.split('\n').includes('Equipment: Bobcat BC5, BC8 45 min'));
 });
 
 test('two cards: bags and buckets added (cardSums), materials joined in card order', () => {

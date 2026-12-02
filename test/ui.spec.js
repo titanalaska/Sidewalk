@@ -27,7 +27,7 @@ function fakeSnow(state, opts = {}) {
   return (body) => {
     // Every POST reply carries `action`, the action it answers (outlines-1 on): the phone refuses a reply from its own version that
     // does not (lib/api.js, the not-saved guard). A curbs-1 server (opts.oldBackend) has never sent one.
-    const v = { version: opts.version || (opts.oldBackend ? 'curbs-1' : 'btpanel-1'), ...(opts.oldBackend ? {} : { action: body.action }) };
+    const v = { version: opts.version || (opts.oldBackend ? 'curbs-1' : 'trello-1'), ...(opts.oldBackend ? {} : { action: body.action }) };
     // Outlines on demand (10/9/26, snow-app-script Code.js): `slim: true`, exactly true, and nothing else.
     const slim = body.slim === true && !opts.oldBackend;
     if (opts.expired && opts.expired.on) return { ok: false, code: 'signin', reason: 'Session expired. Sign in again.', ...v };
@@ -1199,7 +1199,7 @@ test('after a conflict the app reloads the latest, so the retry can save', async
     if (b.action === 'saveSite' && first) {
       first = false;
       state.sites = state.sites.map((s) => (s.id === 'S1' ? { ...s, rev: 2, notes: 'theirs' } : s));
-      return { ok: false, code: 'conflict', reason: 'Someone changed this since you opened it. Reload and try again.', version: 'btpanel-1', action: b.action };
+      return { ok: false, code: 'conflict', reason: 'Someone changed this since you opened it. Reload and try again.', version: 'trello-1', action: b.action };
     }
     return base(b);
   } });
@@ -4077,14 +4077,15 @@ test('the phone asks only for rows after its cursor', async ({ page }) => {
   // Trucks and Sheets (route sheets) are two more tabs on the same cursor; this fake has none of either.
   // Posts ride the cursor too (Matt's only: Jordan's poll gets none, cursor 0); they have no seq, so no `last`.
   // BtPosts too (For BT posted, btpanel-1): this fake holds none, so its cursor is 0 and its last null on every ask.
-  expect(first.cursor).toEqual({ log: 0, storms: 0, visits: 0, trucks: 0, sheets: 0, posts: 0, clock: 0, btposts: 0 });
-  expect(second.cursor).toEqual({ log: 2, storms: 1, visits: 0, trucks: 0, sheets: 0, posts: 0, clock: 0, btposts: 0 });
-  expect(second.last).toEqual({ log: 2, storms: 1, visits: null, trucks: null, sheets: null, clock: null, btposts: null });
+  // TrelloSends too (route sheets to Trello, trello-1): the same, none here, cursor 0, last null.
+  expect(first.cursor).toEqual({ log: 0, storms: 0, visits: 0, trucks: 0, sheets: 0, posts: 0, clock: 0, btposts: 0, trello: 0 });
+  expect(second.cursor).toEqual({ log: 2, storms: 1, visits: 0, trucks: 0, sheets: 0, posts: 0, clock: 0, btposts: 0, trello: 0 });
+  expect(second.last).toEqual({ log: 2, storms: 1, visits: null, trucks: null, sheets: null, clock: null, btposts: null, trello: null });
   // The pollNow is the THIRD call and says the same as the Storm tab's first: nothing new came, the cursor and last-seq stay put (F7: this
   // is the assertion the old second call carried before the Tonight read moved every count by one).
   const third = shiftCalls(calls)[2].body;
-  expect(third.cursor).toEqual({ log: 2, storms: 1, visits: 0, trucks: 0, sheets: 0, posts: 0, clock: 0, btposts: 0 });
-  expect(third.last).toEqual({ log: 2, storms: 1, visits: null, trucks: null, sheets: null, clock: null, btposts: null });
+  expect(third.cursor).toEqual({ log: 2, storms: 1, visits: 0, trucks: 0, sheets: 0, posts: 0, clock: 0, btposts: 0, trello: 0 });
+  expect(third.last).toEqual({ log: 2, storms: 1, visits: null, trucks: null, sheets: null, clock: null, btposts: null, trello: null });
   await expect.poll(async () => (await phoneState(page)).cursor.log).toBe(2);
   expect((await phoneState(page)).log.map((r) => r.id)).toEqual(['L-1', 'L-2']); // nothing came twice
 });
@@ -5692,7 +5693,7 @@ test('every bootstrap asks for the slim reply: at sign-in, and the reload after 
     if (b.action === 'saveSite' && first) {
       first = false;
       state.sites = state.sites.map((s) => (s.id === 'S1' ? { ...s, rev: 2, notes: 'theirs' } : s));
-      return { ok: false, code: 'conflict', reason: 'Someone changed this since you opened it. Reload and try again.', version: 'btpanel-1', action: b.action };
+      return { ok: false, code: 'conflict', reason: 'Someone changed this since you opened it. Reload and try again.', version: 'trello-1', action: b.action };
     }
     return base(b);
   } });
@@ -5706,7 +5707,7 @@ test('every bootstrap asks for the slim reply: at sign-in, and the reload after 
   const sent = base.replies.filter((r) => r.body.action === 'bootstrap').map((r) => r.reply);
   expect(sent).toHaveLength(2);
   for (const r of sent) { expect(r.points).toEqual({}); expect(JSON.stringify(r)).not.toContain('"ring"'); } // world() has no zones: no points
-  await expect(page.locator('#verwarn')).toBeHidden(); // btpanel-1 is the version the app expects
+  await expect(page.locator('#verwarn')).toBeHidden(); // trello-1 is the version the app expects
 });
 
 test('the forecast point is the server\'s point: the slim sign-in carries no outline, and the hint still comes from where Main entry is', async ({ page }) => {
@@ -10966,8 +10967,9 @@ test('times rows: signing out forgets the Clock rows, the cursor and the tail', 
   const s = await phoneState(page);
   expect(s.clock).toEqual([]);
   expect(s.btposts).toEqual([]);   // For BT posted (btpanel-1): its rows, cursor and last go with the rest
-  expect(s.cursor).toEqual({ log: 0, storms: 0, visits: 0, trucks: 0, sheets: 0, posts: 0, clock: 0, btposts: 0 });
-  expect(s.last).toEqual({ log: null, storms: null, visits: null, trucks: null, sheets: null, clock: null, btposts: null });
+  expect(s.trello).toEqual([]);    // Route sheets to Trello (trello-1): the same
+  expect(s.cursor).toEqual({ log: 0, storms: 0, visits: 0, trucks: 0, sheets: 0, posts: 0, clock: 0, btposts: 0, trello: 0 });
+  expect(s.last).toEqual({ log: null, storms: null, visits: null, trucks: null, sheets: null, clock: null, btposts: null, trello: null });
 });
 
 test('times rows: a backend that has never heard of Clock rows leaves the phone working', async ({ page }) => {
@@ -14026,7 +14028,7 @@ function pushWorld(box) {
     if (b.action === 'saveSite' && first) {
       first = false;
       state.sites = state.sites.map((s) => (s.id === 'S1' ? { ...s, rev: 2, notes: 'theirs' } : s));
-      return { ok: false, code: 'conflict', reason: 'Someone changed this since you opened it. Reload and try again.', version: 'btpanel-1', action: b.action };
+      return { ok: false, code: 'conflict', reason: 'Someone changed this since you opened it. Reload and try again.', version: 'trello-1', action: b.action };
     }
     const r = base(b);
     if (b.action === 'bootstrap' && r.ok && box.withPush) Object.assign(r, { push_key: box.key, push_ids: box.ids });

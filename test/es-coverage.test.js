@@ -513,6 +513,12 @@ const BUILT = {
   'Already sent at': ['Already sent at 5:55 PM by ', 'Ya se envió a las 5:55 PM por '],
   'between alerts.': ['. Wait 10 minutes between alerts.', '. Espera 10 minutos entre alertas.'],
   'Snow alerts: on (': ['Snow alerts: on (2 phones)', 'Alertas de nieve: activadas (2 teléfonos)'],
+  // Route sheets to Trello (12/1/26): a sent row's time line, the Start storm reminder with the shift label inside it.
+  'Sent': ['Sent 3:01 PM by', 'Enviadas a las 3:01 PM por'],
+  "sheets aren't on Trello yet. Send them first?": ["Night of 11/28 sheets aren't on Trello yet. Send them first?",
+    'Las hojas de Noche del 11/28 todavía no están en Trello. ¿Enviarlas primero?'],
+  'sheets changed since they were sent. Send the update first?': ['Day of 11/29 sheets changed since they were sent. Send the update first?',
+    'Las hojas de Día del 11/29 cambiaron desde que se enviaron. ¿Enviar la actualización primero?'],
 };
 
 // Where each BUILT example honestly speaks (final review I2, 11/25/26): a piece is covered by its BUILT example only at these
@@ -682,6 +688,9 @@ const BUILT_SITES = {
   'Already sent at': ['lib/push.js tooSoonHtml'],
   'between alerts.': ['lib/push.js tooSoonHtml'],
   'Snow alerts: on (': ['lib/push.js crewLine'],
+  'Sent': ['lib/trelloui.js stateWords'],
+  "sheets aren't on Trello yet. Send them first?": ['lib/trelloui.js reminderText'],
+  'sheets changed since they were sent. Send the update first?': ['lib/trelloui.js reminderText'],
 };
 // A second (third) worked example for a piece another site builds differently: [example, Spanish, sites].
 const BUILT_ALSO = {
@@ -855,6 +864,7 @@ const KEEP_EN = new Set(['Shovel', 'Command', 'Titan', 'Inventory', 'Bobcat', 'S
   'Time', 'Out', 'Daily', 'Log', 'Blower', 'IceMelt', 'Bootprint', 'bootprint', 'export', 'html',
   'night', 'day', 'MM', 'DD', 'DDTHH',
   'iPhone',   // Apple's phone: a product name (snow alerts, the add-to-home-screen line)
+  'Trello',   // the board the route sheets go to (12/1/26): a product name, "Enviar a Trello"
   'bobcat', 'snowrator', 'sweepster']);   // the brand names as the server's checks write them, lower case   // the server's shift-id and time formats, quoted as they are typed (night-AAAA-MM-DD)   // Bootprint and its address   // BuilderTrend's own field names, kept beside the Spanish ("Entrada (Time In)", "Daily Log")   // app: "la app" is Spanish too; Anchorage a place; YYYY a date pattern
 function halfSpanish(text) {
   const out = Es.translateString(text);

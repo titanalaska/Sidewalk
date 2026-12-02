@@ -576,5 +576,18 @@ header #who{flex:1 1 auto;min-width:0;text-align:left}
 #bt_panel .bt-val.bt-pick{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}
 #bt_panel .bt-row .typed-mark{flex:0 1 auto;font-size:13px;color:var(--muted)}
 #bt_panel .bt-copy{flex:none;margin-left:0}
+/* Route sheets to Trello (12/1/26): the storm panel's Trello block and the Send window. */
+.trelloblock{margin-top:10px;padding-top:8px;border-top:1px solid var(--line)}
+.trelloblock h3{margin:0 0 2px;font-size:15px}
+.tr-row{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;padding:6px 0;min-width:0}
+.tr-row .tr-label{font-weight:700}
+.tr-row .tr-name{overflow-wrap:anywhere}
+.tr-row .tr-why{flex:1 1 100%;min-width:0;overflow-wrap:anywhere;color:var(--muted)}
+.tr-row [data-trelloopen]{margin-left:auto}
+#tr_panel h3{margin:10px 0 4px;font-size:15px}
+#tr_panel .tr-line,#tr_cards button{display:block;width:100%;margin:4px 0;text-align:left;white-space:normal;overflow-wrap:anywhere}
+#tr_pages iframe{display:block;width:100%;height:60vh;margin-top:8px;border:1px solid var(--line);background:#fff}
+#tr_msg:empty{display:none}
+#tr_msg{overflow-wrap:anywhere}
 .bt-posted{margin:6px 0;font-size:14px;font-weight:600;color:var(--muted)}
 #bt_foot{margin-top:8px}

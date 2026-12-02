@@ -296,6 +296,7 @@ const NOT_YET = {
 const ONE_WORD_ENGLISH = {
   // initialisms, names and letters that read the same in Spanish
   PIN: 'the sign-in label: PIN is the word in Spanish too',
+  Trello: 'the Trello block heading in the storm panel (12/1/26): a product name',
   EN: 'the language buttons (index.html): the codes name the languages',
   ES: 'the language buttons (index.html)',
   AM: 'the clock\'s own suffix, kept in the Spanish lines ("Nieve hasta las 10 AM")',
@@ -515,6 +516,7 @@ const BUILT = {
   'Snow alerts: on (': ['Snow alerts: on (2 phones)', 'Alertas de nieve: activadas (2 teléfonos)'],
   // Route sheets to Trello (12/1/26): a sent row's time line, the Start storm reminder with the shift label inside it.
   'Sent': ['Sent 3:01 PM by', 'Enviadas a las 3:01 PM por'],
+  'Look at these (': ['Look at these (2)', 'Para revisar (2)'],
   "sheets aren't on Trello yet. Send them first?": ["Night of 11/28 sheets aren't on Trello yet. Send them first?",
     'Las hojas de Noche del 11/28 todavía no están en Trello. ¿Enviarlas primero?'],
   'sheets changed since they were sent. Send the update first?': ['Day of 11/29 sheets changed since they were sent. Send the update first?',
@@ -689,6 +691,7 @@ const BUILT_SITES = {
   'between alerts.': ['lib/push.js tooSoonHtml'],
   'Snow alerts: on (': ['lib/push.js crewLine'],
   'Sent': ['lib/trelloui.js stateWords'],
+  'Look at these (': ['lib/trelloui.js windowHtml'],
   "sheets aren't on Trello yet. Send them first?": ['lib/trelloui.js reminderText'],
   'sheets changed since they were sent. Send the update first?': ['lib/trelloui.js reminderText'],
 };

@@ -945,3 +945,26 @@ test("For BT: the panel's own words have Spanish rows", () => {
   // "Copy" never bites into the Share dialog's own row.
   assert.equal(Es.translateString('Copy this and text it:'), 'Copia esto y mándalo por mensaje:');
 });
+
+test('route sheets to Trello (12/1/26, drafts): the block, the window, the reminder and the server sentences', () => {
+  const want = [
+    ['Not sent', 'Sin enviar'], ['Changed since sent', 'Cambiaron desde que se enviaron'], ['View and send', 'Ver y enviar'],
+    ['Sent 7:02 AM by', 'Enviadas a las 7:02 AM por'], ['Sent 1:15 PM by', 'Enviadas a la 1:15 PM por'],
+    ['Send to Trello', 'Enviar a Trello'], ['Send updated sheets', 'Enviar las hojas actualizadas'],
+    ['Look at these (3)', 'Para revisar (3)'], ['Nothing to look at', 'Nada que revisar'],
+    ['No answer yet. Checking…', 'Todavía sin respuesta. Revisando…'], ['Sent to Trello.', 'Enviadas a Trello.'],
+    ["Night of 11/28 sheets aren't on Trello yet. Send them first?", 'Las hojas de Noche del 11/28 todavía no están en Trello. ¿Enviarlas primero?'],
+    ['Day of 11/29 sheets changed since they were sent. Send the update first?', 'Las hojas de Día del 11/29 cambiaron desde que se enviaron. ¿Enviar la actualización primero?'],
+    ['Send them', 'Enviarlas'], ['Start anyway', 'Empezar de todos modos'],
+    ["Trello didn't answer. Try again in a minute.", 'Trello no contestó. Intenta de nuevo en un minuto.'],
+    ['Trello said no (error 400). Try again; if it keeps happening, tell Matt.', 'Trello dijo que no (error 400). Intenta de nuevo; si sigue pasando, avísale a Matt.'],
+    ['No Trello card for Night of 11/28. Make the card (11.28.2026 Saturday Night Operations), then Send again.',
+      'No hay tarjeta de Trello para Noche del 11/28. Haz la tarjeta (11.28.2026 Saturday Night Operations) y luego envía de nuevo.'],
+    ['Two Trello cards could be Day of 11/29. Tap the right one:', 'Dos tarjetas de Trello podrían ser Día del 11/29. Toca la correcta:'],
+    ['Ben Aumavae is sending these now.', 'Ben Aumavae está enviando estas hojas ahora.'],
+  ];
+  want.forEach(([en, es]) => assert.equal(Es.translateString(en), es, en));
+  // The card's name in a sentence and the Trello list's name stay as written (they are names on the board).
+  assert.equal(Es.translateString('No "2026 - 2027 Daily Snow Ops Report" list on the Snow Operations board.'),
+    'No hay una lista "2026 - 2027 Daily Snow Ops Report" en el tablero Snow Operations.');
+});

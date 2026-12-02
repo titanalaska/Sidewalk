@@ -366,3 +366,66 @@ test('320 px: the block\'s rows and the window\'s buttons fit, no sideways scrol
   }
   expect(await wide()).toBeLessThanOrEqual(320);
 });
+
+// The Start storm reminder (design 12/1/26): a new storm or check night ends the last one's sending, so a shift of the last storm
+// not on Trello as it stands is named first. In this world both shifts of ST-9 have sheets; the newest is named: Day of 11/29.
+test('reminder: Start storm names the newest shift not on Trello first; Start anyway goes on to the usual question', async ({ page }) => {
+  const w = world();
+  const errors = await open(page, w);
+  await page.click('[data-storm="start"]');
+  await expect(page.locator('#tr_remind')).toHaveText("Day of 11/29 sheets aren't on Trello yet. Send them first?");
+  await expect(page.locator('#tr_remsend')).toHaveText('Send them');
+  await expect(page.locator('#tr_remgo')).toHaveText('Start anyway');
+  await expect(page.locator('#sc_yes')).toHaveCount(0);
+  await page.click('#tr_remgo');
+  await expect(page.locator('#tr_remind')).toHaveCount(0);
+  await expect(page.locator('#dlgIn h2')).toHaveText('Start a new storm?');
+  await expect(page.locator('#sc_yes')).toHaveText('Yes, start storm');
+  expect(w.calls).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test('reminder: Send them opens that shift\'s Send window', async ({ page }) => {
+  const w = world();
+  await open(page, w);
+  await page.click('[data-storm="start"]');
+  await page.click('#tr_remsend');
+  await expect(page.locator('#tr_send')).toHaveText('Send to Trello');
+  await expect(page.locator('#tr_panel h2 .tr-label')).toHaveText('Day of 11/29');
+  expect(w.calls.map((c) => [c.action, c.shift_id])).toEqual([['trelloPreview', D29]]);
+});
+
+test('reminder: Start check night asks too, and a changed shift says so', async ({ page }) => {
+  // Night 11/28 sent with log_seq 5 (nothing newer); day 11/29 sent with log_seq 4, its own Log row seq 5 is newer: changed.
+  await open(page, world({ trello: [sentRow(1, N28), sentRow(2, D29, { log_seq: 4 })] }));
+  await page.click('[data-storm="startcheck"]');
+  await expect(page.locator('#tr_remind')).toHaveText('Day of 11/29 sheets changed since they were sent. Send the update first?');
+  await page.click('#tr_remgo');
+  await expect(page.locator('#dlgIn h2')).toHaveText('Start a check night?');
+  await expect(page.locator('#sc_yes')).toHaveText('Yes, start check night');
+});
+
+test('reminder: every shift on Trello as it stands = no reminder, the usual question at once', async ({ page }) => {
+  await open(page, world({ trello: [sentRow(1, N28), sentRow(2, D29)] }));
+  await page.click('[data-storm="start"]');
+  await expect(page.locator('#dlgIn h2')).toHaveText('Start a new storm?');
+  await expect(page.locator('#tr_remind')).toHaveCount(0);
+  await expect(page.locator('#sc_yes')).toHaveText('Yes, start storm');
+});
+
+test('Spanish: the block and the reminder read in Spanish; a person\'s name and a card name stay as written', async ({ page }) => {
+  const failed = sentRow(2, D29, { status: 'failed', why: 'no_card',
+    reason: 'No Trello card for Day of 11/29. Make the card (11.29.2026 Sunday Day Operations), then Send again.' });
+  const errors = await open(page, world({ trello: [sentRow(1, N28), failed] }), { es: true });
+  await expect(row(page, N28).locator('.tr-state')).toHaveText('Enviadas a las 7:02 AM por');
+  await expect(row(page, N28).locator('.tr-name')).toHaveText('Ben Aumavae');
+  await expect(row(page, D29).locator('.tr-state')).toHaveText('Sin enviar:');
+  await expect(row(page, D29).locator('.tr-why')).toHaveText(
+    'No hay tarjeta de Trello para Día del 11/29. Haz la tarjeta (11.29.2026 Sunday Day Operations) y luego envía de nuevo.');
+  await expect(row(page, D29).locator('[data-trelloopen]')).toHaveText('Ver y enviar');
+  await page.click('[data-storm="start"]');
+  await expect(page.locator('#tr_remind')).toHaveText('Las hojas de Día del 11/29 todavía no están en Trello. ¿Enviarlas primero?');
+  await expect(page.locator('#tr_remsend')).toHaveText('Enviarlas');
+  await expect(page.locator('#tr_remgo')).toHaveText('Empezar de todos modos');
+  expect(errors).toEqual([]);
+});

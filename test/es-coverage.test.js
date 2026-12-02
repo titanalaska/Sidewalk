@@ -256,6 +256,28 @@ const NOT_SHOWN = {
   'minutes between alerts.': 'notifyCrew\'s too_soon words, as the line above',
   // For BT (11/28/26)
   'Posted or not posted': 'btPosted\'s refusal of a posted value that is not true or false; never shown (lib/shiftlogui.js btPost sends only true or false)',
+  // Route sheets to Trello (12/1/26). trelloSelfTest's log lines are read by Matt in the Apps Script editor, never on a phone.
+  'TRELLO SELF TEST FAILED:': 'trelloSelfTest\'s log line, read in the Apps Script editor; never on a phone',
+  'Trello account:': 'trelloSelfTest\'s log line (the editor)',
+  'On the Snow Operations board:': 'trelloSelfTest\'s log line (the editor)',
+  'No shift with route sheets to send yet: the card match and the PDF timing wait for one.': 'trelloSelfTest\'s log line (the editor)',
+  'TRELLO SELF TEST PASSED': 'trelloSelfTest\'s log line (the editor)',
+  'no card yet (make': 'trelloSelfTest\'s log line (the editor)',
+  '); Send will ask which': 'trelloSelfTest\'s log line (the editor)',
+  'cards match (': 'trelloSelfTest\'s log line (the editor)',
+  'KB in': 'trelloSelfTest\'s log line (the editor)',
+  'OVER 30 s: switch to the background job before shipping': 'trelloSelfTest\'s log line (the editor)',
+  'TRELLO SELF TEST FAILED: The PDF took over 30 s.': 'trelloSelfTest\'s log line (the editor)',
+  'Send id missing': 'sendTrello\'s refusal of a bad send id; never shown (lib/trelloui.js always sends one it made)',
+  'Daily Snow Ops Report': 'the Trello list\'s name, matched on the board (trello.js seasonListName); shown only inside the no-list sentence, quoted as on the board',
+  'Walks Complete Route Sheets': 'the PDF\'s file name on the Trello card: English by design (the billing office reads it)',
+  'Sidewalks: route sheets for': 'the billing comment posted on the Trello card: English by design',
+  'are in and ready for billing.': 'the billing comment (Trello)',
+  '(replaces the ones sent': 'the billing comment (Trello)',
+  '). Ready for billing.': 'the billing comment (Trello)',
+  'Sidewalks: UPDATED route sheets for': 'the billing comment (Trello)',
+  'Sent by': 'the billing comment (Trello)',
+  'from Shovel Command.': 'the billing comment (Trello)',
 };
 function serverCandidates() {
   const out = [];
@@ -517,6 +539,20 @@ const BUILT = {
   // Route sheets to Trello (12/1/26): a sent row's time line, the Start storm reminder with the shift label inside it.
   'Sent': ['Sent 3:01 PM by', 'Enviadas a las 3:01 PM por'],
   'Look at these (': ['Look at these (2)', 'Para revisar (2)'],
+  // The server's Trello sentences (trello.js words, 12/1/26): each fragment with a whole sentence it is built into.
+  '" list on the Snow Operations board.': ['No "2026 - 2027 Daily Snow Ops Report" list on the Snow Operations board.',
+    'No hay una lista "2026 - 2027 Daily Snow Ops Report" en el tablero Snow Operations.'],
+  'No Trello card for': ['No Trello card for Night of 11/28. Make the card (11.28.2026 Saturday Night Operations), then Send again.',
+    'No hay tarjeta de Trello para Noche del 11/28. Haz la tarjeta (11.28.2026 Saturday Night Operations) y luego envía de nuevo.'],
+  '), then Send again.': ['No Trello card for Day of 11/29. Make the card (11.29.2026 Sunday Day Operations), then Send again.',
+    'No hay tarjeta de Trello para Día del 11/29. Haz la tarjeta (11.29.2026 Sunday Day Operations) y luego envía de nuevo.'],
+  'Two Trello cards could be': ['Two Trello cards could be Night of 11/28. Tap the right one:',
+    'Dos tarjetas de Trello podrían ser Noche del 11/28. Toca la correcta:'],
+  'Trello said no (error': ['Trello said no (error 400). Try again; if it keeps happening, tell Matt.',
+    'Trello dijo que no (error 400). Intenta de nuevo; si sigue pasando, avísale a Matt.'],
+  '). Try again; if it keeps happening, tell Matt.': ['Trello said no (error 503). Try again; if it keeps happening, tell Matt.',
+    'Trello dijo que no (error 503). Intenta de nuevo; si sigue pasando, avísale a Matt.'],
+  'is sending these now.': ['Ben Aumavae is sending these now.', 'Ben Aumavae está enviando estas hojas ahora.'],
   "sheets aren't on Trello yet. Send them first?": ["Night of 11/28 sheets aren't on Trello yet. Send them first?",
     'Las hojas de Noche del 11/28 todavía no están en Trello. ¿Enviarlas primero?'],
   'sheets changed since they were sent. Send the update first?': ['Day of 11/29 sheets changed since they were sent. Send the update first?',
@@ -692,6 +728,13 @@ const BUILT_SITES = {
   'Snow alerts: on (': ['lib/push.js crewLine'],
   'Sent': ['lib/trelloui.js stateWords'],
   'Look at these (': ['lib/trelloui.js windowHtml'],
+  '" list on the Snow Operations board.': ['server/trello.js (top)'],
+  'No Trello card for': ['server/trello.js (top)'],
+  '), then Send again.': ['server/trello.js (top)'],
+  'Two Trello cards could be': ['server/trello.js (top)'],
+  'Trello said no (error': ['server/trello.js (top)'],
+  '). Try again; if it keeps happening, tell Matt.': ['server/trello.js (top)'],
+  'is sending these now.': ['server/trello.js (top)'],
   "sheets aren't on Trello yet. Send them first?": ['lib/trelloui.js reminderText'],
   'sheets changed since they were sent. Send the update first?': ['lib/trelloui.js reminderText'],
 };
@@ -868,12 +911,17 @@ const KEEP_EN = new Set(['Shovel', 'Command', 'Titan', 'Inventory', 'Bobcat', 'S
   'night', 'day', 'MM', 'DD', 'DDTHH',
   'iPhone',   // Apple's phone: a product name (snow alerts, the add-to-home-screen line)
   'Trello',   // the board the route sheets go to (12/1/26): a product name, "Enviar a Trello"
+  'fieldops', 'Todd', 'token',   // the Titan account on the Trello board, the person who adds members, and Trello's own word
+  // for the token Matt makes: the server's Trello sentences keep them as written (12/1/26)
   'bobcat', 'snowrator', 'sweepster']);   // the brand names as the server's checks write them, lower case   // the server's shift-id and time formats, quoted as they are typed (night-AAAA-MM-DD)   // Bootprint and its address   // BuilderTrend's own field names, kept beside the Spanish ("Entrada (Time In)", "Daily Log")   // app: "la app" is Spanish too; Anchorage a place; YYYY a date pattern
+// Whole names kept as written, taken out before the word check, so their words stay checked everywhere else ("Snow" alone is
+// Spanish on every other screen): the Trello board's name (12/1/26).
+const KEEP_EN_NAMES = ['Snow Operations'];
 function halfSpanish(text) {
   const out = Es.translateString(text);
   if (out === text) return null;
   const inWords = new Set(text.match(/[A-Za-z]{3,}/g) || []);
-  const left = (out.match(/[A-Za-z]{3,}/g) || []).filter((w) => inWords.has(w) && !KEEP_EN.has(w));
+  const left = (KEEP_EN_NAMES.reduce((t, n) => t.split(n).join(' '), out).match(/[A-Za-z]{3,}/g) || []).filter((w) => inWords.has(w) && !KEEP_EN.has(w));
   return left.length ? { out, left } : null;
 }
 test('no piece comes out half Spanish', () => {

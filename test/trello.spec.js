@@ -204,7 +204,7 @@ test('window: lines worded from codes, the pages in a sandboxed frame, Send to T
 test('window: an ended storm shows the To fix line; an open one does not; a changed shift sends updated sheets', async ({ page }) => {
   await open(page, world({ trello: [sentRow(2, D29, { log_seq: 2 })] }));
   await openWindow(page, D29);
-  await expect(page.locator('#tr_fix')).toHaveText('To fix: Reopen the storm, fix, End it, then Send updated sheets.');
+  await expect(page.locator('#tr_fix')).toHaveText('To fix: Reopen the storm, fix, Close it, then Send updated sheets.');   // Matt 12/1/26: "Close it", the button's word
   await expect(page.locator('#tr_send')).toHaveText('Send updated sheets');
   const p2 = await page.context().newPage();
   await open(p2, world({ ended: false }));

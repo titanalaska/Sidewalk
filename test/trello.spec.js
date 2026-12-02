@@ -317,6 +317,9 @@ test('send: two cards shows both names; tapping one sends its card_id with the s
   await page.locator('#tr_send').click();
   await expect(page.locator('#tr_msg')).toHaveText('Two Trello cards could be Night of 11/28. Tap the right one:');
   await expect(page.locator('#tr_cards [data-trellocard]')).toHaveText(['11.28.2026 Night Operations', '11/28/26 Night Operations Report']);
+  // Matt 12/1/26, "Hide it": while a card choice shows, the cards and Back are the only buttons (Send to Trello would only ask again).
+  await expect(page.locator('#tr_send')).toHaveCount(0);
+  await expect(page.locator('#dlgClose')).toBeVisible();
   await expect(page.locator('#tr_cards [data-trellocard]').first()).toHaveAttribute('data-no-es', '');
   await page.locator('[data-trellocard="KB"]').click();
   await expect(row(page, N28).locator('.tr-state')).toHaveText('Sent 4:00 PM by');
@@ -337,6 +340,8 @@ test('send: one card without Operations is listed as a pick; tapping it sends it
   await page.locator('#tr_send').click();
   await expect(page.locator('#tr_msg')).toHaveText(ONE);
   await expect(page.locator('#tr_cards [data-trellocard]')).toHaveText(['11/28/26 night sanding Byron']);
+  await expect(page.locator('#tr_send')).toHaveCount(0);   // Matt 12/1/26, "Hide it": the card and Back only
+  await expect(page.locator('#dlgClose')).toBeVisible();
   await page.locator('[data-trellocard="KS"]').click();
   await expect(row(page, N28).locator('.tr-state')).toHaveText('Sent 4:00 PM by');
   const sends = w.calls.filter((c) => c.action === 'sendTrello');
@@ -401,9 +406,12 @@ test('320 px: the block\'s rows and the window\'s buttons fit, no sideways scrol
     expect(b.x + b.width).toBeLessThanOrEqual(320);
   }
   await openWindow(page, D29);
+  const sb = await page.locator('#tr_send').boundingBox();
+  expect(sb.x + sb.width, '#tr_send').toBeLessThanOrEqual(320);
   await page.locator('#tr_send').click();
   await expect(page.locator('#tr_cards [data-trellocard]')).toHaveCount(2);
-  for (const sel of ['#tr_send', '#dlgClose', '[data-trellocard="KA"]', '[data-trellocard="KB"]', '#tr_lines [data-trelloline] >> nth=0']) {
+  // Send to Trello is hidden while the cards show (Matt 12/1/26, "Hide it"); its fit at 320 px is the window's first draw's.
+  for (const sel of ['#dlgClose', '[data-trellocard="KA"]', '[data-trellocard="KB"]', '#tr_lines [data-trelloline] >> nth=0']) {
     const b = await page.locator(sel).boundingBox();
     expect(b.x + b.width, sel).toBeLessThanOrEqual(320);
   }

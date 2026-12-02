@@ -10213,13 +10213,11 @@ test('route lists: the NO SALT line is on its site page, bold; a heated walk say
 });
 
 // One page per route, proved on paper (Matt, 11/14/26: Print route lists came to 32 pages, "a page per route"). The view is
-// printed to a PDF with the app's OWN page rule (preferCSSPageSize: Letter LANDSCAPE, half-inch margins, since the route sheet
-// columns of 11/19/26), and the PDF's pages are counted. N2 is 12 sites, the size of the biggest live routes (Loussac, Midtown +
-// South has 11), every site with an address, materials and a two-sentence note, one heated walk and one priority walk; site 5 is
-// Tudor Transit-sized (61 walks, 12 of them heated, the last 3 striped) and sites 3, 6, 9, 12 carry curbs (crew_curbs on); every
-// site has a Bobcat and a Snowrator unit number (the Equipment cell's longest line). N10 is one small site.
-// Matt 11/19/26, after the new columns: "Two pages is fine": a landscape page holds about 7 such sites (the 3-line Equipment cell
-// sets the floor of a row), so N2's twelve rows take TWO pages and never more, and N10 starts its own: 2 + 1 = 3 pages.
+// printed to a PDF with the app's OWN page rule (preferCSSPageSize: Letter PORTRAIT since 12/1/26, half-inch margins), and the
+// PDF's pages are counted. N2 is 12 sites, the size of the biggest live routes (Loussac, Midtown + South has 11), every site with an
+// address, materials and a two-sentence note, one heated walk and one priority walk; site 5 is Tudor Transit-sized (61 walks, 12 of
+// them heated, the last 3 striped) and sites 3, 6, 9, 12 carry curbs (crew_curbs on); every site has a Bobcat and a Snowrator unit
+// number. N10 is one small site.
 const bigRouteWorld = () => {
   const w = rlWorld();
   const sites = [], zones = [];
@@ -10246,10 +10244,13 @@ const routeListsPdf = async (page) => {
   const boxes = [...pdf.matchAll(/\/MediaBox\s*\[\s*0\s+0\s+([\d.]+)\s+([\d.]+)\s*\]/g)].map((m) => [Math.round(+m[1]), Math.round(+m[2])]);
   return { pages, boxes };
 };
-// Matt 11/28/26, shown the squeezed English page and asked what Spanish should do: "2 pages in Spanish is fine (Recommended)" =
-// ship as it is: English 12 sites on one page, Spanish spills onto a second page, nothing smaller or narrower; bigger routes print one
-// page more than before in both languages (the site column is narrower).
-test('route lists: the bigger 12-site route prints on THREE landscape letter pages (4 with the next route), never more; the next route starts its own page', async ({ page }) => {
+// Portrait (Matt 12/1/26). By hand from the blocks measured in print media (12/1/26): the printed page is 11 in - 1 in = 10 in = 960
+// CSS px tall; the gold band 32 px (a Lead, no crew line) under 6 px of page and table top, and 6 px before each block. A block is
+// 141 px (name bar 22, two write-in lines 20 each, the machine lines 39, two lines of words 39, borders), 155 at a curb site (the
+// curb item takes a third line of words), 182 at site 5 (its heated list runs to four lines). Page 1: 6 + 32 + 147 + 147 + 161 + 147 +
+// 188 = 828 for sites 1-5; site 6 (161) would end at 989 > 960. Page 2 (the band again): 6-10 end at 801, 11 at 948, within the page;
+// 12 (161) would end at 1109. Page 3: site 12. N10 starts its own page: 4 in all, the same count as the landscape sheet. Measured: 4.
+test('route lists: the bigger 12-site route prints on THREE portrait letter pages (4 with the next route), never more; the next route starts its own page', async ({ page }) => {
   const w = bigRouteWorld();
   await stubPrint(page);
   await openStorm(page, w, { token: 'tok-matt' });
@@ -10260,10 +10261,10 @@ test('route lists: the bigger 12-site route prints on THREE landscape letter pag
   await expect(lists.nth(0).locator('.rl-curbs')).toHaveCount(4);
   await expect(lists.nth(0).locator('.rl-heated')).toHaveCount(12);
   const { pages, boxes } = await routeListsPdf(page);
-  expect(pages).toBe(4);   // was 3 before the Bobcat / Snowrator columns (Matt's ruling above)
-  // Letter landscape in points: 11 in x 72 = 792 wide, 8.5 in x 72 = 612 tall.
+  expect(pages).toBe(4);
+  // Letter portrait in points: 8.5 in x 72 = 612 wide, 11 in x 72 = 792 tall.
   expect(boxes.length).toBeGreaterThan(0);
-  for (const b of boxes) expect(b).toEqual([792, 612]);
+  for (const b of boxes) expect(b).toEqual([612, 792]);
 });
 
 // End-of-night sheet (Matt, 11/25/26): Print sheets prints each route as ONE TABLE, a row per site, and a 12-site route must take
@@ -10338,31 +10339,36 @@ test("print sheets: a 12-site route's table prints on at most 2 Letter portrait 
   for (const b of boxes) expect(b).toEqual([612, 792]);   // Letter portrait in points
 });
 
-// Room to circle and write (Matt 11/28/26: Bobcat and Snowrator columns): on paper the table is 11 in - 1 in of margins = 10 in = 960
-// CSS px wide. At that width, in print media, every Bobcat and Snowrator cell has a blank under Operator: at least 1.4 in (134 px)
-// long, and no word to circle breaks across two lines.
-test('route lists: the Bobcat and Snowrator cells have a blank 1.4 in long and no circle word splits', async ({ page }) => {
+// Room to write (portrait, Matt 12/1/26: the crews wrote In and Out diagonally in the half-inch landscape columns). On paper the page is
+// 8.5 in - 1 in of margins = 7.5 in = 720 CSS px wide. At that width, in print media, on the bigger route: every In: and Out: blank is an
+// inch (96 px), so a time is written straight; the Bobcat line's Operator: blank (BT13: one line a site) and the Snowrator's ruled blank
+// are at least 1.4 in (134 px); every Min: blank 0.4 in (38 px); no word to circle breaks across two lines; and no label is parted from its
+// blank (a field is one line high, never two: under 30 px).
+test('route lists: an inch for In and Out, 1.4 in after each Operator:, no circle word splits, no label apart from its blank', async ({ page }) => {
   await stubPrint(page);
-  await page.setViewportSize({ width: 960, height: 700 });
+  await page.setViewportSize({ width: 720, height: 900 });
   await openStorm(page, bigRouteWorld(), { token: 'tok-matt' });
   await page.click('#printRouteLists');
-  await expect(page.locator('#printsheets .rl-page').nth(0).locator('.rl-site')).toHaveCount(12);
+  const n2 = page.locator('#printsheets .rl-page').nth(0);
+  await expect(n2.locator('.rl-site')).toHaveCount(12);
   await page.emulateMedia({ media: 'print' });
-  const cells = await page.locator('#printsheets .rl-page').nth(0).locator('tr.rl-site td.rl-equip').evaluateAll((tds) => tds.map((td) => {
-    const snow = td.classList.contains('rl-snowrator');
-    // Snowrator: the ruled blank under Operator:. Bobcat (skid steer lines, 11/28/26): the Operator: blank fills the line (about 1 in = 90 px
-    // or more) and the Min: blank is 0.4 in (38 px or more).
-    const blank = td.querySelector(snow ? '.rl-line' : '.rl-fill'), min = td.querySelector('.rl-short');
-    // A word to circle never breaks across two lines (one line box = one client rect for an inline span).
-    const split = [...td.querySelectorAll('.rl-pick')].filter((s) => s.getClientRects().length > 1).map((s) => s.textContent);
-    return { cls: td.className, blank: blank ? blank.getBoundingClientRect().width : 0, min: min ? min.getBoundingClientRect().width : 999, split };
+  const m = await n2.locator('.rl-site').evaluateAll((blocks) => blocks.map((b) => {
+    const w = (sel) => [...b.querySelectorAll(sel)].map((e) => Math.round(e.getBoundingClientRect().width));
+    return { times: w('.rl-time'), fills: w('.rl-bobcat .rl-fill'), lines: w('.rl-snowrator .rl-line'), mins: w('.rl-short'),
+      split: [...b.querySelectorAll('.rl-pick')].filter((x) => x.getClientRects().length > 1).map((x) => x.textContent),
+      tall: [...b.querySelectorAll('.rl-field')].filter((x) => x.getBoundingClientRect().height >= 30).map((x) => x.textContent) };
   }));
-  expect(cells.length).toBe(24);   // 12 sites x (Bobcat, Snowrator)
-  expect(cells.filter((c) => c.cls.includes('rl-bobcat')).length).toBe(12);
-  for (const c of cells) {
-    expect(c.blank).toBeGreaterThanOrEqual(c.cls.includes('rl-snowrator') ? 134 : 85);
-    expect(c.min).toBeGreaterThanOrEqual(38);
-    expect(c.split).toEqual([]);
+  await page.emulateMedia({ media: 'screen' });
+  expect(m.length).toBe(12);
+  for (const x of m) {
+    expect(x.times.length).toBe(2);
+    for (const t of x.times) expect(t).toBeGreaterThanOrEqual(96);
+    expect(x.fills.length).toBe(1);
+    expect(x.lines.length).toBe(1);
+    for (const v of x.fills.concat(x.lines)) expect(v).toBeGreaterThanOrEqual(134);
+    for (const v of x.mins) expect(v).toBeGreaterThanOrEqual(38);
+    expect(x.split).toEqual([]);
+    expect(x.tall).toEqual([]);
   }
 });
 
@@ -10382,9 +10388,10 @@ test('route lists: the room the app keeps for its bottom tabs never prints (no b
   await page.emulateMedia({ media: 'screen' });
 });
 
-// The landscape rule belongs to the route lists only: the print view swaps #printstyle's text on every open, and the rule must
-// reach the page unscoped (scopeCss leaves an @-rule alone only at the very start of the css).
-test('route lists: landscape stays with route lists (Print sheets after it is not landscape)', async ({ page }) => {
+// The page rule belongs to the route lists' css and must reach the page unscoped: the print view swaps #printstyle's text on every
+// open, and scopeCss leaves an @-rule alone only at the very start of the css. Portrait since 12/1/26 (Matt): nothing prints landscape,
+// the route lists nor Print sheets after them.
+test('route lists: they print portrait, the page rule unscoped; nothing prints landscape (Print sheets after them neither)', async ({ page }) => {
   const w = liveWorld();
   w.posts = [postOf()];
   await stubPrint(page);
@@ -10392,8 +10399,9 @@ test('route lists: landscape stays with route lists (Print sheets after it is no
   await page.click('#printRouteLists');
   await expect(page.locator('#printview')).toBeVisible();
   const rl = await page.locator('#printstyle').textContent();
-  expect(rl).toContain('size: letter landscape');
+  expect(rl).toContain('size: letter portrait');
   expect(rl).not.toContain('#printsheets @page');
+  expect(rl).not.toContain('landscape');
   await page.click('#printBack');
   await expect(page.locator('#printview')).toBeHidden();
   await page.click('#printSheets');
@@ -10446,15 +10454,15 @@ test('route lists: in Spanish the labels are Spanish and the site name is not', 
   await expect(n2).toContainText('Líder: Alex Test');
   await expect(n2).toContainText('Materiales: NO SALT: fresh concrete');
   await expect(n2.locator('.rl-heated')).toHaveText('Con calefacción, solo revisar: Heated walk');
-  // One line per site (11/14/26): the columns head the table once.
-  const head = n2.locator('.rl-table thead');
-  // Route sheet columns (11/19/26): Shoveled, Ice melt (bags), Sand (buckets), Equipment; Treated and Materials used are gone.
-  for (const es of ['Listo', 'Paleado', 'Entrada:', 'Salida:', 'Derretidor de hielo (bolsas)', 'Arena (cubetas)', 'Nieve (pulg)', 'Bobcat', 'Snowrator']) await expect(head).toContainText(es);
-  await expect(head).not.toContainText('Tratado');
-  await expect(head).not.toContainText('Materiales usados');
-  // The Equipment cell: its words in Spanish, the brand names as typed. The machines spec (11/24/26) circles only Snowblower and
-  // Bucket on a Bobcat: Plow (Arado), Box (Caja) and Sweepster are off the paper.
-  const bobcat = n2.locator('td.rl-bobcat').first(), snowrator = n2.locator('td.rl-snowrator').first();
+  // Portrait (12/1/26): each site's block carries its own labels; there is no column headings row.
+  const block = n2.locator('.rl-site').first();
+  // Route sheet columns (11/19/26): Shoveled, Ice melt (bags), Sand (buckets), the machines; Treated and Materials used are gone.
+  for (const es of ['Listo', 'Paleado', 'Entrada:', 'Salida:', 'Derretidor de hielo (bolsas)', 'Arena (cubetas)', 'Nieve (pulg)', 'Bobcat', 'Snowrator']) await expect(block).toContainText(es);
+  await expect(n2).not.toContainText('Tratado');
+  await expect(n2).not.toContainText('Materiales usados');
+  // The machine lines: their words in Spanish, the brand names as typed. The machines spec (11/24/26) took Plow (Arado), Box (Caja)
+  // and Sweepster off the paper; the attachment words went 11/28/26.
+  const bobcat = n2.locator('.rl-bobcat').first(), snowrator = n2.locator('.rl-snowrator').first();
   for (const es of ['Operador:', 'Minutos:']) await expect(bobcat).toContainText(es);
   for (const es of ['Soplador de empuje', 'Operador:']) await expect(snowrator).toContainText(es);
   for (const gone of ['Arado', 'Caja', 'Sweepster']) await expect(bobcat).not.toContainText(gone);
@@ -10469,25 +10477,24 @@ test('route lists: in Spanish the labels are Spanish and the site name is not', 
   await expect(n2).toContainText('Heated walk');
 });
 
-// The Spanish words are longer than the English ("Derretidor de hielo (bolsas)", "Soplador de empuje"): in Spanish too a 12-site
-// route takes two landscape pages and never more, and no word to circle breaks across two lines (same paper as the English test).
-// Matt 11/28/26, shown the squeezed English page and asked what Spanish should do: "2 pages in Spanish is fine (Recommended)" =
-// ship as it is: English 12 sites on one page, Spanish spills onto a second page, nothing smaller or narrower; bigger routes print one
-// page more than before in both languages (the site column is narrower).
-test('route lists: in Spanish the bigger 12-site route prints on three landscape pages (4 with the next route), never more, and no circle word splits', async ({ page }) => {
+// The Spanish words are longer than the English ("Derretidor de hielo (bolsas)", "Soplador de empuje"). By hand at 7.5 in: the longest
+// write-in line, "Nieve (pulg) ____ Derretidor de hielo (bolsas) ____ Arena (cubetas) ____", is about 520 px of the block's 706, so no
+// write-in line wraps that the English does not; the words under a block run a little longer, which moves a block or two between pages
+// but not the count: 4, as in English. No word to circle breaks across two lines (the same paper as the English test). Measured 12/1/26: 4.
+test('route lists: in Spanish the bigger 12-site route prints on THREE portrait pages (4 with the next route), never more, and no circle word splits', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('snow-lang', 'es'));
   await stubPrint(page);
-  await page.setViewportSize({ width: 960, height: 700 });
+  await page.setViewportSize({ width: 720, height: 900 });
   await openStorm(page, bigRouteWorld(), { token: 'tok-matt' });
   await page.click('#printRouteLists');
   const lists = page.locator('#printsheets .rl-page');
   await expect(lists).toHaveCount(2);
-  await expect(lists.nth(0).locator('.rl-table thead')).toContainText('Paleado');
+  await expect(lists.nth(0).locator('.rl-site').first()).toContainText('Paleado');
   const { pages, boxes } = await routeListsPdf(page);
-  expect(pages).toBe(4);   // was 3 before the Bobcat / Snowrator columns (Matt's ruling above)
-  for (const b of boxes) expect(b).toEqual([792, 612]);
+  expect(pages).toBe(4);
+  for (const b of boxes) expect(b).toEqual([612, 792]);
   await page.emulateMedia({ media: 'print' });
-  const split = await lists.nth(0).locator('.rl-pick').evaluateAll((ss) => ss.filter((s) => s.getClientRects().length > 1).map((s) => s.textContent));
+  const split = await lists.nth(0).locator('.rl-pick').evaluateAll((ss) => ss.filter((x) => x.getClientRects().length > 1).map((x) => x.textContent));
   expect(split).toEqual([]);
 });
 
@@ -10510,32 +10517,31 @@ const typicalRouteWorld = () => {
   w.translate = (b) => ({ done: Object.fromEntries(b.texts.map((t) => [t, TYP_ES[t] || t.replace(/^Harbor Clinic (\d+)$/, 'Clínica del Puerto $1')])), later: [], refused: [] });
   return w;
 };
-// What the paper looks like, for the ledger: the PDF's pages, each site row's height in print media at the table's printed width
-// (10 in = 960 CSS px), and how many Equipment cells have a first line taller than one and a half lines (wrapped).
+// What the paper looks like, for the ledger: the PDF's pages, each site block's height in print media at the page's printed width
+// (portrait: 7.5 in = 720 CSS px) with its parts, how many machine lines wrapped (a first line taller than one and a half lines),
+// and the band above the blocks.
 async function fitNumbers(page) {
   const pdf = await routeListsPdf(page);
   await page.emulateMedia({ media: 'print' });
-  const rows = await page.locator('#printsheets .rl-page').nth(0).locator('tr.rl-site').evaluateAll((trs) => trs.map((tr) => {
+  const rows = await page.locator('#printsheets .rl-page').nth(0).locator('.rl-site').evaluateAll((trs) => trs.map((tr) => {
     const first = tr.querySelector('.rl-eqline'), cs = first ? getComputedStyle(first) : null;
     const line = cs ? parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.2 : 0;
-    const site = tr.querySelector('.rl-sitecell'), eq = tr.querySelector('td.rl-equip');
+    const r = (sel) => [...tr.querySelectorAll(sel)].map((e) => Math.round(e.getBoundingClientRect().height));
     return { h: Math.round(tr.getBoundingClientRect().height), wrapped: !!first && first.getBoundingClientRect().height > line * 1.5,
-      siteH: site ? Math.round(site.scrollHeight) : 0, eqH: eq ? Math.round(eq.scrollHeight) : 0 };
+      parts: { head: r('.rl-sitehead'), writes: r('.rl-writes'), machines: r('.rl-machines'), info: r('.rl-info') } };
   }));
-  // where the page goes: the band row, the column headings row, and everything above the table (the bar, the page padding)
   const parts = await page.locator('#printsheets .rl-page').nth(0).evaluate((sec) => {
-    const r = (el) => (el ? Math.round(el.getBoundingClientRect().height) : 0);
-    const trs = sec.querySelectorAll('thead tr'), bar = document.getElementById('printbar');
-    return { band: r(trs[0]), headings: r(trs[1]), barShown: !!bar && getComputedStyle(bar).display !== 'none', tableTop: Math.round(sec.querySelector('table').getBoundingClientRect().top - document.getElementById('printsheets').getBoundingClientRect().top) };
+    const bar = document.getElementById('printbar');
+    return { band: Math.round(sec.querySelector('thead tr').getBoundingClientRect().height), barShown: !!bar && getComputedStyle(bar).display !== 'none',
+      tableTop: Math.round(sec.querySelector('table').getBoundingClientRect().top - document.getElementById('printsheets').getBoundingClientRect().top) };
   });
   await page.emulateMedia({ media: 'screen' });
-  return { pages: pdf.pages, rowH: rows.map((r) => r.h), equipWrapped: rows.filter((r) => r.wrapped).length,
-    first: { siteH: rows[0] && rows[0].siteH, eqH: rows[0] && rows[0].eqH }, ...parts };
+  return { pages: pdf.pages, rowH: rows.map((x) => x.h), equipWrapped: rows.filter((x) => x.wrapped).length, first: rows[0] && rows[0].parts, ...parts };
 }
 async function openSpanishLists(page, w) {
   await page.addInitScript(() => localStorage.setItem('snow-lang', 'es'));
   await stubPrint(page);
-  await page.setViewportSize({ width: 960, height: 700 });
+  await page.setViewportSize({ width: 720, height: 900 });   // portrait: the page's printed width, 7.5 in
   await openStorm(page, w, { token: 'tok-matt' });
   await page.click('#printRouteLists');
   await page.clock.runFor(600);
@@ -10545,33 +10551,37 @@ async function openSpanishLists(page, w) {
   await expect.poll(() => page.evaluate(() => window.SnowEsTyped && window.SnowEsTyped.pending().inflight)).toBe(0);
 }
 
-// Matt 11/28/26: "Squeeze back to one page (Recommended)" was the goal. Shown the squeezed English page and asked what Spanish should do,
-// he answered "2 pages in Spanish is fine (Recommended)": that accepted a limit, it was not a wish for 2. Then, 11/28, the attachment words
-// came off (Ben, same rates) and the Spanish first line no longer wraps: rows 49 px, ONE page again. Hub ruling A3: the pin is 1.
-test('route lists: a typical 12-site route prints on ONE landscape page in Spanish (and in English)', async ({ page }) => {
-  await openSpanishLists(page, typicalRouteWorld());
-  const site1 = page.locator('#printsheets .rl-page').nth(0).locator('.rl-sitehead').first();
-  if (await site1.locator('.rl-es').count()) await expect(site1.locator('.rl-es')).toHaveText('Clínica del Puerto 1');   // the branch's markup
-  const n = await fitNumbers(page);
-  console.log('FIT typical 12 in Spanish: ' + JSON.stringify(n));
-  // MEASURED 11/26/26 (the ledger, Task 5). The base (744fea4): 2 pages, rows 49 px: ONE page and a blank sheet the body's 140 px
-  // of room for the bottom tabs pushed out (about 640 + 140 > 720 px). This branch: 1 page, rows 46 px (the Equipment cell, its
-  // first line wrapping in Spanish at the 31% width, is the row's floor). The spec's target: one page.
-  // 11/28/26: with the Bobcat / Snowrator columns and the attachment words, 2 pages, rows 62 px; with the attachment words gone, 1 page, rows 49 px.
-  expect(n.pages).toBe(1);
-});
-
-// Matt's goal (11/28/26, "Squeeze back to one page"): the typical 12-site route in ENGLISH prints on ONE landscape Letter page, with the
-// Bobcat and Snowrator columns and Snow (in). Nothing pinned it before. Seen red with the 4-line machine cells (unit on its own line): 2.
-test('route lists: a typical 12-site route prints on ONE landscape page in English', async ({ page }) => {
+// Portrait (Matt 12/1/26: "Their column is so narrow for the times, they're writing it diagonally" ... "go back to portrait mode"). He
+// accepted that a typical 12-site route goes from one landscape page to about two. By hand from the blocks measured in print media
+// (12/1/26): the printed page is 10 in = 960 CSS px tall; 6 px of page and table top, the gold band 53 px (its Date / Lead line and the
+// Crew line), 6 px before each block; a typical block is 125 px (the name bar 22, two write-in lines 20 each, the machine lines 39, one
+// line of words 23, borders). Six blocks end at 6 + 53 + 6 x 131 = 845; a seventh would end at 976 > 960. So six a page, twelve sites on
+// TWO pages, and no machine line wraps (the Bobcat's line is about 230 px of its 416).
+test('route lists: a typical 12-site route prints on TWO portrait pages in English, and no machine line wraps', async ({ page }) => {
   await stubPrint(page);
-  await page.setViewportSize({ width: 960, height: 700 });
+  await page.setViewportSize({ width: 720, height: 900 });
   await openStorm(page, typicalRouteWorld(), { token: 'tok-matt' });
   await page.click('#printRouteLists');
   await expect(page.locator('#printsheets .rl-page').nth(0).locator('.rl-site')).toHaveCount(12);
-  const { pages, boxes } = await routeListsPdf(page);
-  expect(pages).toBe(1);
-  for (const b of boxes) expect(b).toEqual([792, 612]);
+  const n = await fitNumbers(page);
+  console.log('FIT typical 12 in English: ' + JSON.stringify(n));
+  expect(n.pages).toBe(2);   // measured 12/1/26: 2 (six sites a page)
+  expect(n.equipWrapped).toBe(0);
+  const { boxes } = await routeListsPdf(page);
+  for (const b of boxes) expect(b).toEqual([612, 792]);
+});
+
+// The same route in Spanish, every name answered (Clínica del Puerto N beside Harbor Clinic N). By hand: the Spanish name and the small
+// English fit the name bar's one line (about 280 px of 706); the longest Spanish write-in line about 520 px; so each block is the English
+// block's height and the route prints on TWO pages too, no machine line wrapping.
+test('route lists: a typical 12-site route prints on TWO portrait pages in Spanish', async ({ page }) => {
+  await openSpanishLists(page, typicalRouteWorld());
+  const site1 = page.locator('#printsheets .rl-page').nth(0).locator('.rl-sitehead').first();
+  await expect(site1.locator('.rl-es')).toHaveText('Clínica del Puerto 1');
+  const n = await fitNumbers(page);
+  console.log('FIT typical 12 in Spanish: ' + JSON.stringify(n));
+  expect(n.pages).toBe(2);   // measured 12/1/26: 2
+  expect(n.equipWrapped).toBe(0);
 });
 
 test('route lists: the heavy 12-site route in Spanish with names beside prints the pages measured, never more', async ({ page }) => {
@@ -10584,19 +10594,17 @@ test('route lists: the heavy 12-site route in Spanish with names beside prints t
   await openSpanishLists(page, w);
   const n = await fitNumbers(page);
   console.log('FIT heavy 12 in Spanish: ' + JSON.stringify(n));
-  // MEASURED 11/26/26 (the ledger, Task 5): the spec aimed at N2 on two pages + N10 = 3. With the typed lines in Spanish it is
-  // 4 (N2 three, N10 one) on the base (744fea4, rows 98 px, the Site 5 row 186) and on this branch (rows 113 px, Site 5 201):
-  // a long Spanish name and its small English take a second line in the site column. Nothing is cut or shrunk to pass (the
-  // spec; Matt has the numbers). The English pin above stays 3, and so does the Spanish one with the lines left English.
+  // By hand: a Spanish name with its small English ("Centro Médico del Sitio 5 de la Ruta Grande Big Route Site 5 Medical Center") is
+  // about 560 px and still one line with the address after it wrapping under; the typed lines run a little longer, so a block or two may
+  // take one more line of words. Measured 12/1/26: blocks of 155 px, site 5 196, the band 32: sites 1-5 on page 1 (6 + 32 + 4 x 161 + 202 =
+// 884; a sixth would end at 1045), 6-10 on page 2 (843; a sixth 1004), 11-12 on page 3, N10 on its own: 4, as landscape printed
+// (11/26/26). Nothing is cut or shrunk to pass.
   expect(n.pages).toBe(4);
 });
 
-// Landscape reminder (Matt 11/28/26: on his phone half of each printed page was blank): Android's print screen stays PORTRAIT and shrinks our
-// landscape page to fit it, where desktop Chrome follows @page. On a phone (a coarse pointer: an emulated touch phone here, matchMedia
-// '(pointer: coarse)') the Print route lists bar carries one line telling the person to set Orientation to Landscape; a desktop never sees it,
-// and it never prints (the bar does not).
-const HINT_EN = 'On a phone: in the print screen, set Orientation to Landscape.';
-const HINT_ES = 'En el teléfono: en la pantalla de impresión, elige la orientación Horizontal.';
+// The Orientation line is gone (Matt 12/1/26). It told a phone to set Landscape in its print screen, because Android's print screen
+// stays portrait and shrank the landscape page to half the paper (11/28/26). The lists print portrait now, which is what that screen
+// already shows: on a touch phone the print bar says nothing about Orientation, in English or Spanish.
 const phoneContext = (browser, extra) => browser.newContext({ timezoneId: 'America/Anchorage', viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true, ...(extra || {}) });
 async function openListsOn(page, init) {
   if (init) await page.addInitScript(init);
@@ -10605,57 +10613,17 @@ async function openListsOn(page, init) {
   await page.click('#printRouteLists');
   await expect(page.locator('#printview')).toBeVisible();
 }
-test('route lists: a touch phone at 375 px sees the Landscape line in the print bar, inside the screen', async ({ browser }) => {
-  const c = await phoneContext(browser);
-  try {
-    const page = await c.newPage();
-    await openListsOn(page);
-    expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true);
-    const hint = page.locator('#printbar #printhint');
-    await expect(hint).toHaveCount(1);
-    await expect(hint).toBeVisible();
-    await expect(hint).toHaveText(HINT_EN);
-    const box = await hint.boundingBox();
-    expect(box.x).toBeGreaterThanOrEqual(0);
-    expect(box.x + box.width).toBeLessThanOrEqual(375);
-  } finally { await c.close(); }
-});
-
-test('route lists: a desktop (no touch) never sees the Landscape line', async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 800 });
-  await openListsOn(page);
-  expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(false);
-  await expect(page.locator('#printhint')).toHaveCount(0);
-  await expect(page.locator('#printbar')).not.toContainText('Orientation');
-});
-
-// By hand: the line sits in #printbar, and the print rules hide the bar (body.printing #printbar { display: none }) and the line itself. Printed,
-// nothing visible on the page carries the word Orientation, and the view prints the same pages as without the line (the sheets are untouched).
-test('route lists: the Landscape line never prints', async ({ browser }) => {
-  const c = await phoneContext(browser);
-  try {
-    const page = await c.newPage();
-    await openListsOn(page);
-    await expect(page.locator('#printhint')).toBeVisible();
-    await page.emulateMedia({ media: 'print' });
-    const seen = await page.evaluate(() => {
-      const shown = (el) => { for (let e = el; e; e = e.parentElement) if (getComputedStyle(e).display === 'none') return false; return true; };
-      return { hint: getComputedStyle(document.getElementById('printhint')).display, bar: getComputedStyle(document.getElementById('printbar')).display,
-        visible: [...document.querySelectorAll('body *')].filter((e) => shown(e) && /Orientation/.test(e.textContent) && ![...e.children].some((k) => /Orientation/.test(k.textContent))).length };
-    });
-    expect(seen).toEqual({ hint: 'none', bar: 'none', visible: 0 });
-    expect((await routeListsPdf(page)).pages).toBeGreaterThan(0);
-    await page.emulateMedia({ media: 'screen' });
-  } finally { await c.close(); }
-});
-
-test('route lists: the Landscape line reads in Spanish on a Spanish phone', async ({ browser }) => {
-  const c = await phoneContext(browser);
-  try {
-    const page = await c.newPage();
-    await openListsOn(page, () => localStorage.setItem('snow-lang', 'es'));
-    await expect(page.locator('#printhint')).toHaveText(HINT_ES);
-  } finally { await c.close(); }
+test('route lists: a touch phone gets no Orientation line in the print bar, in English or Spanish', async ({ browser }) => {
+  for (const init of [null, () => localStorage.setItem('snow-lang', 'es')]) {
+    const c = await phoneContext(browser);
+    try {
+      const page = await c.newPage();
+      await openListsOn(page, init);
+      expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true);
+      await expect(page.locator('#printhint')).toHaveCount(0);
+      await expect(page.locator('#printbar')).not.toContainText(/Orientation|orientación|Landscape|Horizontal/);
+    } finally { await c.close(); }
+  }
 });
 
 test('route lists: with Print sheets open the route lists cannot open a second view, and the other way round', async ({ page }) => {

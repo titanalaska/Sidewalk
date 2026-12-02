@@ -353,18 +353,17 @@ test('css: the Min: blank is 0.4 in, the Operator: blank fills and keeps a floor
   assert.ok(Number(/min-width: (\d+)px/.exec(rule('.rl-fill'))[1]) >= 60);
 });
 
-// The colour (call 5 of the design, Matt saw it 11/26/26): a Titan gold band behind the route name, a small square in the map's
-// colour on each warning line (heated red #d62828 as on the map, sand-only lime #b5e61d as the new-concrete stripe) and the Priority
-// star in gold. Portrait (12/1/26): the pale gold that was the column headings row is each block's name bar (#fbe7a8, light grey in
-// black and white). Every coloured rule asks the browser to print its colour (print-color-adjust: exact, and the -webkit- one Chrome
-// reads), or a print drops the backgrounds. The type the crew reads at night (Matt saw these sizes on the page 12/1/26): the page
-// heading 20 px, the name bar 13.5 px, the machine lines 11.5 px, the words under the block 11 px; none smaller than the landscape
-// sheet's 12.5 / 10.5 / 10.5.
-test('css: the gold band, the pale gold name bar and the warning squares print in colour; the type sizes', () => {
+// The colours. Since 12/1/26 (route colours, below) the band behind the route name and the name bars take the ROUTE's colour; the
+// solid Titan gold band of 11/26/26 is gone. A small square in the map's colour on each warning line (heated red #d62828 as on the
+// map, sand-only lime #b5e61d as the new-concrete stripe) and the Priority star in gold stay. Every coloured rule asks the browser to
+// print its colour (print-color-adjust: exact, and the -webkit- one Chrome reads), or a print drops the backgrounds. The type the crew
+// reads at night (Matt saw these sizes on the page 12/1/26): the page heading 20 px, the name bar 13.5 px, the machine lines 11.5 px,
+// the words under the block 11 px; none smaller than the landscape sheet's 12.5 / 10.5 / 10.5.
+test('css: the band and the name bar print in colour, no solid gold band; the warning squares in colour; the type sizes', () => {
   const css = RouteList.css;
   const rule = (sel) => { const at = css.indexOf(sel + ' {'); assert.ok(at >= 0, 'a rule for ' + sel); return css.slice(at, css.indexOf('}', at)); };
-  assert.match(rule('.rl-table th.rl-pagehead'), /background: #f2b705/);
-  assert.match(rule('.rl-sitehead'), /background: #fbe7a8/);
+  assert.doesNotMatch(rule('.rl-table th.rl-pagehead'), /#f2b705/);
+  assert.match(rule('.rl-table th.rl-pagehead'), /border-left: 10px solid/);
   assert.match(rule('.rl-chip-heated'), /background: #d62828/);
   assert.match(rule('.rl-chip-nosalt'), /background: #b5e61d/);
   assert.match(rule('.rl-chip-priority'), /color: #f2b705/);
@@ -377,6 +376,91 @@ test('css: the gold band, the pale gold name bar and the warning squares print i
   for (const [sel, px] of [['.rl-sitehead', 13.5], ['.rl-equip', 11.5], ['.rl-info', 11]]) assert.equal(Number(/font-size: ([\d.]+)px/.exec(rule(sel))[1]), px, sel);
   assert.match(css, /\.rl-page h1 \{[^}]*font-size: 20px/);
   assert.equal(count(html(0), 'rl-cols'), 0, 'no column headings row');
+});
+
+// Route colours (Matt 12/1/26: "can we get each route to have a slightly different color? Or a different color, but not bold and eating
+// printer ink." He saw page 1 of three routes and a strip of all eight colours, and said "Yes, build it"). Each route's band is a PALE
+// tint with a strong 10 px edge down its left; its site name bars a paler tint of the same colour. A route takes the colour of its
+// PLACE among the live routes in the Routes tab order (the order this print uses), so routes side by side never share one; eight
+// colours, then they repeat. The palette below is the one in the picture, written out by hand.
+const PALETTE = [
+  // name      edge       band       bar
+  ['gold', '#d9a400', '#fbe7a8', '#fdf3d3'],
+  ['blue', '#2f6fdb', '#d2e2fb', '#e9f1fd'],
+  ['green', '#2f9a46', '#d3eed6', '#eaf7eb'],
+  ['rose', '#d0435b', '#f8d3d9', '#fcebee'],
+  ['purple', '#7a4fc6', '#e4d9f6', '#f2ecfb'],
+  ['orange', '#e2720f', '#fcdcc2', '#feeee1'],
+  ['teal', '#138f8a', '#cdecea', '#e7f6f5'],
+  ['slate', '#5b6878', '#dfe3e8', '#f0f2f5'],
+];
+
+// By hand on the fixture: the routes come N10, N2, N1 (archived). The Routes tab order of the LIVE ones is N2, N10, so N2 takes place 1
+// (colour 0, gold) and N10 place 2 (colour 1, blue). Two wrong rules give other answers: the given order would make N10 gold; counting
+// the archived N1, which by name comes first, would give N2 colour 1 and N10 colour 2.
+test('route colours: each live route takes the colour of its place in the Routes tab order; an archived route takes no place', () => {
+  const ps = RouteList.pages(mk());
+  assert.deepEqual(ps.map((p) => [p.name, p.tint]), [['N2', 0], ['N10', 1]]);
+  assert.ok(html(0).startsWith('<section class="rl-page rl-tint-0">'), html(0).slice(0, 60));
+  assert.ok(html(1).startsWith('<section class="rl-page rl-tint-1">'), html(1).slice(0, 60));
+});
+
+// Ten live routes "Route 1" .. "Route 10", given backwards, and an archived "Route 0". By hand: by name, numbers compared as numbers,
+// Route 1 .. Route 10; colours 0 1 2 3 4 5 6 7, then they repeat: Route 9 takes 0 (gold, as Route 1), Route 10 takes 1 (blue).
+test('route colours: eight colours, then they repeat: the ninth route takes the first one\'s, the tenth the second one\'s', () => {
+  const routes = [];
+  for (let n = 10; n >= 1; n--) routes.push({ id: 'Q' + n, name: 'Route ' + n, site_ids: [] });
+  routes.push({ id: 'Q0', name: 'Route 0', site_ids: [], archived: true });
+  const ps = RouteList.pages({ routes, sites: [], zones: [], crew: [], moves: [] });
+  assert.deepEqual(ps.map((p) => p.name + ':' + p.tint),
+    ['Route 1:0', 'Route 2:1', 'Route 3:2', 'Route 4:3', 'Route 5:4', 'Route 6:5', 'Route 7:6', 'Route 8:7', 'Route 9:0', 'Route 10:1']);
+});
+
+// A page made without a colour (an older caller) or with one out of range prints gold, colour 0: never a class with no rule behind it.
+test('route colours: a page with no colour, or one out of range, prints the first colour', () => {
+  const base = RouteList.pages(mk())[0];
+  const cls = (tint) => /^<section class="([^"]*)">/.exec(RouteList.pageHtml(Object.assign({}, base, { tint }), (s) => s))[1];
+  assert.equal(cls(7), 'rl-page rl-tint-7');
+  assert.equal(cls(3), 'rl-page rl-tint-3');
+  for (const bad of [undefined, null, 8, -1, 'x']) assert.equal(cls(bad), 'rl-page rl-tint-0', String(bad));
+});
+
+// Each colour's two rules: the band (its pale tint) with its edge, and the name bars (the paler tint). They come AFTER the plain band
+// and name bar rules: the same weight, so the later one wins; before them, every band and bar would print plain white. No ninth one.
+test('route colours: each colour has its band, edge and name bar rules, after the plain ones', () => {
+  const css = RouteList.css;
+  const rule = (sel) => { const at = css.indexOf(sel + ' {'); assert.ok(at >= 0, 'a rule for ' + sel); return css.slice(at, css.indexOf('}', at)); };
+  PALETTE.forEach(([name, edge, band, bar], i) => {
+    assert.match(rule('.rl-tint-' + i + ' th.rl-pagehead'), new RegExp('background: ' + band + ';'), name);
+    assert.match(rule('.rl-tint-' + i + ' th.rl-pagehead'), new RegExp('border-left-color: ' + edge + ';'), name);
+    assert.match(rule('.rl-tint-' + i + ' .rl-sitehead'), new RegExp('background: ' + bar + ';'), name);
+  });
+  assert.ok(css.indexOf('.rl-tint-0 th.rl-pagehead {') > css.indexOf('.rl-table th.rl-pagehead {'), 'the band colours come after the plain band');
+  assert.ok(css.indexOf('.rl-tint-0 .rl-sitehead {') > css.indexOf('\n.rl-sitehead {'), 'the name bar colours come after the plain name bar');
+  assert.ok(!css.includes('.rl-tint-8'), 'eight colours, no more');
+  assert.deepEqual(RouteList.TINTS.map((c) => [c.name, c.edge, c.band, c.bar]), PALETTE);
+});
+
+// "Not bold and eating printer ink". By hand, a plain conversion to grey (0.299 R + 0.587 G + 0.114 B) and to ink (how much cyan,
+// magenta and yellow: 300% for black, 0 for white). The old solid gold band #f2b705: grey 0.299 x 242 + 0.587 x 183 + 0.114 x 5 =
+// 72.4 + 107.4 + 0.6 = 180; ink (13 + 72 + 250) / 255 = 131%. The pale bands: gold #fbe7a8 grey 75.0 + 135.6 + 19.2 = 230, ink (4 + 24 +
+// 87) / 255 = 45%; blue #d2e2fb 62.8 + 132.7 + 28.6 = 224, ink (45 + 29 + 4) / 255 = 31%; green 227 / 40%; rose 223 / 35%; purple
+// 224 / 29%; orange 227 / 39%; teal 227 / 35%; slate 226 / 33%. Every band at least 220 grey and at most 45% ink (a third of the old
+// band's); every name bar paler than its band (240-242); every edge far darker (102-161), so the stripe is what still differs in black
+// and white. Eight different bands.
+test('route colours: every band pale, a third of the old gold band\'s ink at most; every name bar paler; every edge strong', () => {
+  const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  const grey = (h) => { const [r, g, b] = rgb(h); return 0.299 * r + 0.587 * g + 0.114 * b; };
+  const ink = (h) => rgb(h).reduce((a, v) => a + (255 - v), 0) / 255 * 100;
+  assert.equal(Math.round(grey('#f2b705')), 180);
+  assert.equal(Math.round(ink('#f2b705')), 131);
+  for (const c of RouteList.TINTS) {
+    assert.ok(grey(c.band) >= 220, c.name + ' band grey ' + grey(c.band));
+    assert.ok(ink(c.band) <= 45.5, c.name + ' band ink ' + ink(c.band));
+    assert.ok(grey(c.bar) > grey(c.band), c.name + ' bar paler than its band');
+    assert.ok(grey(c.edge) <= 170, c.name + ' edge grey ' + grey(c.edge));
+  }
+  assert.equal(new Set(RouteList.TINTS.map((c) => c.band)).size, 8);
 });
 
 // Each warning line keeps its words and gains its mark, before the label. By hand on page N2: Alpha Court has a Priority walk

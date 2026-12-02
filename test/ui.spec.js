@@ -10150,6 +10150,31 @@ test('route lists: an admin with no storm sees Print route lists and no Print sh
   expect(await page.evaluate(() => getComputedStyle(document.querySelector('header h1')).fontFamily)).not.toMatch(/Arial/);
 });
 
+// Route colours (Matt 12/1/26: "can we get each route to have a slightly different color? Or a different color, but not bold and
+// eating printer ink"; he saw the picture and said "Yes, build it"). In the real view the css is scoped under #printsheets, and each
+// route's colour rules must still win over the plain ones. By hand: rlWorld gives N10, N2, N1 (archived); the live ones in the Routes
+// tab order are N2 (place 1: gold) and N10 (place 2: blue); the archived N1 takes no place (by name it would come first and shift both).
+// Gold: band #fbe7a8 = rgb(251, 231, 168), edge #d9a400 = rgb(217, 164, 0), name bar #fdf3d3 = rgb(253, 243, 211). Blue: band #d2e2fb
+// = rgb(210, 226, 251), edge #2f6fdb = rgb(47, 111, 219), name bar #e9f1fd = rgb(233, 241, 253). One site each, so one name bar each.
+// The edge 10 px; the band asks to be printed in colour.
+test('route colours: each route prints its own pale band, its edge and its name bars, in print too', async ({ page }) => {
+  await stubPrint(page);
+  await openStorm(page, rlWorld(), { token: 'tok-matt' });
+  await page.click('#printRouteLists');
+  await expect(page.locator('#printsheets .rl-page')).toHaveCount(2);
+  await page.emulateMedia({ media: 'print' });
+  const look = await page.evaluate(() => [...document.querySelectorAll('#printsheets .rl-page')].map((p) => {
+    const th = getComputedStyle(p.querySelector('th.rl-pagehead'));
+    return { route: p.querySelector('h1').innerText, band: th.backgroundColor, edge: th.borderLeftColor, edgeWidth: th.borderLeftWidth,
+      adjust: th.getPropertyValue('print-color-adjust') || th.getPropertyValue('-webkit-print-color-adjust'),
+      bars: [...p.querySelectorAll('.rl-sitehead')].map((b) => getComputedStyle(b).backgroundColor) };
+  }));
+  expect(look).toEqual([
+    { route: 'N2', band: 'rgb(251, 231, 168)', edge: 'rgb(217, 164, 0)', edgeWidth: '10px', adjust: 'exact', bars: ['rgb(253, 243, 211)'] },
+    { route: 'N10', band: 'rgb(210, 226, 251)', edge: 'rgb(47, 111, 219)', edgeWidth: '10px', adjust: 'exact', bars: ['rgb(233, 241, 253)'] },
+  ]);
+});
+
 test('route lists: one route reads "1 route list"; no live route reads "No routes yet." and the phone is not asked to print', async ({ page, browser }) => {
   const w = rlWorld();
   w.routes = [w.routes[1]];

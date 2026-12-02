@@ -302,6 +302,26 @@ test('send: two cards shows both names; tapping one sends its card_id with the s
   expect(sends[1]).toMatchObject({ card_id: 'KB', send_id: sends[0].send_id });
 });
 
+// Matt 12/1/26, "Ask which card": the only card that matches is a sanding card without "Operations". The server lists it
+// (one_card); the window shows it as the one pick, and tapping it sends its card_id with the same send_id.
+test('send: one card without Operations is listed as a pick; tapping it sends its card_id', async ({ page }) => {
+  const ONE = "One Trello card could be Night of 11/28, but it doesn't say Operations. Tap it if it's the right one:";
+  const w = world();
+  w.sendReply = (body) => (body.card_id ? null : { ok: false, code: 'trello', why: 'one_card', reason: ONE,
+    cards: [{ id: 'KS', name: '11/28/26 night sanding Byron' }] });
+  await open(page, w);
+  await openWindow(page, N28);
+  await page.locator('#tr_send').click();
+  await expect(page.locator('#tr_msg')).toHaveText(ONE);
+  await expect(page.locator('#tr_cards [data-trellocard]')).toHaveText(['11/28/26 night sanding Byron']);
+  await page.locator('[data-trellocard="KS"]').click();
+  await expect(row(page, N28).locator('.tr-state')).toHaveText('Sent 4:00 PM by');
+  const sends = w.calls.filter((c) => c.action === 'sendTrello');
+  expect(sends).toHaveLength(2);
+  expect(sends[0].card_id).toBeUndefined();
+  expect(sends[1]).toMatchObject({ card_id: 'KS', send_id: sends[0].send_id });
+});
+
 // Each refusal shows the server's own words, exactly (the design's table; the phone holds no copy of it).
 const WHYS = [
   ['not_set_up', "Trello isn't set up yet (Matt's step)."],

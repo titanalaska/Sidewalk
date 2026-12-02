@@ -961,6 +961,8 @@ test('route sheets to Trello (12/1/26, drafts): the block, the window, the remin
     ['No Trello card for Night of 11/28. Make the card (11.28.2026 Saturday Night Operations), then Send again.',
       'No hay tarjeta de Trello para Noche del 11/28. Haz la tarjeta (11.28.2026 Saturday Night Operations) y luego envía de nuevo.'],
     ['Two Trello cards could be Day of 11/29. Tap the right one:', 'Dos tarjetas de Trello podrían ser Día del 11/29. Toca la correcta:'],
+    ["One Trello card could be Day of 11/29, but it doesn't say Operations. Tap it if it's the right one:",
+      'Una tarjeta de Trello podría ser Día del 11/29, pero no dice Operations. Tócala si es la correcta:'],
     ['Ben Aumavae is sending these now.', 'Ben Aumavae está enviando estas hojas ahora.'],
     ["The sheets are on the card, but the app couldn't record that. Send again after 6 minutes.",
       'Las hojas están en la tarjeta, pero la app no pudo registrarlo. Envía de nuevo después de 6 minutos.'],

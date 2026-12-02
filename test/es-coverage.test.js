@@ -548,6 +548,10 @@ const BUILT = {
     'No hay tarjeta de Trello para Día del 11/29. Haz la tarjeta (11.29.2026 Sunday Day Operations) y luego envía de nuevo.'],
   'Two Trello cards could be': ['Two Trello cards could be Night of 11/28. Tap the right one:',
     'Dos tarjetas de Trello podrían ser Noche del 11/28. Toca la correcta:'],
+  'One Trello card could be': ["One Trello card could be Night of 11/28, but it doesn't say Operations. Tap it if it's the right one:",
+    'Una tarjeta de Trello podría ser Noche del 11/28, pero no dice Operations. Tócala si es la correcta:'],
+  ", but it doesn't say Operations. Tap it if it's the right one:": ["One Trello card could be Day of 11/29, but it doesn't say Operations. Tap it if it's the right one:",
+    'Una tarjeta de Trello podría ser Día del 11/29, pero no dice Operations. Tócala si es la correcta:'],
   'Trello said no (error': ['Trello said no (error 400). Try again; if it keeps happening, tell Matt.',
     'Trello dijo que no (error 400). Intenta de nuevo; si sigue pasando, avísale a Matt.'],
   '). Try again; if it keeps happening, tell Matt.': ['Trello said no (error 503). Try again; if it keeps happening, tell Matt.',
@@ -732,6 +736,8 @@ const BUILT_SITES = {
   'No Trello card for': ['server/trello.js (top)'],
   '), then Send again.': ['server/trello.js (top)'],
   'Two Trello cards could be': ['server/trello.js (top)'],
+  'One Trello card could be': ['server/trello.js (top)'],
+  ", but it doesn't say Operations. Tap it if it's the right one:": ['server/trello.js (top)'],
   'Trello said no (error': ['server/trello.js (top)'],
   '). Try again; if it keeps happening, tell Matt.': ['server/trello.js (top)'],
   'is sending these now.': ['server/trello.js (top)'],
@@ -911,8 +917,9 @@ const KEEP_EN = new Set(['Shovel', 'Command', 'Titan', 'Inventory', 'Bobcat', 'S
   'night', 'day', 'MM', 'DD', 'DDTHH',
   'iPhone',   // Apple's phone: a product name (snow alerts, the add-to-home-screen line)
   'Trello',   // the board the route sheets go to (12/1/26): a product name, "Enviar a Trello"
-  'fieldops', 'Todd', 'token',   // the Titan account on the Trello board, the person who adds members, and Trello's own word
-  // for the token Matt makes: the server's Trello sentences keep them as written (12/1/26)
+  'fieldops', 'Todd', 'token', 'Operations',   // the Titan account on the Trello board, the person who adds members, and Trello's own word
+  // for the token Matt makes: the server's Trello sentences keep them as written (12/1/26); Operations, the word the app looks
+  // for in a card's name, quoted in the one-card sentence (Matt 12/1/26, "Ask which card")
   'bobcat', 'snowrator', 'sweepster']);   // the brand names as the server's checks write them, lower case   // the server's shift-id and time formats, quoted as they are typed (night-AAAA-MM-DD)   // Bootprint and its address   // BuilderTrend's own field names, kept beside the Spanish ("Entrada (Time In)", "Daily Log")   // app: "la app" is Spanish too; Anchorage a place; YYYY a date pattern
 // Whole names kept as written, taken out before the word check, so their words stay checked everywhere else ("Snow" alone is
 // Spanish on every other screen): the Trello board's name (12/1/26).

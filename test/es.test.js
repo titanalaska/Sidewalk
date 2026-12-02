@@ -962,6 +962,10 @@ test('route sheets to Trello (12/1/26, drafts): the block, the window, the remin
       'No hay tarjeta de Trello para Noche del 11/28. Haz la tarjeta (11.28.2026 Saturday Night Operations) y luego envía de nuevo.'],
     ['Two Trello cards could be Day of 11/29. Tap the right one:', 'Dos tarjetas de Trello podrían ser Día del 11/29. Toca la correcta:'],
     ['Ben Aumavae is sending these now.', 'Ben Aumavae está enviando estas hojas ahora.'],
+    ["The sheets are on the card, but the app couldn't record that. Send again after 6 minutes.",
+      'Las hojas están en la tarjeta, pero la app no pudo registrarlo. Envía de nuevo después de 6 minutos.'],
+    ['Something went wrong sending the sheets. Try again; if it keeps happening, tell Matt.',
+      'Algo salió mal al enviar las hojas. Intenta de nuevo; si sigue pasando, avísale a Matt.'],
   ];
   want.forEach(([en, es]) => assert.equal(Es.translateString(en), es, en));
   // The card's name in a sentence and the Trello list's name stay as written (they are names on the board).

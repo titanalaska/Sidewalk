@@ -429,3 +429,33 @@ test('Spanish: the block and the reminder read in Spanish; a person\'s name and 
   await expect(page.locator('#tr_remgo')).toHaveText('Empezar de todos modos');
   expect(errors).toEqual([]);
 });
+
+test('send: a lost answer after a failed try never shows the old failure; only the try\'s own row settles it', async ({ page }) => {
+  // On paper (whole-branch review 12/1/26, finding 4): the first tap answers two cards, and its failed row (seq 20, this send
+  // id) comes in on the poll. A card tap loses its answer: "No answer yet. Checking…". Another admin's Day send (seq 21) comes in
+  // and redraws the tab: seq 20 is the earlier try's row, so the window still says Checking. The try's own sent row (seq 22)
+  // settles it.
+  const w = world();
+  const TWO = 'Two Trello cards could be Night of 11/28. Tap the right one:';
+  w.sendReply = (body, st) => {
+    if (body.card_id) return null;
+    st.trello.push(sentRow(20, N28, { send_id: body.send_id, status: 'failed', why: 'two_cards', reason: TWO, at: STAMP, by_name: 'Matthew' }));
+    return { ok: false, code: 'trello', why: 'two_cards', reason: TWO, cards: [{ id: 'KA', name: 'Card A' }, { id: 'KB', name: 'Card B' }] };
+  };
+  await open(page, w);
+  await openWindow(page, N28);
+  await page.locator('#tr_send').click();
+  await expect(page.locator('#tr_msg')).toHaveText(TWO);
+  await page.clock.runFor(60000);
+  w.abortNext = true;
+  await page.locator('[data-trellocard="KA"]').click();
+  await expect(page.locator('#tr_msg')).toHaveText('No answer yet. Checking…');
+  w.trello.push(sentRow(21, D29, { send_id: 'other-send-21', at: STAMP, by_name: 'Ben Aumavae' }));
+  await page.clock.runFor(60000);
+  await expect(row(page, D29).locator('.tr-state')).toHaveText('Sent 4:00 PM by');
+  await expect(page.locator('#tr_msg')).toHaveText('No answer yet. Checking…');
+  const id = w.calls.filter((c) => c.action === 'sendTrello')[0].send_id;
+  w.trello.push(sentRow(22, N28, { send_id: id, at: STAMP, by_name: 'Matthew' }));
+  await page.clock.runFor(60000);
+  await expect(page.locator('#tr_msg')).toHaveText('Sent to Trello.');
+});

@@ -285,6 +285,29 @@ test('send: the poll settles a send whose answer was lost', async ({ page }) => 
   await expect(page.locator('#tr_send')).toHaveCount(0);
 });
 
+// 12/1/26, seen in the pictures for Matt: at phone width the preview squeezed the Letter page, and its table's columns ran
+// together (In/Out, Snow, Shoveled, Ice melt). The page is laid out at its own width, 816 px (8.5 in at 96 px per inch, the
+// PDF's), then shrunk to the box: drawn width = the box's inner width, drawn height = the box's height. Turning the phone refits.
+test('window: the preview is the Letter page at its own width, shrunk to fit the box; a new width refits it', async ({ page }) => {
+  const measure = () => page.evaluate(() => {
+    const box = document.getElementById('tr_pages'), f = box.querySelector('iframe');
+    const r = f.getBoundingClientRect();
+    return { layout: f.offsetWidth, shownW: r.width, shownH: r.height, boxW: box.clientWidth, boxH: box.clientHeight };
+  });
+  await open(page, world(), { width: 390 });
+  await openWindow(page, N28);
+  let m = await measure();
+  expect(m.layout).toBe(816);
+  expect(m.boxW).toBeLessThan(816);
+  expect(Math.abs(m.shownW - m.boxW)).toBeLessThan(1);
+  expect(Math.abs(m.shownH - m.boxH)).toBeLessThan(1);
+  await page.setViewportSize({ width: 320, height: 700 });
+  await expect.poll(async () => { const n = await measure(); return Math.abs(n.shownW - n.boxW) < 1 && n.boxW < m.boxW; }).toBe(true);
+  m = await measure();
+  expect(m.layout).toBe(816);
+  expect(Math.abs(m.shownH - m.boxH)).toBeLessThan(1);
+});
+
 test('send: two cards shows both names; tapping one sends its card_id with the same send_id', async ({ page }) => {
   const w = world();
   w.sendReply = (body) => (body.card_id ? null : { ok: false, code: 'trello', why: 'two_cards', reason: 'Two Trello cards could be Night of 11/28. Tap the right one:',

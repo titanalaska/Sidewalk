@@ -586,7 +586,9 @@ header #who{flex:1 1 auto;min-width:0;text-align:left}
 .tr-row [data-trelloopen]{margin-left:auto}
 #tr_panel h3{margin:10px 0 4px;font-size:15px}
 #tr_panel .tr-line,#tr_cards button{display:block;width:100%;margin:4px 0;text-align:left;white-space:normal;overflow-wrap:anywhere}
-#tr_pages iframe{display:block;width:100%;height:60vh;margin-top:8px;border:1px solid var(--line);background:#fff}
+/* The preview is the PDF's own page, laid out 816 px wide (Letter, 8.5 in) and shrunk to this box by lib/trelloui.js fitPages. */
+#tr_pages{height:60vh;margin-top:8px;overflow:hidden;border:1px solid var(--line);background:#fff}
+#tr_pages iframe{display:block;width:816px;height:60vh;border:0;transform-origin:0 0}
 #tr_msg:empty{display:none}
 #tr_msg{overflow-wrap:anywhere}
 .bt-posted{margin:6px 0;font-size:14px;font-weight:600;color:var(--muted)}

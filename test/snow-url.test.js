@@ -37,3 +37,7 @@ test('snow url: no test file pastes a deployment id', () => {
   }
   assert.deepEqual(bad, []);
 });
+
+test('snow url: SNOW_URL names the new deployment', () => {
+  assert.equal(cfg.SNOW_URL, 'https://script.google.com/macros/s/AKfycbz6o0ZynbDoaKom5sgbWwOdhqW4nbfIxdO1yj2Np_x5YxHavk5J8Pt7AFrNi3qScQ0D5g/exec');
+});

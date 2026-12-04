@@ -14,7 +14,7 @@ const SnowPoints = require('../lib/points.js');
 const STORM_FIELDS = require('./storm-fields.js');
 
 const PAGE = url.pathToFileURL(path.resolve(__dirname, '..', 'index.html')).href;
-const isSnow = (u) => u.href.includes('AKfycbwc7dcfmJFa1TAspzBZVprJRwBNvCP6q2bqOH5uoS_hU6ScZOnr9Kn');
+const { isSnow } = require('./snow-url.js');
 const isInv = (u) => u.href.includes('AKfycbyudFaJ0dsSYMo');
 const VERSION = 'trello-1'; // lib/config.js EXPECTED_BACKEND: a different one would show the version banner
 

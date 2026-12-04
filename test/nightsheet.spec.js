@@ -11,7 +11,7 @@ const path = require('path');
 const url = require('url');
 
 const PAGE = url.pathToFileURL(path.resolve(__dirname, '..', 'index.html')).href;
-const isSnow = (u) => u.href.includes('AKfycbwc7dcfmJFa1TAspzBZVprJRwBNvCP6q2bqOH5uoS_hU6ScZOnr9Kn');
+const { isSnow, SNOW_URL } = require('./snow-url.js');
 const isInv = (u) => u.href.includes('AKfycbyudFaJ0dsSYMo');
 const CLOCK = '2026-10-03T07:30:00-08:00';
 const STAMP = '2026-10-03T07:50:18.445-08:00';
@@ -327,10 +327,10 @@ test('the fake mirrors the server: a key left out keeps the saver\'s own previou
   const w = world();
   w.visits = [visit(2, { shoveled: true, ice_melt_bags: 2, sand_buckets: 1 })];
   const calls = await open(page, w);
-  const post = (body) => page.evaluate(async (b) => {
-    const r = await fetch('https://script.google.com/macros/s/AKfycbwc7dcfmJFa1TAspzBZVprJRwBNvCP6q2bqOH5uoS_hU6ScZOnr9Kn/exec', { method: 'POST', body: JSON.stringify(b) });
+  const post = (body) => page.evaluate(async ({ url, b }) => {
+    const r = await fetch(url, { method: 'POST', body: JSON.stringify(b) });
     return r.json();
-  }, { token: 'tok-matt', ...body });
+  }, { url: SNOW_URL, b: { token: 'tok-matt', ...body } });
   // Left out: all three kept (worked on paper: true, 2, 1 from the earlier card).
   let r = await post({ action: 'saveVisit', site_id: 'S1', depth_in: 4 });
   expect(r.ok).toBe(true);

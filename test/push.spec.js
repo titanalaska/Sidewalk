@@ -15,7 +15,7 @@ const crypto = require('crypto');
 const { fakePush: fakePushIn } = require('./push-fake.js');
 
 const PAGE = url.pathToFileURL(path.resolve(__dirname, '..', 'index.html')).href;
-const isSnow = (u) => u.href.includes('AKfycbwc7dcfmJFa1TAspzBZVprJRwBNvCP6q2bqOH5uoS_hU6ScZOnr9Kn');
+const { isSnow } = require('./snow-url.js');
 const isInv = (u) => u.href.includes('AKfycbyudFaJ0dsSYMo');
 
 const ENDPOINT = 'https://fcm.googleapis.com/fcm/send/fake-Phone_1:APA91b-Test';

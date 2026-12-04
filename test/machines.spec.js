@@ -14,7 +14,7 @@ const url = require('url');
 const SL = require('../lib/shiftlog.js');
 
 const PAGE = url.pathToFileURL(path.resolve(__dirname, '..', 'index.html')).href;
-const isSnow = (u) => u.href.includes('AKfycbwc7dcfmJFa1TAspzBZVprJRwBNvCP6q2bqOH5uoS_hU6ScZOnr9Kn');
+const { isSnow, SNOW_URL } = require('./snow-url.js');
 const isInv = (u) => u.href.includes('AKfycbyudFaJ0dsSYMo');
 const CLOCK = '2026-10-03T07:30:00-08:00';
 const STAMP = '2026-10-03T07:50:18.445-08:00';
@@ -590,10 +590,10 @@ test('the fake: shoveled, bags and buckets left out are kept, sent empty are cle
   const w = world();
   w.visits = [visit(2, 'S1', 'admin', 'Matthew', { shoveled: true, ice_melt_bags: 2, sand_buckets: 1 })];
   await open(page, w);
-  const post = (body) => page.evaluate(async (b) => {
-    const r = await fetch('https://script.google.com/macros/s/AKfycbwc7dcfmJFa1TAspzBZVprJRwBNvCP6q2bqOH5uoS_hU6ScZOnr9Kn/exec', { method: 'POST', body: JSON.stringify(b) });
+  const post = (body) => page.evaluate(async ({ url, b }) => {
+    const r = await fetch(url, { method: 'POST', body: JSON.stringify(b) });
     return r.json();
-  }, { token: 'tok-matt', ...body });
+  }, { url: SNOW_URL, b: { token: 'tok-matt', ...body } });
   let r = await post({ action: 'saveVisit', site_id: 'S1', depth_in: 4 });
   expect([r.record.shoveled, r.record.ice_melt_bags, r.record.sand_buckets]).toEqual([true, 2, 1]);
   r = await post({ action: 'saveVisit', site_id: 'S1', shoveled: '', ice_melt_bags: '' });

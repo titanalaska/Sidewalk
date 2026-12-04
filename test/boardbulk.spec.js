@@ -25,7 +25,7 @@ const B = require('../lib/board.js');
 const boardBatchFake = require('./boardbatch-fake.js');
 
 const PAGE = url.pathToFileURL(path.resolve(__dirname, '..', 'index.html')).href;
-const isSnow = (u) => u.href.includes('AKfycbwc7dcfmJFa1TAspzBZVprJRwBNvCP6q2bqOH5uoS_hU6ScZOnr9Kn');
+const { isSnow } = require('./snow-url.js');
 const isInv = (u) => u.href.includes('AKfycbyudFaJ0dsSYMo');
 const CLOCK = '2026-10-03T07:30:00-08:00';
 const NIGHT = 'night-2026-10-02';

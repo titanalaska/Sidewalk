@@ -6794,16 +6794,17 @@ test('after 9 AM a new day post shows the day route without visiting Tonight', a
 });
 
 // F2: a request that never answers used to hang the walk (and the polling) for good.
-test('a tap the server never answers says not saved after 45 s, with Retry', async ({ page }) => {
-  // Apps Script waits up to 25 s for its lock, so 45 s with no answer means it is not coming.
+test('a tap the server never answers says not saved after 30 s, with Retry', async ({ page }) => {
+  // Apps Script waits up to 25 s for its lock, so an answer not started by 30 s is not coming. 45 s until 12/4/26, the storm
+  // night Google swallowed about 1 call in 7 and every swallowed tap sat the whole 45 s (lib/api.js WRITE_START_MS).
   const net = { hang: true };
   const calls = await openStorm(page, stormWorld(), { hangIf: (b) => net.hang && b.action === 'tapZone' });
   await expect(page.locator('#stormhead')).toHaveText('Storm open · Snow stopped');
   await walkBtn(page, 'S1|Z1', 'cleared').click();
   await expect(walkRow(page, 'S1|Z1')).toHaveAttribute('aria-busy', 'true');
-  await page.clock.runFor(44000);
+  await page.clock.runFor(29000);
   await page.waitForTimeout(300);
-  await expect(walkRow(page, 'S1|Z1')).toHaveAttribute('aria-busy', 'true'); // 44 s: still waiting
+  await expect(walkRow(page, 'S1|Z1')).toHaveAttribute('aria-busy', 'true'); // 29 s: still waiting
   await expect(page.locator('[data-retry="S1|Z1"]')).toHaveCount(0);
   await page.clock.runFor(1000);
   const fail = page.locator('[data-walkrow="S1|Z1"] .walk-fail');
@@ -6818,10 +6819,11 @@ test('a tap the server never answers says not saved after 45 s, with Retry', asy
   expect(tapCalls(calls)).toHaveLength(2);
 });
 
-test('a poll the server never answers does not stop the polls after it', async ({ page }) => {
-  // Poll 1 answers (entering the tab). Poll 2 (the 20 s tick) never answers. The ticks at 40 s and
-  // 60 s find it still running and ask nothing. Its 45 s timeout ends it at 65 s; the 80 s tick asks
-  // again (poll 3) and brings Alex's tap.
+test('a poll the server never answers is given up at 15 s and asked again, before the next tick', async ({ page }) => {
+  // On paper (12/4/26 rules, lib/api.js): the Tonight read (call 1) and the Storm tab's first poll (call 2) answer at 0 s.
+  // The 20 s tick's poll (call 3) never answers. A refresh is a read: its answer must start within 15 s, so at 35 s it is
+  // given up, and 1500 ms later (36.5 s) it is asked again (call 4), which brings Alex's tap, before the 40 s tick.
+  // Until 12/4/26 call 3 sat its whole 45 s (to 65 s), the 40 s and 60 s ticks found it running, and only the 80 s tick asked.
   const net = { hang: false };
   const w = stormWorld();
   const calls = await openStorm(page, w, { hangIf: (b) => net.hang && b.action === 'getShiftLog' });
@@ -6832,10 +6834,10 @@ test('a poll the server never answers does not stop the polls after it', async (
   await expect.poll(() => shiftCalls(calls).length).toBe(3);
   net.hang = false;
   w.log = [logRow(1, 'S1', 'Z1', 'cleared', 'Alex Test')];
-  await page.clock.runFor(40000);
+  await page.clock.runFor(14000);
   await page.waitForTimeout(300);
-  expect(shiftCalls(calls)).toHaveLength(3);
-  await page.clock.runFor(20000);
+  expect(shiftCalls(calls)).toHaveLength(3);   // 34 s: call 3 is still being waited for
+  await page.clock.runFor(1000);               // 35 s: its 15 s is up
   await expect.poll(() => shiftCalls(calls).length).toBe(4);
   await expect(walkRow(page, 'S1|Z1')).toContainText('Cleared · Alex Test');
 });
@@ -12719,11 +12721,20 @@ test('shift times: opening the Tonight tab reads the Clock rows again, without p
   expect(shiftCalls(calls).length).toBe(before + 1);
 });
 
+// A read of the rows is one request with up to two quiet retries (lib/api.js read(), 12/4/26): the could-not-reach line
+// comes only when all three tries fail (the first one, then 1500 ms and 4000 ms later). A drop counter, not a flag.
+const dropShiftLogs = (n) => { let left = n; return (b) => { if (left > 0 && b.action === 'getShiftLog') { left--; return true; } return false; }; };
+
+test('shift times: one dropped read of the rows is asked again quietly: no could-not-reach line, Start offered', async ({ page }) => {
+  await open(page, { token: 'tok-jordan', snow: fakeSnow(shiftWorld()), clockAt: STORM_CLOCK, abortIf: dropShiftLogs(1) });
+  await expect(page.locator('#shiftStart')).toBeVisible({ timeout: 15000 });
+  await expect(page.locator('#shiftOffline')).toHaveCount(0);
+});
+
 test('shift times: a first read that fails says it could not reach the server, and the message goes when a read lands', async ({ page }) => {
-  let drop = true;
   const w = shiftWorld();
-  await open(page, { token: 'tok-jordan', snow: fakeSnow(w), clockAt: STORM_CLOCK, abortIf: (b) => { if (drop && b.action === 'getShiftLog') { drop = false; return true; } return false; } });
-  await expect(page.locator('#shiftOffline')).toHaveText("Couldn't reach the server. Try again.");
+  await open(page, { token: 'tok-jordan', snow: fakeSnow(w), clockAt: STORM_CLOCK, abortIf: dropShiftLogs(3) });
+  await expect(page.locator('#shiftOffline')).toHaveText("Couldn't reach the server. Try again.", { timeout: 15000 });
   await expect(page.locator('#shiftStart')).toHaveCount(0);   // nothing is offered before the rows are known
   await page.click('#refreshPost');
   await expect(page.locator('#shiftOffline')).toHaveCount(0);
@@ -12745,9 +12756,8 @@ test('shift times: M3 the crew card on Tonight still reads nothing before the pe
 
 test('shift times: Spanish for the card\'s could-not-reach line', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('snow-lang', 'es'));
-  let drop = true;
-  await open(page, { token: 'tok-jordan', snow: fakeSnow(shiftWorld()), clockAt: STORM_CLOCK, abortIf: (b) => { if (drop && b.action === 'getShiftLog') { drop = false; return true; } return false; } });
-  await expect(page.locator('#shiftOffline')).toHaveText('No se pudo conectar con el servidor. Intenta de nuevo.');
+  await open(page, { token: 'tok-jordan', snow: fakeSnow(shiftWorld()), clockAt: STORM_CLOCK, abortIf: dropShiftLogs(3) });
+  await expect(page.locator('#shiftOffline')).toHaveText('No se pudo conectar con el servidor. Intenta de nuevo.', { timeout: 15000 });
 });
 
 // ---------------- crew times sheet: Print sheets ends with the night's Crew times (times plan, Task 11) ----------------

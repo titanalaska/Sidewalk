@@ -2,7 +2,7 @@
 // "moved" (12/4/26, the server move). On switch day the old Apps Script project is replaced by a stub that answers every call
 // the same way (snow-app-script move/old-stub/Code.js):
 //   every POST: { ok: false, code: 'moved', version: 'moved-1', action: <the request's action>, reason: MOVED_REASON }
-//   GET:        { ok: true, version: 'moved-1' }
+//   GET:        { ok: false, code: 'moved', version: 'moved-1', reason: MOVED_REASON }   (no `action` key; never ok:true)
 // MOVED_REASON is one bilingual string, sent as it is to every phone, Spanish or not.
 // This file changes no app file: it pins what today's phones do with that reply, which the move's design relies on.
 //
@@ -18,6 +18,7 @@ const { isSnow } = require('./snow-url.js');
 const isInv = (u) => u.href.includes('AKfycbyudFaJ0dsSYMo');
 const LIVE = 'trello-1'; // lib/config.js EXPECTED_BACKEND, the label the fake answers before the switch
 const MOVED_REASON = 'Shovel Command moved: close it all the way and open it again. / Shovel Command cambió de servidor. Ciérrala por completo y ábrela otra vez.';
+const STUB_GET = { ok: false, code: 'moved', version: 'moved-1', reason: MOVED_REASON };
 const stub = (body) => ({ ok: false, code: 'moved', version: 'moved-1', action: body.action || '', reason: MOVED_REASON });
 
 const START = { id: 'ST-1', seq: 1, kind: 'start', storm_id: 'ST-1', at: '2026-10-03T06:00:00.000-08:00', by_name: 'Matthew' };
@@ -34,7 +35,7 @@ const world = () => ({
 // The fake: answers like the live server (version trello-1) until `sw.moved` flips, then every POST answers the stub's exact reply.
 function fakeSnow(w, sw) {
   return (body) => {
-    if (sw.moved) return stub(body);
+    if (sw.moved) return sw.hiccup ? STUB_GET : stub(body);
     const v = { version: LIVE, action: body.action };
     if (body.token !== 'tok-matt') return { ok: false, code: 'signin', reason: 'Session expired. Sign in again.', ...v };
     if (body.action === 'bootstrap') {
@@ -111,6 +112,22 @@ test('moved: a tap after the switch says "Not saved: " + the moved line', async 
   await expect(walkRow(page, 'S1|Z1')).not.toContainText('Treated · Matthew');
   expect(count(calls, 'tapZone')).toBe(1);
   await expect(page.locator('[data-retry="S1|Z1"]')).toBeVisible();
+});
+
+test("moved: a POST handed the stub's GET reply (Google's redirect hiccup) says Not saved, never saved", async ({ page }) => {
+  // On paper: the reply is STUB_GET, with no `action`. Its version is moved-1, not trello-1, so api.js's wrong-action guard
+  // (which judges only a reply of the expected version) lets it through as it is. Its ok is false and its code is 'moved', so the
+  // tap is not saved and the row shows "Not saved: " + the reason. Were the GET body { ok: true, version: 'moved-1' } instead,
+  // ok:true would count as saved.
+  const sw = { moved: false, hiccup: true };
+  const calls = await openApp(page, world(), sw);
+  await toRoute(page);
+  sw.moved = true;
+  await walkBtn(page, 'S1|Z1', 'treated').click();
+  await expect(walkRow(page, 'S1|Z1')).toContainText('Not saved: ' + MOVED_REASON);
+  await expect(walkRow(page, 'S1|Z1')).not.toContainText('Treated · Matthew');
+  await expect(page.locator('[data-retry="S1|Z1"]')).toBeVisible();
+  expect(count(calls, 'tapZone')).toBe(1);
 });
 
 test('moved: Retry gets the moved line again, and the fake records each tap\'s write attempt once per press', async ({ page }) => {

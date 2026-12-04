@@ -213,7 +213,7 @@ const SERVER = process.env.SNOW_SERVER_REPO || path.join(ROOT, '..', 'snow-app-s
 if (!fs.existsSync(path.join(SERVER, 'Code.js'))) {
   throw new Error('es-coverage: no Code.js in ' + SERVER + ': set SNOW_SERVER_REPO to the snow-app-script checkout');
 }
-const SERVER_SKIP = { 'seed-data.js': 'customer seed data, never shown', 'seed.js': 'the one-off seeding job' };
+const SERVER_SKIP = { 'seed-data.js': 'customer seed data, never shown', 'seed.js': 'the one-off seeding job', 'movecheck.js': 'editor-run move checks: log lines only, never shown on a phone' };
 function serverFiles() {
   const phone = new Set(fs.readdirSync(LIB));
   return fs.readdirSync(SERVER).filter((f) => f.endsWith('.js') && !phone.has(f) && !SERVER_SKIP[f]).sort();

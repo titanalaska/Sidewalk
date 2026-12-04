@@ -128,3 +128,39 @@ test('in Spanish the card says it in Spanish and never "No se guardó"', async (
   await expect(page.locator('main p.muted')).toHaveText('No se pudo conectar con el servidor. Intenta de nuevo.');
   await expect(page.locator('body')).not.toContainText('No se guardó');
 });
+
+// 12/4/26, a storm night: Google swallowed about 1 call in 7 to the snow backend (logged "Failed, 0 s": the script never ran)
+// and the phone heard nothing back, so the Storm tab sat on each swallowed refresh for the full 45 s and asked again only on
+// the 20 s tick after that, about a minute later. Matt: "Build it now": a refresh gives up at 15 s and asks again.
+// Rules and paper work in test/load-retry.test.js. The page's own clock is driven here, so the 15 s is the app's, not a guess.
+test('a Storm tab refresh Google never answers is given up at 15 s and asked again, before the next 20 s tick', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-12-04T03:00:00-09:00') });
+  const calls = await openApp(page);
+  await expect(page.locator('nav [data-tab="sites"]')).toBeVisible();
+  // Registered last, so it is asked first: getShiftLog #1 is swallowed (never answered, never aborted here: the page gives up
+  // on it), #2 on is answered. Every other call falls back to openApp's fake. `at` = the page's clock when each went out.
+  const shifts = [];
+  await page.route(isSnow, async (route) => {
+    const body = JSON.parse(route.request().postData() || '{}');
+    if (body.action !== 'getShiftLog') return route.fallback();
+    shifts.push(await page.evaluate(() => Date.now()));
+    if (shifts.length === 1) return;
+    await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, version: VERSION, action: 'getShiftLog' }) });
+  });
+  await page.click('nav [data-tab="storm"]');
+  await expect.poll(() => shifts.length).toBe(1);
+  // 14 s on the page's clock: the first refresh is still being waited for, nothing asked again.
+  await page.clock.runFor(14000);
+  await page.waitForTimeout(300);
+  expect(shifts.length).toBe(1);
+  // Then a quarter second at a time, up to the minute mark the old code needed, until the second refresh goes out.
+  for (let k = 0; k < 184 && shifts.length < 2; k++) { await page.clock.runFor(250); await page.waitForTimeout(15); }
+  expect(shifts.length).toBe(2);
+  // On paper: given up at 15000, asked again 1500 later = 16500; under 20000, so it is the retry and not the 20 s tick.
+  const gap = shifts[1] - shifts[0];
+  expect(gap).toBeGreaterThanOrEqual(16500);
+  expect(gap).toBeLessThan(20000);
+  await expect(page.locator('body')).not.toContainText("Couldn't reach the server");
+  await expect(page.locator('body')).not.toContainText('Not saved');
+  expect(calls.errors).toEqual([]);
+});

@@ -6,7 +6,7 @@
 // MOVED_REASON is one bilingual string, sent as it is to every phone, Spanish or not.
 // This file changes no app file: it pins what today's phones do with that reply, which the move's design relies on.
 //
-// Worked on paper. The reply's version is moved-1, never the trello-1 this phone expects, so the "wrong action" guard in
+// Worked on paper. The reply's version is moved-1, never the label this phone expects, so the "wrong action" guard in
 // lib/api.js (which only judges a reply of the expected version) does not fire, versionMismatch is true, and code is 'moved',
 // which is not 'network': a read is not retried (SnowApi.read retries only code 'network') and a write is never re-sent.
 const { test, expect } = require('./no-real-weather.js');
@@ -14,9 +14,9 @@ const path = require('path');
 const url = require('url');
 
 const PAGE = url.pathToFileURL(path.resolve(__dirname, '..', 'index.html')).href;
-const { isSnow } = require('./snow-url.js');
+const { isSnow, EXPECTED_BACKEND } = require('./snow-url.js');
 const isInv = (u) => u.href.includes('AKfycbyudFaJ0dsSYMo');
-const LIVE = 'trello-1'; // lib/config.js EXPECTED_BACKEND, the label the fake answers before the switch
+const LIVE = EXPECTED_BACKEND; // read from lib/config.js: the label this phone expects, which the fake answers before the switch
 const MOVED_REASON = 'Shovel Command moved: close it all the way and open it again. / Shovel Command cambió de servidor. Ciérrala por completo y ábrela otra vez.';
 const STUB_GET = { ok: false, code: 'moved', version: 'moved-1', reason: MOVED_REASON };
 const stub = (body) => ({ ok: false, code: 'moved', version: 'moved-1', action: body.action || '', reason: MOVED_REASON });
@@ -32,7 +32,7 @@ const world = () => ({
     by_name: 'Alex Test', by_profile: 'P1', at: '2026-10-03T06:30:00.000-08:00', off_route: false, snowing_warned: false, undoes: null, batch: null }],
 });
 
-// The fake: answers like the live server (version trello-1) until `sw.moved` flips, then every POST answers the stub's exact reply.
+// The fake: answers like the live server (the label this phone expects) until `sw.moved` flips, then every POST answers the stub's exact reply.
 function fakeSnow(w, sw) {
   return (body) => {
     if (sw.moved) return sw.hiccup ? STUB_GET : stub(body);
@@ -115,7 +115,7 @@ test('moved: a tap after the switch says "Not saved: " + the moved line', async 
 });
 
 test("moved: a POST handed the stub's GET reply (Google's redirect hiccup) says Not saved, never saved", async ({ page }) => {
-  // On paper: the reply is STUB_GET, with no `action`. Its version is moved-1, not trello-1, so api.js's wrong-action guard
+  // On paper: the reply is STUB_GET, with no `action`. Its version is moved-1, not the label this phone expects, so api.js's wrong-action guard
   // (which judges only a reply of the expected version) lets it through as it is. Its ok is false and its code is 'moved', so the
   // tap is not saved and the row shows "Not saved: " + the reason. Were the GET body { ok: true, version: 'moved-1' } instead,
   // ok:true would count as saved.

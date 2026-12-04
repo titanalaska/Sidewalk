@@ -147,6 +147,9 @@ test('a Storm tab refresh Google never answers is given up at 15 s and asked aga
     if (shifts.length === 1) return;
     await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, version: VERSION, action: 'getShiftLog' }) });
   });
+  // From here the page's clock moves only when this test moves it (a running clock let real seconds leak into the gap, and a
+  // retry at 16.5 s could not be told from the 20 s tick: found by planting the old 10 s retry line, 12/4/26).
+  await page.clock.pauseAt(new Date('2026-12-04T03:05:00-09:00'));
   await page.click('nav [data-tab="storm"]');
   await expect.poll(() => shifts.length).toBe(1);
   // 14 s on the page's clock: the first refresh is still being waited for, nothing asked again.
@@ -156,10 +159,11 @@ test('a Storm tab refresh Google never answers is given up at 15 s and asked aga
   // Then a quarter second at a time, up to the minute mark the old code needed, until the second refresh goes out.
   for (let k = 0; k < 184 && shifts.length < 2; k++) { await page.clock.runFor(250); await page.waitForTimeout(15); }
   expect(shifts.length).toBe(2);
-  // On paper: given up at 15000, asked again 1500 later = 16500; under 20000, so it is the retry and not the 20 s tick.
+  // On paper: given up at 15000, asked again 1500 later = 16500 (a step or two of 250 ms later at most, while the page deals
+  // with the abort). The 20 s tick would be 20000 and the old code's next ask about 60000: both fail here.
   const gap = shifts[1] - shifts[0];
   expect(gap).toBeGreaterThanOrEqual(16500);
-  expect(gap).toBeLessThan(20000);
+  expect(gap).toBeLessThan(18000);
   await expect(page.locator('body')).not.toContainText("Couldn't reach the server");
   await expect(page.locator('body')).not.toContainText('Not saved');
   expect(calls.errors).toEqual([]);

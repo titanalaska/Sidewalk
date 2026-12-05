@@ -51,6 +51,7 @@ function fakeSnow(state) {
     if (body.action === 'getCrew') return { ok: true, crew: state.crew, ...v };
     if (body.action === 'getPost') return { ok: true, post: null, ...v };
     if (body.action === 'getHubKeys') {
+      if (state.failRead) return { ok: false, code: 'error', reason: 'Could not reach the server', ...v };
       if (me.name !== 'Matthew') return { ok: false, code: 'forbidden', reason: 'Only Matt can do that.', ...v };
       return { ok: true, keys: state.keys.map((k) => ({ ...k })), ...v };
     }
@@ -84,6 +85,7 @@ async function open(page, state, o = {}) {
   await page.route(isSnow, async (route) => {
     const body = JSON.parse(route.request().postData() || '{}');
     calls.push({ body });
+    if (state.gate && state.gate.action === body.action) await state.gate.promise;   // a reply held by the test
     await route.fulfill({ contentType: 'application/json', body: JSON.stringify(fake(body)) });
   });
   await page.route(isInv, (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ profiles: PROFILES }) }));
@@ -233,4 +235,86 @@ test('Spanish: every new line reads in Spanish', async ({ page }) => {
   await page.click('#hk_go');
   await expect(page.locator('#dlg')).toContainText('Cópiala ahora. No se mostrará otra vez.');
   await expect(page.locator('#hk_copy')).toHaveText('Copiar');
+});
+
+// ---- Final review (12/4/26): a make answered after its dialog was closed, and a cancel whose follow-up read fails. ----
+// Worked on paper. World: the two keys above. "Yard hub" is made; the fake's reply holds KEY once.
+const hold = (state, action) => { let go; state.gate = { action, promise: new Promise((r) => { go = r; }) }; return () => { state.gate = null; go(); }; };
+const keyLeaks = (page) => page.evaluate(() => {
+  const re = /hk_[0-9a-f]{64}/;
+  const inputs = Array.from(document.querySelectorAll('input, textarea')).some((i) => re.test(i.value || ''));
+  return { html: re.test(document.documentElement.outerHTML), text: re.test(document.body.innerText), inputs };
+});
+
+test('a make answered after Matt closed the dialog shows the key in a fresh dialog, once, and leaves nothing in the page', async ({ page }) => {
+  const state = world();
+  await open(page, state);
+  await page.click('#hk_make');
+  await page.fill('#hk_name', 'Yard hub');
+  const release = hold(state, 'makeHubKey');
+  await page.click('#hk_go');
+  await page.click('#dlgClose');                         // Cancel on the make form: the dialog closes while the make is out
+  await expect(page.locator('#dlg')).not.toBeVisible();
+  release();
+  // The reply opens a fresh dialog showing the key, with Copy and the one-time line.
+  await expect(page.locator('#dlg')).toBeVisible();
+  await expect(page.locator('#hk_key')).toHaveValue(KEY);
+  await expect(page.locator('#dlg')).toContainText("Copy it now. It won't be shown again.");
+  await expect(page.locator('#hk_copy')).toHaveText('Copy');
+  // The new key's row is on the list (the fake stamps it 12/3).
+  await expect(page.locator('#hubbox .hklist li').first()).toContainText('Yard hub · made 12/3');
+  await page.click('#dlgClose');
+  await expect(page.locator('#dlg')).not.toBeVisible();
+  expect(await keyLeaks(page)).toEqual({ html: false, text: false, inputs: false });
+});
+
+test('a make answered while ANOTHER dialog is open keeps the key out of the page and says so', async ({ page }) => {
+  const state = world();
+  await open(page, state);
+  await page.click('#hk_make');
+  await page.fill('#hk_name', 'Yard hub');
+  const release = hold(state, 'makeHubKey');
+  await page.click('#hk_go');
+  await page.click('#dlgClose');
+  await expect(page.locator('#dlg')).not.toBeVisible();
+  await page.click('[data-hkcancel="HK1"]');             // another dialog: Cancel key, asking about Plow office hub
+  await expect(page.locator('#hk_confirm')).toBeVisible();
+  release();
+  await expect(page.locator('#toast')).toHaveText('Key made but not shown: cancel it and make another');
+  // That other dialog is untouched, and the key is nowhere.
+  await expect(page.locator('#hk_confirm')).toBeVisible();
+  await expect(page.locator('#hk_key')).toHaveCount(0);
+  expect(await keyLeaks(page)).toEqual({ html: false, text: false, inputs: false });
+  await page.click('#hk_back');
+  await expect(page.locator('#dlg')).not.toBeVisible();
+  // The new key's row shows, so Matt can cancel it and make another.
+  await expect(page.locator('#hubbox .hklist li').first()).toContainText('Yard hub · made 12/3');
+  expect(await keyLeaks(page)).toEqual({ html: false, text: false, inputs: false });
+});
+
+test('a cancel whose follow-up read fails still moves the row to Cancelled', async ({ page }) => {
+  const state = world();
+  const calls = await open(page, state);
+  await expect(page.locator('#hk_cancelled summary')).toHaveText('Cancelled (1)');
+  state.failRead = true;                                  // the read after the cancel will be refused
+  await page.click('[data-hkcancel="HK1"]');
+  await page.click('#hk_confirm');
+  await expect(page.locator('#dlg')).not.toBeVisible();
+  // Worked on paper: HK1 was the one live row, so the live list is empty and the closed list holds HK1 and HK2 = Cancelled (2).
+  await expect(page.locator('#hk_cancelled summary')).toHaveText('Cancelled (2)');
+  await expect(page.locator('[data-hkcancel]')).toHaveCount(0);   // no live row is left to cancel
+  expect(callsOf(calls, 'getHubKeys').length).toBeGreaterThanOrEqual(2);   // the reload was tried, and failed
+});
+
+test('Spanish: the key-made-but-not-shown line reads in Spanish', async ({ page }) => {
+  const state = world();
+  await open(page, state, { lang: 'es' });
+  await page.click('#hk_make');
+  await page.fill('#hk_name', 'Yard hub');
+  const release = hold(state, 'makeHubKey');
+  await page.click('#hk_go');
+  await page.click('#dlgClose');
+  await page.click('[data-hkcancel="HK1"]');
+  release();
+  await expect(page.locator('#toast')).toHaveText('Clave creada pero no mostrada: cancélala y crea otra');
 });

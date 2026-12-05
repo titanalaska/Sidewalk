@@ -21,7 +21,7 @@ const SnowPoints = require('../lib/points.js');
 const PAGE = url.pathToFileURL(path.resolve(__dirname, '..', 'index.html')).href;
 const { isSnow } = require('./snow-url.js');
 const isInv = (u) => u.href.includes('AKfycbyudFaJ0dsSYMo');
-const VERSION = 'hubkeys-1'; // lib/config.js EXPECTED_BACKEND
+const VERSION = 'titancopy-1'; // lib/config.js EXPECTED_BACKEND
 const NO_SIGNAL = "Couldn't reach the server. Not saved, try again.";
 const STALE = 'Someone changed this since you opened it. Reload and try again.';
 

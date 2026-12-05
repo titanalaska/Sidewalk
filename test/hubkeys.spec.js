@@ -22,7 +22,7 @@ const url = require('url');
 const PAGE = url.pathToFileURL(path.resolve(__dirname, '..', 'index.html')).href;
 const { isSnow } = require('./snow-url.js');
 const isInv = (u) => u.href.includes('AKfycbyudFaJ0dsSYMo');
-const VERSION = 'hubkeys-1'; // lib/config.js EXPECTED_BACKEND
+const VERSION = 'titancopy-1'; // lib/config.js EXPECTED_BACKEND
 const PROFILES = [{ id: 1, name: 'Matthew', status: 'approved', hasPin: true }];
 const KEY = 'hk_' + 'ab12cd34'.repeat(8); // a made-up key: 'hk_' + 64 hex
 const loc = (mo, d, h, mi) => new Date(2026, mo - 1, d, h, mi, 0).toISOString();

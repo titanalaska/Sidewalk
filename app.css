@@ -579,6 +579,8 @@ header #who{flex:1 1 auto;min-width:0;text-align:left}
 /* Route sheets to Trello (12/1/26): the storm panel's Trello block and the Send window. */
 .trelloblock{margin-top:10px;padding-top:8px;border-top:1px solid var(--line)}
 .trelloblock h3{margin:0 0 2px;font-size:15px}
+#titanline{margin-top:8px}
+.titanline{overflow-wrap:anywhere;margin-top:2px}
 .tr-row{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;padding:6px 0;min-width:0}
 .tr-row .tr-label{font-weight:700}
 .tr-row .tr-name{overflow-wrap:anywhere}

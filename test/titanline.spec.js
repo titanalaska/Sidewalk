@@ -146,3 +146,40 @@ test('Spanish line for an ES admin; the file name is left as it is', async ({ pa
   await page.clock.runFor(21000);
   await expect(line(page)).toHaveText('La copia a Titan no está configurada.');
 });
+
+// Final fix wave (12/5/26). The phone's clock is 12/5 10:00 PM (CLOCK). R35: a time from another day carries its date, the route
+// sheet's "12/3 9:05 PM"; tonight's stays "9:05 PM". R34: a waiting line with no count to say drops the count.
+test('a time from another day carries its date; today\'s stays time only; no count drops the count', async ({ page }) => {
+  const w = world({ titan: { ...WAITING, since: at('03', '21:05:00'), waiting: 2 } });
+  const errors = await open(page, w);
+  await expect(line(page)).toHaveText('Titan copy: 2 PDFs waiting since 12/3 9:05 PM. Trying again every 15 min.');
+  w.titan = { ...WAITING, since: at('05', '21:05:00'), waiting: 2 };
+  await page.clock.runFor(21000);
+  await expect(line(page)).toHaveText('Titan copy: 2 PDFs waiting since 9:05 PM. Trying again every 15 min.');
+  w.titan = { state: 'signin', since: at('04', '01:05:00'), waiting: 0, skipped: [], at: null };
+  await page.clock.runFor(21000);
+  await expect(line(page)).toHaveText('Titan copy stopped at 12/4 1:05 AM: Matt signs in to Microsoft again.');
+  w.titan = { state: 'denied', since: at('03', '21:05:00'), waiting: 2, skipped: [], at: null };
+  await page.clock.runFor(21000);
+  await expect(line(page)).toHaveText('Titan copy refused at 12/3 9:05 PM: Fieldops cannot write to the Snow folder.');
+  // No count (0, or none at all): the count goes, the time stays.
+  w.titan = { ...WAITING, since: at('05', '21:05:00'), waiting: 0 };
+  await page.clock.runFor(21000);
+  await expect(line(page)).toHaveText('Titan copy: waiting since 9:05 PM. Trying again every 15 min.');
+  w.titan = { state: 'waiting', since: at('03', '21:05:00'), skipped: [], at: null };
+  await page.clock.runFor(21000);
+  await expect(line(page)).toHaveText('Titan copy: waiting since 12/3 9:05 PM. Trying again every 15 min.');
+  expect(errors).toEqual([]);
+});
+
+test('Spanish: the date form and the line with no count', async ({ page }) => {
+  const w = world({ titan: { ...WAITING, since: at('03', '21:05:00'), waiting: 0 } });
+  await open(page, w, { es: true });
+  await expect(line(page)).toHaveText('Copia a Titan: esperando desde el 12/3 a las 9:05 PM. Se vuelve a intentar cada 15 min.');
+  w.titan = { state: 'signin', since: at('04', '01:05:00'), waiting: 0, skipped: [], at: null };
+  await page.clock.runFor(21000);
+  await expect(line(page)).toHaveText('La copia a Titan se detuvo el 12/4 a la 1:05 AM: Matt tiene que iniciar sesión en Microsoft otra vez.');
+  w.titan = { ...WAITING, since: at('05', '21:05:00'), waiting: 3 };
+  await page.clock.runFor(21000);
+  await expect(line(page)).toHaveText('Copia a Titan: 3 PDF esperando desde las 9:05 PM. Se vuelve a intentar cada 15 min.');
+});

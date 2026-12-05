@@ -272,18 +272,19 @@ const NOT_SHOWN = {
   'KB in': 'trelloSelfTest\'s log line (the editor)',
   'OVER 30 s: switch to the background job before shipping': 'trelloSelfTest\'s log line (the editor)',
   'TRELLO SELF TEST FAILED: The PDF took over 30 s.': 'trelloSelfTest\'s log line (the editor)',
-  // Titan copy (12/3/26, server titancopy.js + Code.js): Titan copy's reason, kept in the TitanCopies tab's error column for Matt; the poll sends a phone only the file names (titanState_), so never shown
+  // Titan copy (12/3/26, server titancopy.js + Code.js): Titan copy's reason, kept in the TitanCopies tab's error column for Matt; the poll sends a phone only the file names (titanState_), so never shown.
+  // Two other kinds sit among them (12/5/26): Google Drive's own error text that Code.js matches, and titanSelfTest's editor log words.
   'The Drive file is in the trash': 'Titan copy reason (TitanCopies tab only, never sent to a phone)',
-  'No item with the given ID': 'Titan copy reason (TitanCopies tab only, never sent to a phone)',
+  'No item with the given ID': 'Google Drive\'s own error text, which Code.js titanCopyRun_ matches to write its reason The Drive file is gone; never stored or shown',
   'The Drive file is gone': 'Titan copy reason (TitanCopies tab only, never sent to a phone)',
   'Google Drive did not answer': 'Titan copy reason (TitanCopies tab only, never sent to a phone)',
   'No storm date': 'Titan copy reason (TitanCopies tab only, never sent to a phone)',
   'SharePoint refused it (HTTP': 'Titan copy reason (TitanCopies tab only, never sent to a phone)',
   'No answer': 'Titan copy reason (TitanCopies tab only, never sent to a phone)',
-  'sign-in is needed: run titanSignIn': 'Titan copy reason (TitanCopies tab only, never sent to a phone)',
-  'Microsoft did not answer: try again': 'Titan copy reason (TitanCopies tab only, never sent to a phone)',
-  'the script is busy: try again': 'Titan copy reason (TitanCopies tab only, never sent to a phone)',
-  'Microsoft refused the refresh': 'Titan copy reason (TitanCopies tab only, never sent to a phone)',
+  // titanSelfTest's own words (Code.js), read by Matt in the Apps Script editor log; not reasons: never stored or sent to a phone.
+  'sign-in is needed: run titanSignIn': 'titanSelfTest\'s log words (the editor); never stored or sent to a phone',
+  'Microsoft did not answer: try again': 'titanSelfTest\'s log words (the editor); never stored or sent to a phone',
+  'Microsoft refused the refresh': 'titanSelfTest\'s log words (the editor); never stored or sent to a phone',
   'The name is empty.': 'Titan copy reason (TitanCopies tab only, never sent to a phone)',
   'The name is longer than 255 characters.': 'Titan copy reason (TitanCopies tab only, never sent to a phone)',
   'The name has a': 'Titan copy reason (TitanCopies tab only, never sent to a phone)',

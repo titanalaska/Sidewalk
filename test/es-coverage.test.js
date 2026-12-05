@@ -243,6 +243,10 @@ const NOT_SHOWN = {
   'Snow Route Sheets': 'the Drive folder\'s name (Code.js SHEETS_FOLDER)',
   // Spanish everywhere, Ship 2: translate's refusals (Code.js translate_). lib/estyped.js never shows a server reason: a failed ask
   // stays quiet and the English stays on screen.
+  // Hub keys (12/4/26): the three replies only a hub's key can bring. A phone never sends a hub key, so none is ever shown on one.
+  'Send a hub key or a sign-in, not both.': 'a hub reads it, never a phone',
+  'This hub key does not work. Ask Matt for a new one.': 'a hub reads it, never a phone',
+  'A hub key can only read.': 'a hub reads it, never a phone',
   'Pick es or en': 'translate\'s refusal of a bad language; never shown (lib/estyped.js asks quietly)',
   'Too many lines at once': 'translate\'s refusal above 50 lines; never shown (lib/estyped.js sends at most CrewTyped.BATCH)',
   'Crew times': 'the head of a Crew times PDF\'s file name in Drive',
@@ -460,6 +464,7 @@ const BUILT = {
   'Getting map': ['Getting map 2 of 7 ready…', 'Preparando el mapa 2 de 7…'],
   'corners that are not saved.': ['Save or Cancel this zone first. It has 5 corners that are not saved.', 'Guarda o cancela esta zona primero. Tiene 5 esquinas sin guardar.'],
   'Archived zones (0)': ['Archived zones (0)', 'Zonas archivadas (0)'],
+  'Cancelled (': ['Cancelled (2)', 'Canceladas (2)'],   // Hub keys (12/4/26)
   'Archived zones (': ['Archived zones (2)', 'Zonas archivadas (2)'],
   'snow pile': ['3 walks · 1 snow pile to add', '3 recorridos · 1 montón de nieve por agregar'],
   'km away': ['1.4 km away · 1 walk', 'a 1.4 km · 1 recorrido'],
@@ -492,6 +497,13 @@ const BUILT = {
   'A unit list is': ['A unit list is 60 characters at most', 'Una lista de unidades puede tener 60 caracteres como máximo'],
   'Too many corners (': ['Too many corners (412); the most a zone can hold is 400', 'Demasiadas esquinas (412); una zona puede tener como máximo 400'],
   '); the most a zone can hold is': ['Too many corners (412); the most a zone can hold is 400', 'Demasiadas esquinas (412); una zona puede tener como máximo 400'],
+  // Hub keys (12/4/26, shell 100): the rows' own pieces (lib/hubkeysui.js restText / lastUsed build one line from them, and the Spanish rule
+  // in lib/es.js reads the whole line) and makeHubKey's long-name refusal.
+  'min ago': ['· made 12/2 · last used 5 min ago · 3 calls today', '· creada 12/2 · último uso hace 5 min · 3 llamadas hoy'],
+  '· last used': ['· made 12/2 · last used never · 0 calls today', '· creada 12/2 · último uso nunca · 0 llamadas hoy'],
+  'call today': ['· made 12/2 · last used never · 1 call today', '· creada 12/2 · último uso nunca · 1 llamada hoy'],
+  'calls today': ['· made 12/2 · last used never · 0 calls today', '· creada 12/2 · último uso nunca · 0 llamadas hoy'],
+  'A key name is': ['A key name is 40 characters at most', 'Un nombre de clave puede tener 40 caracteres como máximo'],
   'Your line is': ['Your line is 40 characters at most', 'Tu frase puede tener 40 caracteres como máximo'],
   'characters at most': ['Phone is 30 characters at most', 'El teléfono puede tener 30 caracteres como máximo'],  // Task 5 (11/25/26): the Board, its toasts (names in spans of their own: lib/app.js holdNames) and its warnings.
   'Trucks for': ['Trucks for Night of 12/4', 'Camionetas de Noche del 12/4'],
@@ -659,6 +671,7 @@ const BUILT_SITES = {
   'Getting map': ['lib/app.js printRouteMaps'],
   'corners that are not saved.': ['lib/mapedit.js unsavedWork'],
   'Archived zones (0)': ['lib/mapedit.js start'],
+  'Cancelled (': ['lib/hubkeysui.js boxHtml'],
   'Archived zones (': ['lib/mapedit.js renderArchived'],
   'snow pile': ['lib/mapedit.js walksAndPiles'],
   'km away': ['lib/mapedit.js away'],
@@ -690,8 +703,13 @@ const BUILT_SITES = {
   'A unit list is': ['server/roster.js (top)'],
   'Too many corners (': ['server/roster.js (top)'],
   '); the most a zone can hold is': ['server/roster.js (top)'],
+  'min ago': ['lib/hubkeysui.js lastUsed'],
+  '· last used': ['lib/hubkeysui.js restText'],
+  'call today': ['lib/hubkeysui.js restText'],
+  'calls today': ['lib/hubkeysui.js restText'],
+  'A key name is': ['server/hubkeys.js (top)'],
   'Your line is': ['server/roster.js (top)'],
-  'characters at most': ['server/roster.js (top)'],
+  'characters at most': ['server/roster.js (top)', 'server/hubkeys.js (top)'],
   'Trucks for': ['lib/boardui.js renderBoard'],
   'Take': ['lib/boardui.js clearAsk'],
   'Took': ['lib/boardui.js clearGo'],
@@ -766,6 +784,8 @@ const BUILT_ROWS = {
   'Shift not saved': { file: 'lib/shiftlogui.js', head: 'Shift', tail: 'not saved:' },
   // snow-app-script roster.js lineErrs: 'Your line is ' + LINE_MAX + ' characters at most' (LINE_MAX = 40)
   'Your line is 40 characters at most': { file: 'server/roster.js', head: 'Your line is', tail: 'characters at most' },
+  // snow-app-script hubkeys.js: 'A key name is ' + HUB_NAME_MAX + ' characters at most' (HUB_NAME_MAX = 40)
+  'A key name is 40 characters at most': { file: 'server/hubkeys.js', head: 'A key name is', tail: 'characters at most' },
   // lib/rosterui.js decide: (p ? p.name : 'They') + ' can sign in now'
   'They can sign in now': { file: 'lib/rosterui.js', head: 'They', tail: 'can sign in now' },
 };
@@ -920,6 +940,8 @@ const KEEP_EN = new Set(['Shovel', 'Command', 'Titan', 'Inventory', 'Bobcat', 'S
   'fieldops', 'Todd', 'token', 'Operations',   // the Titan account on the Trello board, the person who adds members, and Trello's own word
   // for the token Matt makes: the server's Trello sentences keep them as written (12/1/26); Operations, the word the app looks
   // for in a card's name, quoted in the one-card sentence (Matt 12/1/26, "Ask which card")
+  // Hub keys (12/4/26): 'hub' is what Matt calls a manager's dashboard, kept as he says it; Plow is the product name in the placeholder's example
+  'hub', 'Plow',
   'bobcat', 'snowrator', 'sweepster']);   // the brand names as the server's checks write them, lower case   // the server's shift-id and time formats, quoted as they are typed (night-AAAA-MM-DD)   // Bootprint and its address   // BuilderTrend's own field names, kept beside the Spanish ("Entrada (Time In)", "Daily Log")   // app: "la app" is Spanish too; Anchorage a place; YYYY a date pattern
 // Whole names kept as written, taken out before the word check, so their words stay checked everywhere else ("Snow" alone is
 // Spanish on every other screen): the Trello board's name (12/1/26).

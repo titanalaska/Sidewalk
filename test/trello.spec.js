@@ -28,7 +28,7 @@ const zone = (id, site) => ({ id, site_id: site, name: 'Walk ' + id, type: 'side
 const logRow = (seq, zoneId, siteId, shift, atStr, state) => ({ id: 'L-' + seq, seq, storm_id: 'ST-9', shift_id: shift, site_id: siteId, zone_id: zoneId,
   state, note: '', by_key: 'C01', by_name: 'Alex Test', at: atStr, off_route: false, snowing_warned: false, undoes: null, batch: null });
 const sentRow = (seq, shift, over) => Object.assign({ id: 'T-' + seq, seq, storm_id: 'ST-9', shift_id: shift, send_id: 'old-send-' + seq, status: 'sent',
-  at: at('29', '07:02:00'), by_name: 'Ben Aumavae', card_name: '11.28.2026 Saturday Night Operations', file_name: 'x.pdf', why: '', reason: '',
+  at: at('29', '07:02:00'), by_name: 'Ben Ashford', card_name: '11.28.2026 Saturday Night Operations', file_name: 'x.pdf', why: '', reason: '',
   updated: false, log_seq: 5, visit_seq: 0, truck_seq: 0, post_at: '' }, over || {});
 
 // The preview the fake server hands back for any shift: one page, two lines (codes; the phone words them).
@@ -154,12 +154,12 @@ test('block: an open storm offers only the shifts that are over', async ({ page 
   await expect(row(page, N28)).toHaveCount(1);
 });
 
-test('block: Sent 7:02 AM by Ben Aumavae has no View button; Changed since sent has one', async ({ page }) => {
+test('block: Sent 7:02 AM by Ben Ashford has no View button; Changed since sent has one', async ({ page }) => {
   // Night 11/28 sent with log_seq 5 (nothing newer: Sent); day 11/29 sent with log_seq 2... its own Log row seq 5 is newer: Changed.
   const w = world({ trello: [sentRow(1, N28), sentRow(2, D29, { log_seq: 2, at: at('29', '15:10:00'), by_name: 'Jeremi Anderson' })] });
   await open(page, w);
   await expect(row(page, N28).locator('.tr-state')).toHaveText('Sent 7:02 AM by');
-  await expect(row(page, N28).locator('.tr-name')).toHaveText('Ben Aumavae');
+  await expect(row(page, N28).locator('.tr-name')).toHaveText('Ben Ashford');
   await expect(row(page, N28).locator('.tr-name')).toHaveAttribute('data-no-es', '');
   await expect(row(page, N28).locator('[data-trelloopen]')).toHaveCount(0);
   await expect(row(page, D29).locator('.tr-state')).toHaveText('Changed since sent');
@@ -360,7 +360,7 @@ const WHYS = [
   ['trello_down', "Trello didn't answer. Try again in a minute."],
   ['trello_error', 'Trello said no (error 400). Try again; if it keeps happening, tell Matt.'],
   ['comment_failed', "Sheets are on the card; the billing comment didn't post. Send again to post it."],
-  ['sending', 'Ben Aumavae is sending these now.'],
+  ['sending', 'Ben Ashford is sending these now.'],
   ['unchanged', 'Already sent, nothing changed.'],
 ];
 for (const [why, words] of WHYS) {
@@ -395,7 +395,7 @@ test('send: the reply after the window closed draws nothing', async ({ page }) =
 });
 
 test('320 px: the block\'s rows and the window\'s buttons fit, no sideways scroll', async ({ page }) => {
-  const w = world({ trello: [sentRow(1, N28, { by_name: 'Benjamin Aumavae-Longername' })] });
+  const w = world({ trello: [sentRow(1, N28, { by_name: 'Benjamin Ashford-Longername' })] });
   w.sendReply = () => ({ ok: false, code: 'trello', why: 'two_cards', reason: 'Two Trello cards could be Night of 11/28. Tap the right one:',
     cards: [{ id: 'KA', name: '11.28.2026 Saturday Night Operations and Sanding Report' }, { id: 'KB', name: '11/28/26 Night Operations Report' }] });
   await open(page, w);
@@ -469,7 +469,7 @@ test('Spanish: the block and the reminder read in Spanish; a person\'s name and 
     reason: 'No Trello card for Day of 11/29. Make the card (11.29.2026 Sunday Day Operations), then Send again.' });
   const errors = await open(page, world({ trello: [sentRow(1, N28), failed] }), { es: true });
   await expect(row(page, N28).locator('.tr-state')).toHaveText('Enviadas a las 7:02 AM por');
-  await expect(row(page, N28).locator('.tr-name')).toHaveText('Ben Aumavae');
+  await expect(row(page, N28).locator('.tr-name')).toHaveText('Ben Ashford');
   await expect(row(page, D29).locator('.tr-state')).toHaveText('Sin enviar:');
   await expect(row(page, D29).locator('.tr-why')).toHaveText(
     'No hay tarjeta de Trello para Día del 11/29. Haz la tarjeta (11.29.2026 Sunday Day Operations) y luego envía de nuevo.');
@@ -501,7 +501,7 @@ test('send: a lost answer after a failed try never shows the old failure; only t
   w.abortNext = true;
   await page.locator('[data-trellocard="KA"]').click();
   await expect(page.locator('#tr_msg')).toHaveText('No answer yet. Checking…');
-  w.trello.push(sentRow(21, D29, { send_id: 'other-send-21', at: STAMP, by_name: 'Ben Aumavae' }));
+  w.trello.push(sentRow(21, D29, { send_id: 'other-send-21', at: STAMP, by_name: 'Ben Ashford' }));
   await page.clock.runFor(60000);
   await expect(row(page, D29).locator('.tr-state')).toHaveText('Sent 4:00 PM by');
   await expect(page.locator('#tr_msg')).toHaveText('No answer yet. Checking…');

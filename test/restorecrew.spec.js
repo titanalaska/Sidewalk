@@ -1,6 +1,6 @@
 // Restore a crew card (restoreCrew, 11/27/26), on the phone, on the real page over file://.
 //
-// Matt 11/27/26: "I need to unarchive Chad Lowry", and the app had no way back (it was done by hand in the Crew tab).
+// Matt 11/27/26: "I need to unarchive" a crew member, and the app had no way back (it was done by hand in the Crew tab).
 // Matt's Roster (Crew, then Roster on the switch) now ends with a closed "Archived (n)" list shaped like the Sites and Routes
 // ones (test/restore.spec.js): one line per archived card, A to Z, its phone beside the name, a waiting card marked
 // "Waiting to be added", and a Restore button. A tap sends { action: restoreCrew, id, rev } and nothing else; the server
@@ -9,11 +9,11 @@
 //
 // The world, worked on paper. Crew (made-up names only):
 //   C01 Alex Test    live, rev 1         C03 Jordan Demo  live, rev 1, sign-in 3
-//   C21 Chad Lowry   ARCHIVED, rev 5, phone 555-0121
+//   C21 Casey Lyman   ARCHIVED, rev 5, phone 555-0121
 //   C22 Pat Waiting  ARCHIVED, rev 2, a waiting card (pending), phone 555-0122
 //   C23 Sam Twice    ARCHIVED, rev 3, sign-in 3 = Jordan's: the server refuses to bring it back (one sign-in, one card)
-// The Crew grid: Alex Test, Jordan Demo (2). Archived, A to Z: Chad Lowry, Pat Waiting, Sam Twice (3). The fixture holds them
-// in another order (Sam, Pat, Chad, with a live card between), so the list's own sort is what the tests see.
+// The Crew grid: Alex Test, Jordan Demo (2). Archived, A to Z: Casey Lyman, Pat Waiting, Sam Twice (3). The fixture holds them
+// in another order (Sam, Pat, Casey, with a live card between), so the list's own sort is what the tests see.
 //
 // This file has its own small fake of the backend (a spec file exports nothing). It answers like the real server and no
 // better: every POST reply carries `action`; Matt's bootstrap carries every card, archived ones too; a stale rev is a
@@ -39,7 +39,7 @@ const world = () => ({
     person('C23', 'Sam Twice', { rev: 3, archived: true, phone: '555-0123', profile_id: '3' }),
     person('C22', 'Pat Waiting', { rev: 2, archived: true, pending: true, phone: '555-0122', photo_thumb: PNG, profile_id: '5' }),
     person('C03', 'Jordan Demo', { phone: '555-0103', profile_id: '3' }),
-    person('C21', 'Chad Lowry', { rev: 5, archived: true, phone: '555-0121', photo_thumb: PNG, profile_id: '4' }),
+    person('C21', 'Casey Lyman', { rev: 5, archived: true, phone: '555-0121', photo_thumb: PNG, profile_id: '4' }),
   ],
   sites: [], routes: [], zones: [], moves: [],
 });
@@ -101,7 +101,7 @@ const gridNames = (page) => page.locator('#roster_list .tile .tile-name').allInn
 const archNames = (page) => page.locator('#archivedCrew .archlist li [data-no-es]:first-child').allInnerTexts();
 const isOpen = (page) => page.locator('#archivedCrew').evaluate((el) => el.open);
 
-test('Matt\'s Roster ends with Archived (3), closed, A to Z; Restore sends exactly the id and rev, and Chad is on the crew again', async ({ page }) => {
+test('Matt\'s Roster ends with Archived (3), closed, A to Z; Restore sends exactly the id and rev, and Casey is on the crew again', async ({ page }) => {
   const state = world();
   const calls = await openRoster(page, state);
   // The grid has the live cards only; the Archived list is the last thing on the screen, under the grid, and closed.
@@ -114,15 +114,15 @@ test('Matt\'s Roster ends with Archived (3), closed, A to Z; Restore sends exact
   expect(kids.indexOf('roster_list')).toBeLessThan(kids.indexOf('archivedCrew'));
 
   await page.click('#archivedCrew summary');
-  expect(await archNames(page)).toEqual(['Chad Lowry', 'Pat Waiting', 'Sam Twice']);
-  const chadRow = page.locator('#archivedCrew li', { has: page.locator('[data-restore="crew:C21"]') });
-  await expect(chadRow).toContainText('555-0121');
-  await expect(chadRow).not.toContainText('Waiting to be added');
+  expect(await archNames(page)).toEqual(['Casey Lyman', 'Pat Waiting', 'Sam Twice']);
+  const caseyRow = page.locator('#archivedCrew li', { has: page.locator('[data-restore="crew:C21"]') });
+  await expect(caseyRow).toContainText('555-0121');
+  await expect(caseyRow).not.toContainText('Waiting to be added');
   await expect(page.locator('#archivedCrew li', { has: page.locator('[data-restore="crew:C22"]') })).toContainText('Waiting to be added');
 
   await page.click('#archivedCrew [data-restore="crew:C21"]');
-  // Chad joins the grid in name order, and the Crew bar counts him.
-  await expect.poll(() => gridNames(page)).toEqual(['Alex Test', 'Chad Lowry', 'Jordan Demo']);
+  // Casey joins the grid in name order, and the Crew bar counts him.
+  await expect.poll(() => gridNames(page)).toEqual(['Alex Test', 'Casey Lyman', 'Jordan Demo']);
   await expect(page.locator('#roster_list .grp-count')).toHaveText('3');
   await expect(page.locator('#roster_list .tile[data-open="C21"]')).toBeVisible();
   await expect(page.locator('#toast')).toHaveText('Restored');
@@ -187,7 +187,7 @@ test('a stale rev is a conflict: the phone reads the newest copy, and the retry 
   await expect(page.locator('#archivedCrew summary')).toHaveText('Archived (3)');
   expect(await isOpen(page)).toBe(true);
   await page.click('#archivedCrew [data-restore="crew:C21"]');
-  await expect.poll(() => gridNames(page)).toEqual(['Alex Test', 'Chad Lowry', 'Jordan Demo']);
+  await expect.poll(() => gridNames(page)).toEqual(['Alex Test', 'Casey Lyman', 'Jordan Demo']);
   expect(callsOf(calls, 'restoreCrew').map((c) => c.body.rev)).toEqual([5, 7]);
 });
 
@@ -210,11 +210,11 @@ test('everyone archived: "No crew yet." and the Archived list under it, so the w
 
 test('a search narrows the grid only: an archived card is never a search result, and the Archived list stays under it', async ({ page }) => {
   await openRoster(page, world());
-  await page.fill('#roster_q', 'chad');
+  await page.fill('#roster_q', 'casey');
   await expect(page.locator('#roster_list')).toContainText('No one matches');
   await expect(page.locator('#archivedCrew summary')).toHaveText('Archived (3)');
   await page.click('#archivedCrew summary');
-  expect(await archNames(page)).toEqual(['Chad Lowry', 'Pat Waiting', 'Sam Twice']);
+  expect(await archNames(page)).toEqual(['Casey Lyman', 'Pat Waiting', 'Sam Twice']);
 });
 
 test('Spanish: the list and its button read Spanish, the names stay as typed', async ({ page }) => {
@@ -223,12 +223,12 @@ test('Spanish: the list and its button read Spanish, the names stay as typed', a
   await page.click('#archivedCrew summary');
   await expect(page.locator('#archivedCrew [data-restore="crew:C21"]')).toHaveText('Restaurar');
   await expect(page.locator('#archivedCrew li', { has: page.locator('[data-restore="crew:C22"]') })).toContainText('Esperando que lo agreguen');
-  expect(await archNames(page)).toEqual(['Chad Lowry', 'Pat Waiting', 'Sam Twice']);
+  expect(await archNames(page)).toEqual(['Casey Lyman', 'Pat Waiting', 'Sam Twice']);
 });
 
 test('at 320 px every archived line fits: no sideways scroll, each Restore button whole on the screen', async ({ page }) => {
   const state = world();
-  state.crew.find((c) => c.id === 'C21').name = 'Christopher Alexander Lowry-Montgomery';
+  state.crew.find((c) => c.id === 'C21').name = 'Christopher Alexander Lyman-Montgomery';
   await openRoster(page, state, { width: 320 });
   await page.click('#archivedCrew summary');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);

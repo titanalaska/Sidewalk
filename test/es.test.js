@@ -352,8 +352,8 @@ test('machine lines: the line-numbered refusals keep the brand name and N', () =
 
 test('machine lines: the duplicate refusals keep the name, the unit and the brand name', () => {
   const cases = {
-    'Loki Haskins is on BC5 twice': 'Loki Haskins está en BC5 dos veces',
-    'Loki Haskins is on two Bobcats with no unit: pick the units': 'Loki Haskins está en dos Bobcats sin unidad: elige las unidades',
+    'Lars Hartley is on BC5 twice': 'Lars Hartley está en BC5 dos veces',
+    'Lars Hartley is on two Bobcats with no unit: pick the units': 'Lars Hartley está en dos Bobcats sin unidad: elige las unidades',
     'Jordan Demo is on two Snowrators with no unit: pick the units': 'Jordan Demo está en dos Snowrators sin unidad: elige las unidades',
   };
   for (const [en, es] of Object.entries(cases)) assert.equal(Es.translateString(en), es, en);
@@ -427,8 +427,8 @@ test('machine lines: the Unit pick marks this site\'s units "(este sitio)", the 
 
 test('machine lines: the Save guard notice, Save anyway, and the self-replaced note', () => {
   // The notice's text nodes, split around the saver's name, the machine (brand + unit) and the operator, all data-no-es:
-  //   "Saving replaces " [Ben Bravo] "'s " [Bobcat BC5] " Snowblower line for " [Loki Haskins] " (40 min). Add it here too if they ran it."
-  // Spanish, same order: "Al guardar se reemplaza la línea de Ben Bravo: Bobcat BC5 Soplador de nieve para Loki Haskins (40 min).
+  //   "Saving replaces " [Ben Bravo] "'s " [Bobcat BC5] " Snowblower line for " [Lars Hartley] " (40 min). Add it here too if they ran it."
+  // Spanish, same order: "Al guardar se reemplaza la línea de Ben Bravo: Bobcat BC5 Soplador de nieve para Lars Hartley (40 min).
   // Agrégala aquí también si la operó." A Snowrator has no attachment: " line for " -> " para ".
   const cases = {
     'Saving replaces ': 'Al guardar se reemplaza la línea de ',
@@ -963,7 +963,7 @@ test('route sheets to Trello (12/1/26, drafts): the block, the window, the remin
     ['Two Trello cards could be Day of 11/29. Tap the right one:', 'Dos tarjetas de Trello podrían ser Día del 11/29. Toca la correcta:'],
     ["One Trello card could be Day of 11/29, but it doesn't say Operations. Tap it if it's the right one:",
       'Una tarjeta de Trello podría ser Día del 11/29, pero no dice Operations. Tócala si es la correcta:'],
-    ['Ben Aumavae is sending these now.', 'Ben Aumavae está enviando estas hojas ahora.'],
+    ['Ben Ashford is sending these now.', 'Ben Ashford está enviando estas hojas ahora.'],
     ["The sheets are on the card, but the app couldn't record that. Send again after 6 minutes.",
       'Las hojas están en la tarjeta, pero la app no pudo registrarlo. Envía de nuevo después de 6 minutos.'],
     ['Something went wrong sending the sheets. Try again; if it keeps happening, tell Matt.',

@@ -5,7 +5,7 @@
 //
 // The world, worked on paper (clock 7:30 AM 10/3, so the shift is night-2026-10-02; storm ST-1 open):
 //   crew:  C01 Alex Test (lead)  C02 Aaron Able  C03 Jordan Demo  C04 Pat Quit  C05 Ben Bravo  C07 Zed Zander
-//          C22 Loki Haskins  C23 Jake Moss; Matt signs in as admin, named Matthew (key 'admin', not on the roster)
+//          C22 Lars Hartley  C23 Jake Moss; Matt signs in as admin, named Matthew (key 'admin', not on the roster)
 //   post:  night-2026-10-02, route R1 (site S1): lead C01, member C03   -> tonight's people for S1, in that order
 //   units: S1 bobcat "BC5, BT13", snowrator "Snowrator 1"; S2 bobcat "BC7"; S3 bobcat "bc5 , AA1"
 const { test, expect } = require('./no-real-weather.js');
@@ -25,7 +25,7 @@ function world() {
   return {
     crew: [{ id: 'C01', name: 'Alex Test', is_lead: true, rev: 1 }, { id: 'C02', name: 'Aaron Able', rev: 1 }, { id: 'C03', name: 'Jordan Demo', rev: 1 },
       { id: 'C04', name: 'Pat Quit', rev: 1 }, { id: 'C05', name: 'Ben Bravo', rev: 1 }, { id: 'C07', name: 'Zed Zander', rev: 1 },
-      { id: 'C22', name: 'Loki Haskins', rev: 1 }, { id: 'C23', name: 'Jake Moss', rev: 1 }],
+      { id: 'C22', name: 'Lars Hartley', rev: 1 }, { id: 'C23', name: 'Jake Moss', rev: 1 }],
     routes: [{ id: 'R1', name: 'N1', rev: 1, site_ids: ['S1'] }],
     sites: [{ id: 'S1', name: 'Big Clinic', rev: 1, units: { bobcat: 'BC5, BT13', snowrator: 'Snowrator 1' } },
       { id: 'S2', name: 'Mid Lot', rev: 1, units: { bobcat: 'BC7', snowrator: '' } },
@@ -175,7 +175,7 @@ test('add two Bobcats and a Snowrator: the payload carries three lines, Not sure
   await page.click('#vc_save');
   await expect(page.locator('#dlg')).toBeHidden();
   expect(saves(calls)).toHaveLength(1);
-  // Worked out: Bobcat 1 BC5 / Loki (C22) 106; Bobcat 2 Not sure -> '' / Jake (C23) 90; every Bobcat's attachment goes as '' (11/28/26);
+  // Worked out: Bobcat 1 BC5 / Lars (C22) 106; Bobcat 2 Not sure -> '' / Jake (C23) 90; every Bobcat's attachment goes as '' (11/28/26);
   // Snowrator 1 / no attachment / Matt ('admin') 0 (a typed zero is a real answer). The walk-behind blower untouched = blank.
   expect(saves(calls)[0]).toMatchObject({ site_id: 'S1', depth_in: '', materials_used: '', equipment: { blower: '' },
     machines: [{ type: 'bobcat', unit: 'BC5', attachment: '', operator_key: 'C22', minutes: 106 },
@@ -236,7 +236,7 @@ test('Remove takes a line off and it is not sent', async ({ page }) => {
 test('reopening the card shows each line as saved', async ({ page }) => {
   const w = world();
   w.visits = [visit(1, 'S1', 'admin', 'Matthew', { equipment: { blower: 20, snowrator: '', bobcat: '', sweepster: '' },
-    machines: [mline('bobcat', 'BC5', 'snowblower', 'C22', 'Loki Haskins', 106, 1), mline('bobcat', '', 'bucket', 'C23', 'Jake Moss', 0, 1),
+    machines: [mline('bobcat', 'BC5', 'snowblower', 'C22', 'Lars Hartley', 106, 1), mline('bobcat', '', 'bucket', 'C23', 'Jake Moss', 0, 1),
       mline('bobcat', 'BC99', 'bucket', 'C01', 'Alex Test', 5, 1), mline('snowrator', 'Snowrator 1', '', 'admin', 'Matthew', 30, 1)] })];
   await open(page, w);
   await openCard(page);
@@ -299,27 +299,27 @@ test("the Operator pick lists tonight's route first", async ({ page }) => {
   await openCard(page);
   await page.click('#vc_add_bobcat');
   // Route R1 tonight: lead Alex Test, then Jordan Demo; everyone else A to Z, Matt included (Pat Quit too: live today).
-  expect(await optionTexts(line(page, 'bobcat', 1).locator('[data-mop]'))).toEqual(['Pick', 'Alex Test', 'Jordan Demo', 'Aaron Able', 'Ben Bravo', 'Jake Moss', 'Loki Haskins', 'Matthew', 'Pat Quit', 'Zed Zander']);
+  expect(await optionTexts(line(page, 'bobcat', 1).locator('[data-mop]'))).toEqual(['Pick', 'Alex Test', 'Jordan Demo', 'Aaron Able', 'Ben Bravo', 'Jake Moss', 'Lars Hartley', 'Matthew', 'Pat Quit', 'Zed Zander']);
 });
 
 test("Already logged lists the other cards' counted lines; a replaced line of mine says who replaced it", async ({ page }) => {
   const w = world();
-  // Matt (seq 3): BC5 Loki 100. Ben (seq 9): BC5 Loki 106 and a Snowrator for Jake. Loki is on both cards: Ben's counts, Matt's is replaced.
-  w.visits = [visit(3, 'S1', 'admin', 'Matthew', { machines: [mline('bobcat', 'BC5', 'snowblower', 'C22', 'Loki Haskins', 100, 3)] }),
-    visit(9, 'S1', 'C05', 'Ben Bravo', { machines: [mline('bobcat', 'BC5', 'snowblower', 'C22', 'Loki Haskins', 106, 9), mline('snowrator', 'Snowrator 1', '', 'C23', 'Jake Moss', 50, 9)] })];
+  // Matt (seq 3): BC5 Lars 100. Ben (seq 9): BC5 Lars 106 and a Snowrator for Jake. Lars is on both cards: Ben's counts, Matt's is replaced.
+  w.visits = [visit(3, 'S1', 'admin', 'Matthew', { machines: [mline('bobcat', 'BC5', 'snowblower', 'C22', 'Lars Hartley', 100, 3)] }),
+    visit(9, 'S1', 'C05', 'Ben Bravo', { machines: [mline('bobcat', 'BC5', 'snowblower', 'C22', 'Lars Hartley', 106, 9), mline('snowrator', 'Snowrator 1', '', 'C23', 'Jake Moss', 50, 9)] })];
   await open(page, w);
   await openCard(page);
   const logged = page.locator('#vc_logged');
   await expect(logged).toContainText('Already logged here this shift:');
   // The machine reads as the sheets print it (CrewShiftLog.machineName): unit "Snowrator 1" -> "Snowrator 1", never "Snowrator Snowrator 1".
-  await expect(logged.locator('li')).toHaveText(['Ben Bravo: Bobcat BC5, Loki Haskins 106 min', 'Ben Bravo: Snowrator 1, Jake Moss 50 min']);
+  await expect(logged.locator('li')).toHaveText(['Ben Bravo: Bobcat BC5, Lars Hartley 106 min', 'Ben Bravo: Snowrator 1, Jake Moss 50 min']);
   await expect(page.locator('.vc-replaced')).toHaveCount(1);
-  await expect(line(page, 'bobcat', 1).locator('.vc-replaced')).toHaveText('Ben Bravo logged Loki Haskins later; that line counts.');
+  await expect(line(page, 'bobcat', 1).locator('.vc-replaced')).toHaveText('Ben Bravo logged Lars Hartley later; that line counts.');
 });
 
 test('Already logged is absent when nobody else has logged a line', async ({ page }) => {
   const w = world();
-  w.visits = [visit(3, 'S1', 'admin', 'Matthew', { machines: [mline('bobcat', 'BC5', 'snowblower', 'C22', 'Loki Haskins', 100, 3)] })];
+  w.visits = [visit(3, 'S1', 'admin', 'Matthew', { machines: [mline('bobcat', 'BC5', 'snowblower', 'C22', 'Lars Hartley', 100, 3)] })];
   await open(page, w);
   await openCard(page);
   await expect(page.locator('#vc_logged')).toHaveCount(0);
@@ -352,7 +352,7 @@ test('the Storm tab totals line reads Bobcat / Snowrator / Walk-behind blower', 
   const w = world();
   // Ben: two Bobcat lines 106 + 106 = 212, a Snowrator 106, the walk-behind blower 20. Alex (an old phone): Sweepster 15.
   w.visits = [visit(9, 'S1', 'C05', 'Ben Bravo', { equipment: { blower: 20, snowrator: '', bobcat: '', sweepster: '' },
-    machines: [mline('bobcat', 'BC5', 'snowblower', 'C22', 'Loki Haskins', 106, 9), mline('bobcat', 'BT13', 'bucket', 'C23', 'Jake Moss', 106, 9), mline('snowrator', 'Snowrator 1', '', 'C03', 'Jordan Demo', 106, 9)] }),
+    machines: [mline('bobcat', 'BC5', 'snowblower', 'C22', 'Lars Hartley', 106, 9), mline('bobcat', 'BT13', 'bucket', 'C23', 'Jake Moss', 106, 9), mline('snowrator', 'Snowrator 1', '', 'C03', 'Jordan Demo', 106, 9)] }),
     visit(10, 'S1', 'C01', 'Alex Test', { equipment: { blower: '', snowrator: '', bobcat: '', sweepster: 15 } })];
   await open(page, w, { live: true });
   await expect(page.locator('[data-livesite="S1"] .live-totals > div').first()).toHaveText('Bobcat 212 min · Snowrator 106 min · Walk-behind blower 20 min · Sweepster 15 min');
@@ -384,14 +384,14 @@ test('line numbers count within a kind, and a Snowrator is named by its own plac
 test("with no current post, Matt's Operator pick lists the Board's people for this site's route first", async ({ page }) => {
   const w = world();
   w.post = null;
-  // The Board, replayed from moves: Zed Zander leads R1 (the route holding S1), Loki Haskins is a member; nobody else is placed.
+  // The Board, replayed from moves: Zed Zander leads R1 (the route holding S1), Lars Hartley is a member; nobody else is placed.
   w.moves = [{ id: 'M1', worker: 'C07', to_route: 'R1', role: 'lead', at: '2026-10-03T05:00:00.000-08:00' },
     { id: 'M2', worker: 'C22', to_route: 'R1', role: 'member', at: '2026-10-03T05:01:00.000-08:00' }];
   await open(page, w);
   await openCard(page);
   await page.click('#vc_add_bobcat');
   // Lead then members, then everyone else A to Z (Matt included).
-  expect(await optionTexts(line(page, 'bobcat', 1).locator('[data-mop]'))).toEqual(['Pick', 'Zed Zander', 'Loki Haskins', 'Aaron Able', 'Alex Test', 'Ben Bravo', 'Jake Moss', 'Jordan Demo', 'Matthew', 'Pat Quit']);
+  expect(await optionTexts(line(page, 'bobcat', 1).locator('[data-mop]'))).toEqual(['Pick', 'Zed Zander', 'Lars Hartley', 'Aaron Able', 'Alex Test', 'Ben Bravo', 'Jake Moss', 'Jordan Demo', 'Matthew', 'Pat Quit']);
 });
 
 test('the card fits at 320 px with two Bobcats, a Snowrator and long names', async ({ page }) => {
@@ -459,27 +459,27 @@ test('the card in Spanish fits at 320 px, brand names and people kept', async ({
 // A first Save that would replace a counted line on SOMEONE ELSE's card sends nothing, names each such line, and the button
 // reads "Save anyway"; the next tap sends. Any edit takes it back to Save. The counting rule (visitTotals) is unchanged.
 const guardText = (page) => page.locator('#vc_guard .vc-guardline');
-const LOKI_BC5_40 = "Saving replaces Ben Bravo's Bobcat BC5 line for Loki Haskins (40 min). Add it here too if they ran it.";
+const LARS_BC5_40 = "Saving replaces Ben Bravo's Bobcat BC5 line for Lars Hartley (40 min). Add it here too if they ran it.";
 
-test('the Save guard: adding only BT13 for Loki replaces Ben\'s BC5 line for him; the first Save sends nothing, Save anyway sends', async ({ page }) => {
+test('the Save guard: adding only BT13 for Lars replaces Ben\'s BC5 line for him; the first Save sends nothing, Save anyway sends', async ({ page }) => {
   const w = world();
-  // Ben (seq 9): Bobcat BC5 Snowblower, Loki 40 (since 9). Matt adds ONE line: Bobcat BT13 Bucket, Loki 66.
+  // Ben (seq 9): Bobcat BC5 Snowblower, Lars 40 (since 9). Matt adds ONE line: Bobcat BT13 Bucket, Lars 66.
   // Worked on paper (visitTotals with Matt's would-be card, seq 10 = above every seq held, its new line since null = 10):
-  // Loki's Bobcat group is supplied by the card entered last, Matt's (10 > 9), so Ben's BC5 40 would be replaced and only
-  // 66 would count for Loki (not 40 + 66 = 106). The guard names Ben's line.
-  w.visits = [visit(9, 'S1', 'C05', 'Ben Bravo', { machines: [mline('bobcat', 'BC5', 'snowblower', 'C22', 'Loki Haskins', 40, 9)] })];
+  // Lars's Bobcat group is supplied by the card entered last, Matt's (10 > 9), so Ben's BC5 40 would be replaced and only
+  // 66 would count for Lars (not 40 + 66 = 106). The guard names Ben's line.
+  w.visits = [visit(9, 'S1', 'C05', 'Ben Bravo', { machines: [mline('bobcat', 'BC5', 'snowblower', 'C22', 'Lars Hartley', 40, 9)] })];
   const calls = await open(page, w);
   await openCard(page);
   await page.click('#vc_add_bobcat');
   await fill(page, 'bobcat', 1, { unit: 'BT13', op: 'C22', min: 66 });
   await page.click('#vc_save');
-  await expect(guardText(page)).toHaveText([LOKI_BC5_40]);
+  await expect(guardText(page)).toHaveText([LARS_BC5_40]);
   await expect(page.locator('#vc_save')).toHaveText('Save anyway');
   await expect(page.locator('#dlg')).toBeVisible();
   await expect(err(page)).toHaveText('');
   expect(saves(calls)).toHaveLength(0);
   // Names and the machine are a person's words or brand + unit: under data-no-es.
-  expect(await guardText(page).locator('[data-no-es]').allTextContents()).toEqual(['Ben Bravo', 'Bobcat BC5', 'Loki Haskins']);
+  expect(await guardText(page).locator('[data-no-es]').allTextContents()).toEqual(['Ben Bravo', 'Bobcat BC5', 'Lars Hartley']);
   // Save anyway: sent as on screen.
   await page.click('#vc_save');
   await expect(page.locator('#dlg')).toBeHidden();
@@ -489,8 +489,8 @@ test('the Save guard: adding only BT13 for Loki replaces Ben\'s BC5 line for him
 
 test('the Save guard: nothing of another card\'s is replaced, so the first Save sends', async ({ page }) => {
   const w = world();
-  // Ben (seq 9): BC5 Loki 40. Matt adds BT13 Bucket for Jake (C23) 30: Jake's group is Matt's alone, Loki's stays Ben's. No notice.
-  w.visits = [visit(9, 'S1', 'C05', 'Ben Bravo', { machines: [mline('bobcat', 'BC5', 'snowblower', 'C22', 'Loki Haskins', 40, 9)] })];
+  // Ben (seq 9): BC5 Lars 40. Matt adds BT13 Bucket for Jake (C23) 30: Jake's group is Matt's alone, Lars's stays Ben's. No notice.
+  w.visits = [visit(9, 'S1', 'C05', 'Ben Bravo', { machines: [mline('bobcat', 'BC5', 'snowblower', 'C22', 'Lars Hartley', 40, 9)] })];
   const calls = await open(page, w);
   await openCard(page);
   await page.click('#vc_add_bobcat');
@@ -503,7 +503,7 @@ test('the Save guard: nothing of another card\'s is replaced, so the first Save 
 
 test('the Save guard: an edit takes the button back to Save and clears the notice', async ({ page }) => {
   const w = world();
-  w.visits = [visit(9, 'S1', 'C05', 'Ben Bravo', { machines: [mline('bobcat', 'BC5', 'snowblower', 'C22', 'Loki Haskins', 40, 9)] })];
+  w.visits = [visit(9, 'S1', 'C05', 'Ben Bravo', { machines: [mline('bobcat', 'BC5', 'snowblower', 'C22', 'Lars Hartley', 40, 9)] })];
   const calls = await open(page, w);
   await openCard(page);
   await page.click('#vc_add_bobcat');
@@ -523,14 +523,14 @@ test('the Save guard: an edit takes the button back to Save and clears the notic
   expect(saves(calls)).toHaveLength(0);
 });
 
-test('the Save guard: re-saving an unchanged line that Loki has since logged again raises no notice (paper row 8)', async ({ page }) => {
+test('the Save guard: re-saving an unchanged line that Lars has since logged again raises no notice (paper row 8)', async ({ page }) => {
   const w = world();
-  // Matt (seq 9): BC5 Loki 80, since 9. Loki (seq 11): BC5 Loki 100, since 11 -> Loki's own counts, Matt's is replaced.
-  // Matt re-saves only to tick the walk-behind blower (20). The server keeps his Loki line's since (9: unchanged), so Loki's 100
-  // still counts and nothing of Loki's card is replaced: no notice, the first Save sends. (A would-be card that stamped the
-  // unchanged line as new, since 12, would claim to replace Loki's line and be wrong.)
-  w.visits = [visit(9, 'S1', 'admin', 'Matthew', { machines: [mline('bobcat', 'BC5', 'snowblower', 'C22', 'Loki Haskins', 80, 9)] }),
-    visit(11, 'S1', 'C22', 'Loki Haskins', { machines: [mline('bobcat', 'BC5', 'snowblower', 'C22', 'Loki Haskins', 100, 11)] })];
+  // Matt (seq 9): BC5 Lars 80, since 9. Lars (seq 11): BC5 Lars 100, since 11 -> Lars's own counts, Matt's is replaced.
+  // Matt re-saves only to tick the walk-behind blower (20). The server keeps his Lars line's since (9: unchanged), so Lars's 100
+  // still counts and nothing of Lars's card is replaced: no notice, the first Save sends. (A would-be card that stamped the
+  // unchanged line as new, since 12, would claim to replace Lars's line and be wrong.)
+  w.visits = [visit(9, 'S1', 'admin', 'Matthew', { machines: [mline('bobcat', 'BC5', 'snowblower', 'C22', 'Lars Hartley', 80, 9)] }),
+    visit(11, 'S1', 'C22', 'Lars Hartley', { machines: [mline('bobcat', 'BC5', 'snowblower', 'C22', 'Lars Hartley', 100, 11)] })];
   const calls = await open(page, w);
   await openCard(page);
   await page.locator('[data-eq="blower"]').check();
@@ -543,17 +543,17 @@ test('the Save guard: re-saving an unchanged line that Loki has since logged aga
 
 test('the replaced note when the operator logged the line again on their own card', async ({ page }) => {
   const w = world();
-  // Matt (seq 3): BC5 Loki 100. Loki's own card (seq 9): BC5 Loki 106. Loki's counts; Matt's line is replaced by Loki himself.
-  w.visits = [visit(3, 'S1', 'admin', 'Matthew', { machines: [mline('bobcat', 'BC5', 'snowblower', 'C22', 'Loki Haskins', 100, 3)] }),
-    visit(9, 'S1', 'C22', 'Loki Haskins', { machines: [mline('bobcat', 'BC5', 'snowblower', 'C22', 'Loki Haskins', 106, 9)] })];
+  // Matt (seq 3): BC5 Lars 100. Lars's own card (seq 9): BC5 Lars 106. Lars's counts; Matt's line is replaced by Lars himself.
+  w.visits = [visit(3, 'S1', 'admin', 'Matthew', { machines: [mline('bobcat', 'BC5', 'snowblower', 'C22', 'Lars Hartley', 100, 3)] }),
+    visit(9, 'S1', 'C22', 'Lars Hartley', { machines: [mline('bobcat', 'BC5', 'snowblower', 'C22', 'Lars Hartley', 106, 9)] })];
   await open(page, w);
   await openCard(page);
-  await expect(line(page, 'bobcat', 1).locator('.vc-replaced')).toHaveText('Loki Haskins logged this line again later; that line counts.');
+  await expect(line(page, 'bobcat', 1).locator('.vc-replaced')).toHaveText('Lars Hartley logged this line again later; that line counts.');
 });
 
 test('the Save guard in Spanish: the notice and Save anyway read Spanish, the names and the machine kept', async ({ page }) => {
   const w = world();
-  w.visits = [visit(9, 'S1', 'C05', 'Ben Bravo', { machines: [mline('bobcat', 'BC5', 'snowblower', 'C22', 'Loki Haskins', 40, 9)] })];
+  w.visits = [visit(9, 'S1', 'C05', 'Ben Bravo', { machines: [mline('bobcat', 'BC5', 'snowblower', 'C22', 'Lars Hartley', 40, 9)] })];
   await page.addInitScript(() => localStorage.setItem('snow-lang', 'es'));
   await open(page, w);
   await openCard(page);
@@ -562,7 +562,7 @@ test('the Save guard in Spanish: the notice and Save anyway read Spanish, the na
   await page.click('#vc_save');
   // es.js: "Saving replaces " -> "Al guardar se reemplaza la línea de ", "'s " -> ": ", " Snowblower line for " -> " Soplador de nieve para ",
   // " (40 min). Add it here too if they ran it." -> " (40 min). Agrégala aquí también si la operó."
-  await expect(guardText(page)).toHaveText(['Al guardar se reemplaza la línea de Ben Bravo: Bobcat BC5 para Loki Haskins (40 min). Agrégala aquí también si la operó.']);
+  await expect(guardText(page)).toHaveText(['Al guardar se reemplaza la línea de Ben Bravo: Bobcat BC5 para Lars Hartley (40 min). Agrégala aquí también si la operó.']);
   await expect(page.locator('#vc_save')).toHaveText('Guardar de todos modos');
   await page.fill('#vc_depth', '2');
   await expect(page.locator('#vc_save')).toHaveText('Guardar');

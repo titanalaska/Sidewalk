@@ -594,7 +594,7 @@ const BUILT = {
     'Trello dijo que no (error 400). Intenta de nuevo; si sigue pasando, avísale a Matt.'],
   '). Try again; if it keeps happening, tell Matt.': ['Trello said no (error 503). Try again; if it keeps happening, tell Matt.',
     'Trello dijo que no (error 503). Intenta de nuevo; si sigue pasando, avísale a Matt.'],
-  'is sending these now.': ['Ben Aumavae is sending these now.', 'Ben Aumavae está enviando estas hojas ahora.'],
+  'is sending these now.': ['Ben Ashford is sending these now.', 'Ben Ashford está enviando estas hojas ahora.'],
   "sheets aren't on Trello yet. Send them first?": ["Night of 11/28 sheets aren't on Trello yet. Send them first?",
     'Las hojas de Noche del 11/28 todavía no están en Trello. ¿Enviarlas primero?'],
   'sheets changed since they were sent. Send the update first?': ['Day of 11/29 sheets changed since they were sent. Send the update first?',

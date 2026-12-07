@@ -37,7 +37,7 @@ function world(over) {
 const ended = (o) => Object.assign(o, { storms: o.storms.concat([{ seq: 6, kind: 'end', storm_id: ST, at: at('29', '15:00:00') }]) });
 // A TrelloSends row as the poll hands it to an admin phone (PUBLIC_TRELLO_FIELDS: no card, attachment or comment id).
 function TS(seq, shift, status, atStr, over) {
-  return Object.assign({ id: 'TS-' + seq, seq, storm_id: ST, shift_id: shift, send_id: 'send-' + seq, status, at: atStr, by_name: 'Ben Aumavae',
+  return Object.assign({ id: 'TS-' + seq, seq, storm_id: ST, shift_id: shift, send_id: 'send-' + seq, status, at: atStr, by_name: 'Ben Ashford',
     card_name: '', file_name: '', why: '', reason: '', updated: false, log_seq: 5, visit_seq: 0, truck_seq: 0, post_at: '' }, over || {});
 }
 const NOW = at('29', '16:00:00');
@@ -57,7 +57,7 @@ test('rows: a send still inside the 6-minute hold reads Sending; at 6 minutes it
   // 15:54:01 is 5 min 59 s before 16:00:00: sending. 15:54:00 is exactly 6 min: the server lets a new send go, so the phone
   // offers it again (no sent row = not_sent).
   const live = [TS(1, N28, 'sending', at('29', '15:54:01'))];
-  assert.deepEqual(pick(U.rows(ended(world()), live, NOW))[1], [N28, 'Night of 11/28', 'sending', at('29', '15:54:01'), 'Ben Aumavae', '']);
+  assert.deepEqual(pick(U.rows(ended(world()), live, NOW))[1], [N28, 'Night of 11/28', 'sending', at('29', '15:54:01'), 'Ben Ashford', '']);
   const stale = [TS(1, N28, 'sending', at('29', '15:54:00'))];
   assert.equal(U.rows(ended(world()), stale, NOW)[1].state, 'not_sent');
 });
@@ -65,7 +65,7 @@ test('rows: a send still inside the 6-minute hold reads Sending; at 6 minutes it
 test('rows: sent and nothing newer than its marks = Sent, with the time and who', () => {
   // The sent row marks log_seq 5. Night 11/28's only Log row is seq 3; no Visits, Trucks or Post: not changed.
   const t = [TS(1, N28, 'sending', at('29', '15:00:00')), TS(2, N28, 'sent', at('29', '15:01:00'))];
-  assert.deepEqual(pick(U.rows(ended(world()), t, NOW))[1], [N28, 'Night of 11/28', 'sent', at('29', '15:01:00'), 'Ben Aumavae', '']);
+  assert.deepEqual(pick(U.rows(ended(world()), t, NOW))[1], [N28, 'Night of 11/28', 'sent', at('29', '15:01:00'), 'Ben Ashford', '']);
 });
 
 test('rows: a Log row of that shift past the marks = Changed since sent; another shift\'s does not change it', () => {
@@ -83,13 +83,13 @@ test('rows: a Log row of that shift past the marks = Changed since sent; another
 test('rows: failed with nothing sent = failed, with the server\'s words; after a sent row it reads Sent or Changed', () => {
   const words = "Trello isn't set up yet (Matt's step).";
   const failed = [TS(1, N28, 'sending', at('29', '15:00:00')), TS(2, N28, 'failed', at('29', '15:00:05'), { why: 'not_set_up', reason: words })];
-  assert.deepEqual(pick(U.rows(ended(world()), failed, NOW))[1], [N28, 'Night of 11/28', 'failed', at('29', '15:00:05'), 'Ben Aumavae', words]);
+  assert.deepEqual(pick(U.rows(ended(world()), failed, NOW))[1], [N28, 'Night of 11/28', 'failed', at('29', '15:00:05'), 'Ben Ashford', words]);
   // Sent at 15:01, then an update that failed at 15:40 (a fix came in at seq 7): the shift reads Changed since sent, never
   // "Not sent" (the first sheets are on the card).
   const o = ended(world());
   o.log = o.log.concat([L(7, N28, at('29', '15:30:00'))]);
   const later = [TS(2, N28, 'sent', at('29', '15:01:00')), TS(3, N28, 'failed', at('29', '15:40:00'), { why: 'trello_down', reason: 'x' })];
-  assert.deepEqual(pick(U.rows(o, later, NOW))[1], [N28, 'Night of 11/28', 'changed', at('29', '15:01:00'), 'Ben Aumavae', '']);
+  assert.deepEqual(pick(U.rows(o, later, NOW))[1], [N28, 'Night of 11/28', 'changed', at('29', '15:01:00'), 'Ben Ashford', '']);
 });
 
 test('rows: another storm\'s or another shift\'s rows never count', () => {
@@ -124,8 +124,8 @@ test('stateWords: one per state; the name and the server\'s words kept apart fro
   assert.deepEqual(U.stateWords({ state: 'not_sent' }), { text: 'Not sent', name: '', reason: '' });
   assert.deepEqual(U.stateWords({ state: 'sending' }), { text: 'Sending…', name: '', reason: '' });
   // 15:01 = 3:01 PM (CrewRouteSheet.clock reads the string, never the phone's zone).
-  assert.deepEqual(U.stateWords({ state: 'sent', at: at('29', '15:01:00'), by_name: 'Ben Aumavae' }), { text: 'Sent 3:01 PM by', name: 'Ben Aumavae', reason: '' });
-  assert.deepEqual(U.stateWords({ state: 'changed', at: at('29', '15:01:00'), by_name: 'Ben Aumavae' }), { text: 'Changed since sent', name: '', reason: '' });
+  assert.deepEqual(U.stateWords({ state: 'sent', at: at('29', '15:01:00'), by_name: 'Ben Ashford' }), { text: 'Sent 3:01 PM by', name: 'Ben Ashford', reason: '' });
+  assert.deepEqual(U.stateWords({ state: 'changed', at: at('29', '15:01:00'), by_name: 'Ben Ashford' }), { text: 'Changed since sent', name: '', reason: '' });
   assert.deepEqual(U.stateWords({ state: 'failed', reason: 'Trello didn\'t answer. Try again in a minute.' }),
     { text: 'Not sent:', name: '', reason: "Trello didn't answer. Try again in a minute." });
 });

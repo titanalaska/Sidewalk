@@ -10220,7 +10220,7 @@ test('a print that never opens: the dispatcher is told to open the app in Chrome
   await expect(page.locator('#printview')).toBeVisible();
   await expect.poll(() => page.evaluate(() => window.__printed)).toBe(1);
   await expect(page.locator('#printnone')).toHaveCount(0);                     // not before the 2.5 s
-  await expect(page.locator('#printbar #printnone')).toHaveText("This browser didn't open printing. Open Shovel Command in Chrome or Safari (not inside another app) and print from there.", { timeout: 5000 });
+  await expect(page.locator('#printbar #printnone')).toHaveText("This browser didn't open printing. Open Shovel Command in Chrome or Safari itself (not the home-screen icon or a link inside another app) and print from there.", { timeout: 5000 });
   await page.click('#printNow');                                               // tapped again: one line, never two
   await expect(page.locator('#printnone')).toHaveCount(0);
   await expect(page.locator('#printnone')).toHaveCount(1, { timeout: 5000 });

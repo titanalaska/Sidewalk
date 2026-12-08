@@ -15488,6 +15488,26 @@ test('dispatcher only: a refused Hand off now re-reads the sign-in, and the pane
       expect(errors.filter((e) => /CrewRouteSheet|shownRouteIds|crewedRouteIds/.test(e))).toEqual([]);
     });
 
+    test('the live view asks the Board rule about the routes it can draw (R11): a post route his phone lacks never holds his sites', async ({ page }) => {
+      // On paper: Matt's S.routes = R1 [S1] alone. The usable post crews R9 [S1] (a lead), a route his phone has never seen, and does not
+      // list R1. An Arrived at S1 this storm and shift. The grid draws liveRoutes = R1 only, so the rule is asked about R1 alone: R9 is
+      // not among the routes, nothing crewed holds S1, and R1 has real activity at S1, so R1 is shown (the grid is exactly R1) and the
+      // fold is empty (no #offBoard). The summary counts R1: 0 of 1 sites done, 0 of 1 routes started (an Arrived is no walk tap).
+      // Asked about a route built from the post, R9 would hold S1 and put R1 in the fold: the grid empty, "0 of 0 routes started".
+      const w = stormWorld();
+      w.routes = [{ id: 'R1', name: 'N1', rev: 1, site_ids: ['S1'] }];
+      w.zones = [];
+      w.posts = [{ ...POST, shift: 'night-2026-10-02', routes: [
+        { id: 'R9', name: 'N9', sites: [{ id: 'S1', name: 'PAC' }], lead: 'C01', members: [] }] }];
+      w.log = [logRow(1, 'S1', '*', 'arrived', 'Alex Test')];
+      await openStorm(page, w, { token: 'tok-matt' });
+      await expect(page.locator('.live-grid [data-liveroute="R1"]')).toBeVisible();
+      expect(await grid(page)).toEqual(['R1']);
+      await expect(page.locator('#offBoard')).toHaveCount(0);
+      await expect(page.locator('#livesum')).toContainText('0 of 1 routes started');
+      await expect(page.locator('#livesum')).toContainText('0 of 1 sites done');
+    });
+
     test('a Spanish phone reads Fuera del tablero (1)', async ({ page }) => {
       await page.addInitScript(() => localStorage.setItem('snow-lang', 'es'));
       await openStorm(page, tonightWorld(), { token: 'tok-matt' });

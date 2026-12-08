@@ -463,8 +463,8 @@ function printWorld() {
 async function openPrint(page, w) {
   await open(page, w);
   await page.locator('#liveBack').click();
-  await page.addInitScript(() => { window.print = () => {}; });
-  await page.evaluate(() => { window.print = () => {}; });
+  await page.addInitScript(() => { window.print = () => { window.dispatchEvent(new Event('beforeprint')); window.dispatchEvent(new Event('afterprint')); }; });
+  await page.evaluate(() => { window.print = () => { window.dispatchEvent(new Event('beforeprint')); window.dispatchEvent(new Event('afterprint')); }; });
   await page.click('#printSheets');
   await expect(page.locator('#printsheets table.rs')).toHaveCount(1);
   await page.evaluate(() => { [...document.querySelectorAll('#printsheets .sheet')].slice(1).forEach((e) => e.remove()); });

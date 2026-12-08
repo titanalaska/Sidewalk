@@ -326,6 +326,8 @@ body.has-ref.ref-min #mapbox{height:62vh}
 #printbar{position:sticky;top:0;z-index:1;display:flex;align-items:center;gap:10px;padding:10px 14px;background:var(--card);color:var(--ink);border-bottom:1px solid var(--line)}
 #printbar .muted{flex:1}
 #printbar .printwait{color:var(--muted);font-size:14px}
+/* A print that never opened (12/8/26): the line takes its own row under the bar's buttons. */
+#printbar .printnone{flex-basis:100%;color:var(--warn);font-size:14px;line-height:1.35}
 /* The print screen's English | Español (Spanish everywhere, 11/25/26): one pair, never split; the bar may wrap at 320 px. */
 #printbar{flex-wrap:wrap}
 #printbar .print-lang{display:inline-flex;flex:none;white-space:nowrap}

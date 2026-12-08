@@ -6977,7 +6977,8 @@ const postOf = (o = {}) => ({ ...POST, shift: SHIFT, routes: [
   { id: 'R1', name: 'N1', sites: [{ id: 'S1', name: 'PAC' }], lead: 'C01', members: ['C03'], truck: null, ...(o.R1 || {}) },
   { id: 'R2', name: 'N2', sites: [{ id: 'S2', name: 'TUDOR-TRANSIT' }], lead: 'C01', members: [], truck: null, ...(o.R2 || {}) }] });
 // The window's print dialog is not opened in a test: count the asks instead.
-const stubPrint = (page) => page.addInitScript(() => { window.__printed = 0; window.print = () => { window.__printed++; }; });
+// A stand-in for a real browser's print: counted, and it says it is printing (beforeprint), as Chrome and Safari do (12/8/26).
+const stubPrint = (page) => page.addInitScript(() => { window.__printed = 0; window.print = () => { window.__printed++; window.dispatchEvent(new Event('beforeprint')); window.dispatchEvent(new Event('afterprint')); }; });
 
 test("Matt sets a route's truck on the Board and it is sent", async ({ page }) => {
   // The storm clock (7:30 AM on 10/3) has the post for the night of 10/2 current, but the day and night of
@@ -10205,6 +10206,38 @@ test('route colours: each route prints its own pale band, its edge and its name 
     { route: 'N2', band: 'rgb(251, 231, 168)', edge: 'rgb(217, 164, 0)', edgeWidth: '10px', adjust: 'exact', bars: ['rgb(253, 243, 211)'] },
     { route: 'N10', band: 'rgb(210, 226, 251)', edge: 'rgb(47, 111, 219)', edgeWidth: '10px', adjust: 'exact', bars: ['rgb(233, 241, 253)'] },
   ]);
+});
+
+// A print that never opens (Ben's dispatchers, 12/8/26: "Print button is there, but it does nothing when he clicks on it"). The browser
+// built into another app (Outlook, Teams, Gmail) ignores window.print() and says nothing. The dispatcher's print bar says so 2.5 s
+// later; a browser that starts printing (beforeprint) never shows the line.
+test('a print that never opens: the dispatcher is told to open the app in Chrome or Safari; a real print says nothing', async ({ page, browser }) => {
+  const w = rlWorld();
+  w.crew = w.crew.map((c) => (c.id === 'C03' ? { ...c, dispatch: true } : c)); // Jordan carries the dispatcher mark
+  await page.addInitScript(() => { window.__printed = 0; window.print = () => { window.__printed++; }; }); // ignored: no beforeprint
+  await openStorm(page, w, { token: 'tok-jordan' });
+  await page.click('#printRouteLists');
+  await expect(page.locator('#printview')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.__printed)).toBe(1);
+  await expect(page.locator('#printnone')).toHaveCount(0);                     // not before the 2.5 s
+  await expect(page.locator('#printbar #printnone')).toHaveText("This browser didn't open printing. Open Shovel Command in Chrome or Safari (not inside another app) and print from there.", { timeout: 5000 });
+  await page.click('#printNow');                                               // tapped again: one line, never two
+  await expect(page.locator('#printnone')).toHaveCount(0);
+  await expect(page.locator('#printnone')).toHaveCount(1, { timeout: 5000 });
+  await page.click('#printBack');                                              // Back takes the line with the view
+  await expect(page.locator('#printview')).toHaveCount(0);
+  await expect(page.locator('#printnone')).toHaveCount(0);
+  // The same dispatcher in a browser that prints: no line.
+  const c = await browser.newContext({ timezoneId: 'America/Anchorage', viewport: { width: 390, height: 844 } }); // as playwright.config.js
+  try {
+    const p2 = await c.newPage();
+    await stubPrint(p2);
+    await openStorm(p2, w, { token: 'tok-jordan' });
+    await p2.click('#printRouteLists');
+    await expect.poll(() => p2.evaluate(() => window.__printed)).toBe(1);
+    await p2.waitForTimeout(3000);
+    await expect(p2.locator('#printnone')).toHaveCount(0);
+  } finally { await c.close(); }
 });
 
 test('route lists: one route reads "1 route list"; no live route reads "No routes yet." and the phone is not asked to print', async ({ page, browser }) => {

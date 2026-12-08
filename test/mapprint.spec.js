@@ -84,7 +84,7 @@ async function printed(page, token) {
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   await tiles(page);
-  await page.addInitScript(() => { window.__prints = 0; window.print = () => { window.__prints++; }; });
+  await page.addInitScript(() => { window.__prints = 0; window.print = () => { window.__prints++; window.dispatchEvent(new Event('beforeprint')); window.dispatchEvent(new Event('afterprint')); }; });
   const state = mapWorld();
   state.sites[0].materials_needed = '~8 buckets sand';
   await open(page, { token, snow: fakeSnow(state) });
@@ -154,7 +154,7 @@ test('Print maps on a route prints one page per site in the route\'s order, and 
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   await tiles(page);
-  await page.addInitScript(() => { window.__prints = 0; window.print = () => { window.__prints++; }; });
+  await page.addInitScript(() => { window.__prints = 0; window.print = () => { window.__prints++; window.dispatchEvent(new Event('beforeprint')); window.dispatchEvent(new Event('afterprint')); }; });
   const state = mapWorld();
   state.sites.push({ id: 'S2', name: 'Bare lot', rev: 1 }, { id: 'S3', name: 'Far site', rev: 1 });
   state.zones.push({ id: 'Z9', site_id: 'S3', type: 'sidewalk', name: 'Front', priority: false, note: '', ring: ring(PAC[0] + 0.01, PAC[1], 20, 5), area_sqft: 1000, rev: 1 });

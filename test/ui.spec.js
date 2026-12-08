@@ -11385,10 +11385,13 @@ test('help visit: the buttons are not offered with no storm open, or to a non-ad
   });
   // 3. The same Post but listing him on N1: both sites offer the buttons (help is a tap on a site that is not his route's), so cases 1 and 2 are not blind.
   const on = timesWorld(); on.posts = [boardPost({ lead: 'C01', members: ['C03'] }, {})];
+  // Tonight's routes (design 12/8/26, "Crew and lead phones"): N2 has nobody on this Post, so Other routes offers it only on real activity this
+  // shift. On paper: S2 is held by N2 alone, so Alex's Arrived row at S2 puts N2 in the list beside N1's S1; without the row S2 is not offered at all.
+  on.log = [logRow(2, 'S2', '*', 'arrived', 'Alex Test', { at: tAt('05:40:00') })];
   await phone(on, async (p) => {
     await p.click('#otherRoutes');
     await expect(arrivedBtn(p, 'S1')).toBeVisible();
-    await expect(arrivedBtn(p, 'S2')).toBeVisible();
+    await expect(leftBtn(p, 'S2')).toBeVisible();   // Alex's Arrived stands at S2, so the button on offer there is Left (a helper's Left is the server's to refuse)
   });
 });
 

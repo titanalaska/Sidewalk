@@ -10670,7 +10670,7 @@ test('route lists: a touch phone gets no Orientation line in the print bar, in E
 test('route lists: with Print sheets open the route lists cannot open a second view, and the other way round', async ({ page }) => {
   await stubPrint(page);
   // liveWorld has a tap and a posted crew (the Print sheets test above), so Print sheets has pages to print: 2 sheets.
-  // Its three live routes (N1, N10, N2) are the route lists: 3 pages.
+  // Its three live routes (N1, N10, N2) would be 3 pages, but the post crews only R1 (N1) and R2 (N2) (tonight's routes, 12/8/26): 2 pages.
   const w = liveWorld();
   w.log = [logRow(1, 'S1', 'Z1', 'cleared', 'Alex Test', { at: at('06:30') })];
   w.posts = [postOf()];
@@ -10687,10 +10687,10 @@ test('route lists: with Print sheets open the route lists cannot open a second v
   await page.click('#printBack');
   await expect(page.locator('#printview')).toBeHidden();
   await page.click('#printRouteLists');
-  await expect(page.locator('#printsheets .rl-page')).toHaveCount(3);
+  await expect(page.locator('#printsheets .rl-page')).toHaveCount(2);
   await page.evaluate(() => document.getElementById('printSheets').click());
   await expect(page.locator('#printview')).toHaveCount(1);
-  await expect(page.locator('#printsheets .rl-page')).toHaveCount(3);
+  await expect(page.locator('#printsheets .rl-page')).toHaveCount(2);
   await expect(page.locator('#printsheets .sheet')).toHaveCount(0);
   expect(await page.evaluate(() => window.__printed)).toBe(2);
 });
@@ -15337,6 +15337,26 @@ test('dispatcher only: a refused Hand off now re-reads the sign-in, and the pane
       await openStorm(page, w, { token: 'tok-matt' });
       expect(await grid(page)).toEqual(['R1', 'R2', 'R4']);
       await expect(page.locator('#offBoard')).toHaveCount(0);
+    });
+
+    // Print route lists (design "Print route lists"): the plan, so only the posted routes, no activity clause.
+    test('Print route lists with a fresh post prints two pages, N1 then N2 (N4 has nobody)', async ({ page }) => {
+      // On paper: crewed = N1 (lead) and N2 (a member); N4's slot is empty. So two .rl-page sections, N1 first, N2 second.
+      await stubPrint(page);
+      await openStorm(page, tonightWorld(), { token: 'tok-matt' });
+      await page.click('#printRouteLists');
+      await expect(page.locator('#printsheets .rl-page')).toHaveCount(2);
+      await expect(page.locator('#printsheets .rl-page').nth(0).locator('h1')).toHaveText('N1');
+      await expect(page.locator('#printsheets .rl-page').nth(1).locator('h1')).toHaveText('N2');
+    });
+
+    test('Print route lists with no post prints all three routes', async ({ page }) => {
+      // On paper: no post, nothing says who is crewed: N1, N2, N4, three pages.
+      await stubPrint(page);
+      const w = tonightWorld(); w.posts = [];
+      await openStorm(page, w, { token: 'tok-matt' });
+      await page.click('#printRouteLists');
+      await expect(page.locator('#printsheets .rl-page')).toHaveCount(3);
     });
 
     // Crew and lead phones (design "Crew and lead phones"): Other routes lists the routes the post crews, not the empty ones.

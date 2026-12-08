@@ -405,6 +405,25 @@ test('route colours: each live route takes the colour of its place in the Routes
   assert.ok(html(1).startsWith('<section class="rl-page rl-tint-1">'), html(1).slice(0, 60));
 });
 
+// only: three live routes given as N4 (R4), N1 (R1), N2 (R2); the Routes tab order is N1, N2, N4, so the colours by place are
+// N1 0, N2 1, N4 2. Filtering AFTER colouring keeps those; filtering the routes first would give a lone N2 colour 0 and a lone N4 colour 0.
+const threeLive = () => ({ routes: [{ id: 'R4', name: 'N4', site_ids: [] }, { id: 'R1', name: 'N1', site_ids: [] }, { id: 'R2', name: 'N2', site_ids: [] }],
+  sites: [], zones: [], crew: [], moves: [] });
+test('only: one id prints one page, in the colour it has without only (N2 stays index 1, not 0)', () => {
+  const all = RouteList.pages(threeLive());
+  assert.deepEqual(all.map((p) => p.name + ':' + p.tint), ['N1:0', 'N2:1', 'N4:2']);
+  const one = RouteList.pages(Object.assign(threeLive(), { only: ['R2'] }));
+  assert.deepEqual(one.map((p) => p.name + ':' + p.tint), ['N2:1']);
+});
+test('only: the third route keeps colour 2, never 0', () => {
+  assert.deepEqual(RouteList.pages(Object.assign(threeLive(), { only: ['R4'] })).map((p) => p.name + ':' + p.tint), ['N4:2']);
+});
+test('only: an empty list prints no pages; absent or null prints every live route', () => {
+  assert.deepEqual(RouteList.pages(Object.assign(threeLive(), { only: [] })), []);
+  assert.deepEqual(RouteList.pages(threeLive()).map((p) => p.name), ['N1', 'N2', 'N4']);
+  assert.deepEqual(RouteList.pages(Object.assign(threeLive(), { only: null })).map((p) => p.name), ['N1', 'N2', 'N4']);
+});
+
 // Ten live routes "Route 1" .. "Route 10", given backwards, and an archived "Route 0". By hand: by name, numbers compared as numbers,
 // Route 1 .. Route 10; colours 0 1 2 3 4 5 6 7, then they repeat: Route 9 takes 0 (gold, as Route 1), Route 10 takes 1 (blue).
 test('route colours: eight colours, then they repeat: the ninth route takes the first one\'s, the tenth the second one\'s', () => {

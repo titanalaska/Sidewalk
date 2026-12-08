@@ -5246,6 +5246,9 @@ const liveWorld = () => {
   const w = stormWorld();
   w.sites = [...w.sites, { id: 'S3', name: 'EXTRA', rev: 1 }, { id: 'S4', name: 'NEWSITE', rev: 1 }];
   w.routes = [{ id: 'R1', name: 'N1', rev: 1, site_ids: ['S1', 'S3'] }, { id: 'R3', name: 'N10', rev: 1, site_ids: ['S4'] }, { id: 'R2', name: 'N2', rev: 1, site_ids: ['S2'] }];
+  // Tonight's routes (12/8/26, design 2026-12-08-tonights-routes-design.md): the live view hides a route the posted Board leaves with nobody.
+  // These tests want all three routes on the grid, so N10 gets a member on the post (the base post crews N1 and N2 only).
+  w.posts = [{ ...w.posts[0], routes: [...w.posts[0].routes, { id: 'R3', name: 'N10', sites: [{ id: 'S4', name: 'NEWSITE' }], lead: null, members: ['C03'] }] }];
   return w;
 };
 
@@ -5297,8 +5300,12 @@ test('a route shows how many sites are done', async ({ page }) => {
   // Numeric order is N1, N2, N10 (not N1, N10, N2). The post names Alex (lead) and Jordan on N1.
   const w = liveWorld();
   w.log = [logRow(1, 'S1', 'Z1', 'cleared', 'Alex Test', { at: at('06:30') }), logRow(2, 'S1', 'Z2', 'checked', 'Jordan Demo', { by_key: 'C03', at: at('06:40') })];
+  // This test is about N10 NOT being on the post ("Not posted"), so it puts the base post back (N1 and N2 crewed only). By the design of
+  // 12/8/26 N10 is then folded under "Not on the Board (1)": the fold is opened, and the cards read R1, R2 on the grid, then R3.
+  w.posts = [{ ...POST, shift: 'night-2026-10-02' }];
   await openStorm(page, w, { token: 'tok-matt' });
   await expect(page.locator('[data-liveroute="R1"]')).toBeVisible();
+  await page.click('#offBoard');
   expect(await page.locator('[data-liveroute]').evaluateAll((els) => els.map((e) => e.dataset.liveroute))).toEqual(['R1', 'R2', 'R3']);
   await expect(page.locator('[data-liveroute="R1"] .live-count')).toHaveText('1 of 2 sites done');
   await expect(page.locator('[data-liveroute="R1"] progress')).toHaveAttribute('value', '1');
@@ -8127,7 +8134,9 @@ test('without lib/handoff.js the Storm tab still works: no card, no throw, and P
   await openStorm(page, handoffWorld(), { token: 'tok-matt', clockAt: HO_DAY });
   expect(await page.evaluate(() => typeof CrewHandoff)).toBe('undefined'); // the block really held
   await expect(page.locator('#stormhead')).toHaveText('Storm open · Snow stopped');
-  await expect(page.locator('[data-liveroute="R1"]')).toBeVisible();
+  // The post in force at 9:30 AM is the day's: D1 (R3) and N2 are crewed, N1 is empty, so N1 is folded under "Not on the Board" (design 12/8/26).
+  // The live view is proven drawn by D1's card.
+  await expect(page.locator('[data-liveroute="R3"]')).toBeVisible();
   await expect(card(page)).toHaveCount(0);
   await page.click('#printSheets');
   await expect(page.locator('#printsheets .sheet')).toHaveCount(2);
@@ -15211,3 +15220,122 @@ test('dispatcher only: a refused Hand off now re-reads the sign-in, and the pane
   await expect(page.locator('#handOffNow')).toHaveCount(0);
   expect(w.storms.filter((r) => r.kind === 'handoff')).toHaveLength(0);   // nothing written
 });
+
+// ---------------- tonight's routes (Matt 12/8/26: the Storm tab follows the posted Board) ----------------
+// Design: Snow/Sidewalk specs + ledgers/2026-12-08-tonights-routes-design.md ("The decision", "Matt's and the dispatcher's Storm tab").
+// Fixture, worked by hand (the same as the server's Task 1): routes N1 = R1 [S1, S2], N2 = R2 [S3], N4 = R4 [S2, S3, S4].
+// The post is the night of 10/2 at 7:30 AM on 10/3 (not stale, and the current shift is that same night): R1 has a lead, R2 has a member,
+// R4 has nobody. So the CREWED routes are N1 and N2; they hold S1, S2, S3. N4 holds S4 on top of those, and S4 is held by nothing crewed.
+{
+  const tonightWorld = () => {
+    const w = stormWorld();
+    w.sites = [...w.sites, { id: 'S3', name: 'MC Properties', rev: 1 }, { id: 'S4', name: 'Dimond Center', rev: 1 }];
+    w.routes = [{ id: 'R1', name: 'N1', rev: 1, site_ids: ['S1', 'S2'] }, { id: 'R2', name: 'N2', rev: 1, site_ids: ['S3'] },
+      { id: 'R4', name: 'N4', rev: 1, site_ids: ['S2', 'S3', 'S4'] }];
+    w.zones = [];
+    w.posts = [{ ...POST, shift: 'night-2026-10-02', routes: [
+      { id: 'R1', name: 'N1', sites: [{ id: 'S1', name: 'PAC' }, { id: 'S2', name: 'TUDOR-TRANSIT' }], lead: 'C01', members: [] },
+      { id: 'R2', name: 'N2', sites: [{ id: 'S3', name: 'MC Properties' }], lead: null, members: ['C03'] },
+      { id: 'R4', name: 'N4', sites: [{ id: 'S2', name: 'TUDOR-TRANSIT' }, { id: 'S3', name: 'MC Properties' }, { id: 'S4', name: 'Dimond Center' }], lead: null, members: [] }] }];
+    return w;
+  };
+  const grid = (page) => page.locator('.live-grid [data-liveroute]').evaluateAll((els) => els.map((e) => e.dataset.liveroute));
+
+  test.describe("tonight's routes:", () => {
+    test('the grid shows the crewed routes only; the fold says how many, opens and closes', async ({ page }) => {
+      // On paper: crewed = N1 (lead) and N2 (a member); N4's slot is empty. So the grid is exactly R1, R2 (live order N1, N2, N4),
+      // and the fold holds N4 alone: "Not on the Board (1)", closed until tapped, the same words open.
+      await openStorm(page, tonightWorld(), { token: 'tok-matt' });
+      expect(await grid(page)).toEqual(['R1', 'R2']);
+      await expect(page.locator('[data-liveroute]')).toHaveCount(2);
+      await expect(page.locator('#offBoard')).toHaveText('Not on the Board (1)');
+      await expect(page.locator('#offBoard')).toHaveAttribute('aria-expanded', 'false');
+      await page.click('#offBoard');
+      await expect(page.locator('#offBoard')).toHaveAttribute('aria-expanded', 'true');
+      await expect(page.locator('#offBoard')).toHaveText('Not on the Board (1)');
+      await expect(page.locator('[data-liveroute="R4"]')).toBeVisible();
+      await expect(page.locator('[data-liveroute]')).toHaveCount(3);
+      await page.click('#offBoard');
+      await expect(page.locator('[data-liveroute]')).toHaveCount(2);
+    });
+
+    test('a route opened from the fold drills in, and Live view comes back', async ({ page }) => {
+      // On paper: N4's sites are S2, S3, S4 (names TUDOR-TRANSIT, MC Properties, Dimond Center); opened, they are all on the page.
+      await openStorm(page, tonightWorld(), { token: 'tok-matt' });
+      await page.click('#offBoard');
+      await page.click('[data-openroute="R4"]');
+      await expect(page.locator('#liveBack')).toBeVisible();
+      await expect(page.locator('main')).toContainText('Dimond Center');
+      await page.click('#liveBack');
+      await expect(page.locator('#liveBack')).toHaveCount(0);
+      await expect(page.locator('[data-liveroute="R1"]')).toBeVisible();
+    });
+
+    test('the summary counts the crewed routes only: sites once over N1 + N2', async ({ page }) => {
+      // On paper: N1 holds S1, S2; N2 holds S3: 3 sites on 2 routes (with N4 it would read 4 sites on 3 routes). With the storm open
+      // and no tap yet, "0 of 2 routes started" (never 0 of 3).
+      const w = tonightWorld(); w.storms = [];
+      await openStorm(page, w, { token: 'tok-matt' });
+      await expect(page.locator('#livesum')).toContainText('3 sites on 2 routes');
+    });
+
+    test('with a storm open the summary reads 0 of 2 routes started', async ({ page }) => {
+      // On paper: the storm is open, no row yet: 0 sites done of the 3 on N1 + N2, and 0 of the 2 crewed routes started (never 0 of 3).
+      await openStorm(page, tonightWorld(), { token: 'tok-matt' });
+      await expect(page.locator('#livesum')).toContainText('0 of 2 routes started');
+      await expect(page.locator('#livesum')).toContainText('0 of 3 sites done');
+    });
+
+    test('a tap at a shared site leaves N4 folded', async ({ page }) => {
+      // On paper: S2 is held by crewed N1, so a row at S2 adds nothing: N4 stays in the fold.
+      const w = tonightWorld();
+      w.log = [logRow(1, 'S2', '*', 'arrived', 'Alex Test')];
+      await openStorm(page, w, { token: 'tok-matt' });
+      expect(await grid(page)).toEqual(['R1', 'R2']);
+      await expect(page.locator('#offBoard')).toHaveText('Not on the Board (1)');
+    });
+
+    test('a tap at a site only N4 holds puts N4 on the grid', async ({ page }) => {
+      // On paper: S4 is held by N4 alone, so the row at S4 puts N4 on the grid and the fold is empty: no #offBoard.
+      const w2 = tonightWorld();
+      w2.log = [logRow(1, 'S4', '*', 'arrived', 'Alex Test')];
+      await openStorm(page, w2, { token: 'tok-matt' });
+      expect(await grid(page)).toEqual(['R1', 'R2', 'R4']);
+      await expect(page.locator('#offBoard')).toHaveCount(0);
+    });
+
+    test('a stale post (past the 9 AM cutover) shows every route, no fold', async ({ page }) => {
+      // On paper: at 10:00 AM on 10/3 the shifts on offer start at day-2026-10-03; the post is night-2026-10-02, older: stale, so
+      // today's view: all three routes on the grid, no button.
+      await openStorm(page, tonightWorld(), { token: 'tok-matt', clockAt: '2026-10-03T10:00:00-08:00' });
+      expect(await grid(page)).toEqual(['R1', 'R2', 'R4']);
+      await expect(page.locator('#offBoard')).toHaveCount(0);
+    });
+
+    test('a night post put up during a day storm: a day tap at a site only N4 holds puts N4 on the grid', async ({ page }) => {
+      // On paper: 2:00 PM on 10/3, the shift running is day-2026-10-03 (no night_on row); the post is night-2026-10-03, which is not
+      // stale (a day key sorts before its night). A row of that DAY shift at S4 counts, because the activity clause reads the CURRENT
+      // shift, not the post's: N4 is on the grid with R1 and R2. (A row filed under the post's night shift would not count.)
+      const w = tonightWorld();
+      w.posts = [{ ...w.posts[0], shift: 'night-2026-10-03' }];
+      w.log = [logRow(1, 'S4', '*', 'arrived', 'Alex Test', { shift_id: 'day-2026-10-03', at: '2026-10-03T13:00:00.000-08:00' })];
+      await openStorm(page, w, { token: 'tok-matt', clockAt: '2026-10-03T14:00:00-08:00' });
+      expect(await grid(page)).toEqual(['R1', 'R2', 'R4']);
+      await expect(page.locator('#offBoard')).toHaveCount(0);
+    });
+
+    test('no post at all: every route, no fold', async ({ page }) => {
+      // On paper: no post, so nothing says who is crewed: today's view, R1, R2, R4 and no button.
+      const w = tonightWorld(); w.posts = [];
+      await openStorm(page, w, { token: 'tok-matt' });
+      expect(await grid(page)).toEqual(['R1', 'R2', 'R4']);
+      await expect(page.locator('#offBoard')).toHaveCount(0);
+    });
+
+    test('a Spanish phone reads Fuera del tablero (1)', async ({ page }) => {
+      await page.addInitScript(() => localStorage.setItem('snow-lang', 'es'));
+      await openStorm(page, tonightWorld(), { token: 'tok-matt' });
+      await expect(page.locator('#offBoard')).toHaveText('Fuera del tablero (1)');
+    });
+  });
+}

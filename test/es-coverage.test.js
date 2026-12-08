@@ -478,6 +478,7 @@ const BUILT = {
   // Route marks (11/27/26): the Not on a route button is the hidden line's third reason ("A, B and C" with all three).
   'the Not on a route button': ['3 hidden by search, the customer button and the Not on a route button', '3 ocultos por la búsqueda, el botón del cliente y el botón Sin ruta'],
   'Archived (': ['Archived (4)', 'Archivados (4)'],
+  'Not on the Board (': ['Not on the Board (3)', 'Fuera del tablero (3)'], // tonight's routes, 12/8/26
   'site is missing': ['line 2: site is missing', 'línea 2: falta el sitio'],
   'dates must be YYYY-MM-DD': ['line 4: dates must be YYYY-MM-DD', 'línea 4: las fechas deben ser AAAA-MM-DD'],
   '(this site)': ['BC5 (this site)', 'BC5 (este sitio)'],
@@ -691,6 +692,7 @@ const BUILT_SITES = {
   'hidden by': ['lib/app.js markPick'],
   'the Not on a route button': ['lib/app.js markPick'],
   'Archived (': ['lib/app.js archivedHtml'],
+  'Not on the Board (': ['lib/shiftlogui.js draw'],
   'site is missing': ['lib/forms.js parseClearances'],
   'dates must be YYYY-MM-DD': ['lib/forms.js parseClearances'],
   '(this site)': ['lib/machinepick.js unitChoices'],

@@ -724,6 +724,7 @@ test('Sites and Routes: the built lines keep their numbers', () => {
   assert.equal(Es.translateString('2 hidden by the customer button'), '2 ocultos por el botón del cliente');
   assert.equal(Es.translateString('2 hidden by search and the customer button'), '2 ocultos por la búsqueda y el botón del cliente');
   assert.equal(Es.translateString('Archived (4)'), 'Archivados (4)');
+  assert.equal(Es.translateString('Not on the Board (3)'), 'Fuera del tablero (3)'); // tonight's routes, 12/8/26
   assert.equal(Es.translateString('1 site'), '1 sitio');
   assert.equal(Es.translateString('7 sites'), '7 sitios');
   assert.equal(Es.translateString('line 2: site is missing · line 4: dates must be YYYY-MM-DD'), 'línea 2: falta el sitio · línea 4: las fechas deben ser AAAA-MM-DD');

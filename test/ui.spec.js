@@ -2449,7 +2449,8 @@ test('a stale post shows no old routes', async ({ page }) => {
 test('a morning post for tonight is shown, not stale', async ({ page }) => {
   const w = world(); w.posts = [POST];
   await open(page, { token: 'tok-jordan', snow: fakeSnow(w), clockAt: '2026-10-01T08:00:00-08:00' });
-  await expect(page.locator('.tonight-route')).toHaveCount(2);
+  // Tonight's routes (design 12/8/26): POST crews R1 (Alex lead, Jordan member) and R2 has nobody and no activity, so one route is listed, not two.
+  await expect(page.locator('.tonight-route')).toHaveCount(1);
 });
 
 test('shifts worked show for everyone, night and day', async ({ page }) => {
@@ -2514,7 +2515,8 @@ test('Tonight picks up a new post when the app comes back on screen', async ({ p
   await expect(page.locator('main')).toContainText('Not posted yet for this shift');
   w.posts.push(POST);
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
-  await expect(page.locator('.tonight-route')).toHaveCount(2);
+  // Tonight's routes (design 12/8/26): POST crews R1 (Alex lead, Jordan member) and R2 has nobody and no activity, so one route is listed, not two.
+  await expect(page.locator('.tonight-route')).toHaveCount(1);
   await expect(page.locator('main')).not.toContainText('Not posted yet');
 });
 
@@ -2524,7 +2526,8 @@ test('Tonight has a Refresh button that fetches the newest post', async ({ page 
   await expect(page.locator('#refreshPost')).toBeVisible();
   w.posts.push(POST);
   await page.click('#refreshPost');
-  await expect(page.locator('.tonight-route')).toHaveCount(2);
+  // Tonight's routes (design 12/8/26): POST crews R1 (Alex lead, Jordan member) and R2 has nobody and no activity, so one route is listed, not two.
+  await expect(page.locator('.tonight-route')).toHaveCount(1);
 });
 
 // Review 10/1/26: a callout is who ACTUALLY went out. Someone placed who never

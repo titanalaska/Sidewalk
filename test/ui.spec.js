@@ -254,6 +254,15 @@ function fakeSnow(state, opts = {}) {
         const cr = state.clockRows || [];
         const want = body.shift_id;
         if (want !== undefined && want !== null && (typeof want !== 'string' || !T.parseShift(want))) return refuse('invalid', 'Pick a shift');
+        // Hours (12/8/26, backend-hours.diff): `from` and `to`, both or neither, at most 14 days apart: every Clock row on those shift dates, both echoed.
+        if ((body.from !== undefined && body.from !== null) || (body.to !== undefined && body.to !== null)) {
+          const day = (x) => { if (typeof x !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(x)) return null; const d = new Date(x + 'T00:00:00Z'); return !isNaN(d) && d.toISOString().slice(0, 10) === x ? d.getTime() : null; };
+          const f = day(body.from), t = day(body.to);
+          if (f === null || t === null || t < f || t - f > 14 * 86400000) return refuse('invalid', 'Pick a week');
+          const wk = cr.filter((r) => { const sd = typeof r.shift_id === 'string' && T.parseShift(r.shift_id); return !!sd && sd.date >= body.from && sd.date <= body.to; })
+            .map((r) => Object.fromEntries(CLOCK_FIELDS.map((k) => [k, r[k] === undefined ? null : r[k]])));
+          return { ok: true, from: body.from, to: body.to, rows: wk, ...v };
+        }
         const ids = [...new Set(cr.map((r) => r.shift_id).filter((id) => typeof id === 'string' && T.parseShift(id)))];
         const nights = ids.map((id) => ({ shift_id: id, people: CK.nightRows(cr, id, state.crew).length })).filter((n) => n.people > 0)
           .sort((a, b) => (T.shiftKey(a.shift_id) < T.shiftKey(b.shift_id) ? 1 : T.shiftKey(a.shift_id) > T.shiftKey(b.shift_id) ? -1 : 0));
@@ -8494,7 +8503,7 @@ test('bars: with 12 waiting, the four admin tabs and the Crew tab switch still s
   await toScreen(page, 'roster');
   await expect(page.locator('#crewsw [data-tab="roster"]')).toHaveText('Roster12');
   const sws = await page.locator('#crewsw button').evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { t: e.textContent, l: Math.round(r.left), r: Math.round(r.right), w: Math.round(r.width) }; }));
-  expect(sws.map((t) => t.t)).toEqual(['Board', 'Roster12', 'Cards', 'Log']);
+  expect(sws.map((t) => t.t)).toEqual(['Board', 'Roster12', 'Cards', 'Log', 'Hours']);
   for (const t of sws) { expect(t.l, t.t).toBeGreaterThanOrEqual(0); expect(t.r, t.t).toBeLessThanOrEqual(320); expect(t.w, t.t).toBeGreaterThan(30); }
 });
 
@@ -8878,7 +8887,7 @@ const barOf = (page) => page.locator('#tabs button').evaluateAll((b) => b.map((x
 const switchOf = (page) => page.locator('#crewsw button').evaluateAll((b) => b.map((x) => [x.dataset.tab, x.textContent]));
 const crewBtn = (page) => page.locator('#tabs [data-tab="board"]');
 const sw = (page, tab) => page.locator('#crewsw [data-tab="' + tab + '"]');
-const SWITCH = [['board', 'Board'], ['roster', 'Roster'], ['crew', 'Cards'], ['log', 'Log']];
+const SWITCH = [['board', 'Board'], ['roster', 'Roster'], ['crew', 'Cards'], ['log', 'Log'], ['hours', 'Hours']];
 const JORDAN_PIN = (p) => p.action === 'getProfiles' ? { profiles: PROFILES } : p.action === 'verifyPin' && p.id === '3' && p.pin === '3333'
   ? { valid: true, success: true, id: 3, name: 'Jordan Demo', status: 'approved', token: 'tok-jordan' } : { valid: false, attemptsLeft: 4 };
 

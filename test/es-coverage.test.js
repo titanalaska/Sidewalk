@@ -347,6 +347,7 @@ const ONE_WORD_ENGLISH = {
   PDF: 'the unit in the Titan copy lines (lib/titanline.js, 12/3/26): built with a count, and the whole line has its rule; PDF is the Spanish word too',
   PDFs: 'the plural of the same unit; the whole line has its rule',
   Trello: 'the Trello block heading in the storm panel (12/1/26): a product name',
+  BT: 'Buildertrend, short, on the Hours screen (12/8/26): the mark on its hours and entries, spelled out in the key under the table',
   EN: 'the language buttons (index.html): the codes name the languages',
   ES: 'the language buttons (index.html)',
   AM: 'the clock\'s own suffix, kept in the Spanish lines ("Nieve hasta las 10 AM")',
@@ -384,6 +385,8 @@ const ONE_WORD_ENGLISH = {
 
 // A phrase BUILT at run time from pieces that carry no row of their own: [an example of the finished line, its Spanish].
 const BUILT = {
+  // Hours (12/8/26): the week's heading.
+  'Week of': ['Week of 12/6 to 12/12', 'Semana del 12/6 al 12/12'],
   // Route list polish (11/26/26): the print view's wait line, its counted pieces (the "1 line" sentences are whole literals).
   'Translating': ['Translating 4 lines…', 'Traduciendo 4 líneas…'],
   'lines will print in English.': ['2 lines will print in English.', '2 líneas se imprimirán en inglés.'],
@@ -609,6 +612,7 @@ const BUILT = {
 // sites ('file function'). The same words at another site need an example of their own (BUILT_ALSO) or a real rule, or the
 // missing-row check reports them: one worked example no longer vouches for every other line that holds the same words.
 const BUILT_SITES = {
+  'Week of': ['lib/hours.js weekWord'],
   'Translating': ['lib/shiftlogui.js printWait'],
   'lines will print in English.': ['lib/shiftlogui.js printWait'],
   'couldn\'t be made on this phone (no signal?). Their zone lists still print.': ['lib/app.js printRouteMaps'],
@@ -974,6 +978,8 @@ const KEEP_EN = new Set(['Shovel', 'Command', 'Titan', 'Inventory', 'Bobcat', 'S
   'Trello',   // the board the route sheets go to (12/1/26): a product name, "Enviar a Trello"
   'Chrome', 'Safari',   // the browsers a print that never opened sends you to (12/8/26): product names
   'PDF',   // the file kind on the print bar's PDF button (12/8/26)
+  'Buildertrend',   // the time clock payroll goes by (Hours, 12/8/26): a product name, spelled as the company spells it
+  'Excel', 'CSV',   // the two file kinds Buildertrend exports (Hours, 12/8/26): a product name and a format, the same in Spanish
   'fieldops', 'Todd', 'token', 'Operations',   // the Titan account on the Trello board, the person who adds members, and Trello's own word
   // for the token Matt makes: the server's Trello sentences keep them as written (12/1/26); Operations, the word the app looks
   // for in a card's name, quoted in the one-card sentence (Matt 12/1/26, "Ask which card")

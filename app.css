@@ -552,6 +552,36 @@ header #who{flex:1 1 auto;min-width:0;text-align:left}
 .walks-toggle{margin:2px 0 8px}
 .walks-toggle button{width:100%}
 /* Crew cards (Matt, 11/24/26): the Crew tab. Colours come from the theme variables, so light and dark both read. */
+/* Hours (12/8/26): a week of each person's shift hours. The name column stays put while the days scroll on a narrow phone. */
+.hr-head{margin-bottom:10px}
+.hr-head h2{margin:0 0 6px;font-size:20px}
+.hr-nav{align-items:center;gap:6px;flex-wrap:wrap}
+.hr-nav button.small{margin-left:0}
+.hr-nav #hr_refresh{margin-left:auto}
+.hr-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid var(--line);border-radius:8px}
+.hr-table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
+.hr-table th,.hr-table td{padding:6px 5px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+.hr-table thead th{font-weight:600;font-size:12px}
+.hr-table .hr-day span{display:block}
+.hr-table .hr-date{font-weight:400;color:var(--muted)}
+.hr-table .hr-name{text-align:left;position:sticky;left:0;background:var(--bg);z-index:1;max-width:9em;overflow:hidden;text-overflow:ellipsis}
+.hr-table .hr-name button{background:none;border:0;padding:0;min-height:32px;color:var(--ink);font:inherit;font-weight:600;text-align:left;cursor:pointer}
+.hr-table .hr-tot{font-weight:700;border-left:1px solid var(--line)}
+.hr-table .hr-over{background:var(--amber-bg);color:var(--amber);font-weight:700}
+.hr-table .hr-mark{font-weight:700;color:var(--gold-ink)}
+.hr-table .hr-bad{color:var(--warn)}
+.hr-table tfoot th,.hr-table tfoot td{font-weight:700;border-bottom:0}
+.hr-detail td{text-align:left;white-space:normal;background:var(--chip)}
+.hr-detail ul{margin:0;padding-left:18px}
+.hr-shift{margin:4px 0}
+.hr-shift .hr-h{font-weight:700}
+.hr-shift.hr-flag .hr-note{color:var(--warn);font-weight:600}
+.hr-key{font-size:13px;margin-top:8px}
+.hr-btbar{gap:6px;flex-wrap:wrap;margin-top:6px}
+.hr-btinfo{font-size:13px;margin:6px 0 0}
+.hr-table .hr-bt{display:block;font-size:11px;font-weight:400;color:var(--muted)}
+.hr-table .hr-diff{outline:2px solid var(--warn);outline-offset:-3px}
+.hr-btline b{color:var(--muted)}
 .cc-head{margin-bottom:10px}
 .cc-head h2{margin:0 0 6px;font-size:20px}
 .cc-head .row{align-items:center;justify-content:space-between;gap:8px}

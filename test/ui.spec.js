@@ -2694,7 +2694,7 @@ test('a roster lead who is not on the posted Board gets no storm controls', asyn
 });
 
 // Review fix (10/4/26): Matt posts Jordan as N1's lead while Jordan has the Storm tab open.
-// The 60 s post check redraws the tab, and the controls follow the new post, no reopen needed.
+// The post check (~90 s on a crew phone since 12/4/26) redraws the tab, and the controls follow the new post, no reopen needed.
 test('a new post that makes you lead brings the lead\'s site buttons without reopening the tab, never the storm controls', async ({ page }) => {
   const w = stormWorld();
   w.posts = [boardPost({ members: ['C03'] }, {})]; // Jordan rides N1
@@ -2702,7 +2702,7 @@ test('a new post that makes you lead brings the lead\'s site buttons without reo
   await expect(page.locator('[data-walk^="S1|"]').first()).toBeVisible();
   await expect(page.locator('[data-again="S1"]')).toHaveCount(0);
   w.posts = [{ ...boardPost({ lead: 'C03' }, {}), id: 'P2', posted_at: '2026-10-03T15:30:00.000Z' }];
-  await page.clock.runFor(60000); // three 20 s ticks: the third re-reads the post
+  await page.clock.runFor(90000); // two 45 s ticks (a crew phone, 12/4/26): the second re-reads the post
   await expect(page.locator('[data-again="S1"]')).toBeVisible();
   await expect(page.locator('#stormctl')).toHaveCount(0);
 });
@@ -4166,12 +4166,12 @@ test('polling stops on an expired session and shows sign-in', async ({ page }) =
   const calls = await openStorm(page, stormWorld(), { fake: { expired } });
   await expect(page.locator('#stormhead')).toHaveText('Storm open · Snow stopped');
   expired.on = true;
-  await page.clock.runFor(20000); // the 20 s timer fires one poll; the server says the session is gone
+  await page.clock.runFor(45000); // a crew phone's 45 s timer (12/4/26) fires one poll; the server says the session is gone
   await expect(page.locator('#signin')).toBeVisible();
   await expect(page.locator('#si_err')).toContainText('Sign in again');
   const before = shiftCalls(calls).length; // Tonight's read, the Storm tab's first poll, and the one that was refused: 3
   expect(before).toBe(3);
-  await page.clock.runFor(60000);          // three more timer ticks' worth of time
+  await page.clock.runFor(135000);         // three more timer ticks' worth of time
   await page.waitForTimeout(300);
   expect(shiftCalls(calls)).toHaveLength(before);
 });
@@ -6771,11 +6771,11 @@ const postWith = (id, shift, jordanOn) => ({ ...POST, id, shift, posted_at: '202
 const getPosts = (calls) => calls.filter((c) => c.body.action === 'getPost');
 
 // F1: the Storm tab used to read the post only from bootstrap (or a visit to Tonight).
-test('the Storm tab picks up a re-post: on entering the tab, every third poll, and back on screen', async ({ page }) => {
+test('the Storm tab picks up a re-post: on entering the tab, every second poll on a crew phone, and back on screen', async ({ page }) => {
   // Bootstrap's post P1 has Jordan on N1 (PAC). Each re-post is read by a different trigger:
   //   P2 (Jordan on N2) lands while he is on Tonight   -> tapping Storm fetches it at once;
-  //   P3 (Jordan on N1) lands on the Storm tab          -> ticks 1 and 2 (20 s, 40 s) do not fetch it,
-  //                                                        tick 3 (60 s) does: one getPost more;
+  //   P3 (Jordan on N1) lands on the Storm tab          -> tick 1 (45 s, a crew phone since 12/4/26) does not fetch it,
+  //                                                        tick 2 (90 s) does: one getPost more;
   //   P4 (Jordan on N2)                                 -> the app coming back on screen fetches it.
   // His own route is drawn open; the other one is behind "Other routes" (not opened here).
   const w = stormWorld();
@@ -6788,11 +6788,11 @@ test('the Storm tab picks up a re-post: on entering the tab, every third poll, a
   await expect(walkRow(page, 'S1|Z1')).toHaveCount(0);
   const before = getPosts(calls).length;
   w.posts.push(postWith('P3', 'night-2026-10-02', 'R1'));
-  await page.clock.runFor(40000);
+  await page.clock.runFor(45000);
   await page.waitForTimeout(300);
   expect(getPosts(calls)).toHaveLength(before);
   await expect(walkBtn(page, 'S2|whole', 'cleared')).toBeVisible(); // still P2
-  await page.clock.runFor(20000);
+  await page.clock.runFor(45000);
   await expect(walkBtn(page, 'S1|Z1', 'cleared')).toBeVisible();
   await expect(walkRow(page, 'S2|whole')).toHaveCount(0);
   expect(getPosts(calls)).toHaveLength(before + 1);
@@ -6804,15 +6804,15 @@ test('the Storm tab picks up a re-post: on entering the tab, every third poll, a
 
 test('after 9 AM a new day post shows the day route without visiting Tonight', async ({ page }) => {
   // 8:59:30 AM: the night post (night-2026-10-02) has Jordan on N1. Matt posts the day shift
-  // (day-2026-10-03) with Jordan on N2. Ticks at about 8:59:50, 9:00:10, 9:00:30; the third reads the
-  // post. From 9:00 the night post is stale, so without that read Jordan would be told he is on no
+  // (day-2026-10-03) with Jordan on N2. Ticks (a crew phone, 45 s since 12/4/26) at about 9:00:15 and 9:01:00; the second
+  // reads the post. From 9:00 the night post is stale, so without that read Jordan would be told he is on no
   // route until he happened to open Tonight. The 9 AM rule itself is unchanged.
   const w = stormWorld();
   w.posts = [postWith('P1', 'night-2026-10-02', 'R1')];
   await openStorm(page, w, { clockAt: '2026-10-03T08:59:30-08:00' });
   await expect(walkBtn(page, 'S1|Z1', 'cleared')).toBeVisible();
   w.posts.push(postWith('P2', 'day-2026-10-03', 'R2'));
-  await page.clock.runFor(60000);
+  await page.clock.runFor(90000);
   await expect(walkBtn(page, 'S2|whole', 'cleared')).toBeVisible();
   await expect(page.locator('h2.shift-route', { hasText: 'Your route' })).toContainText('N2');
   await expect(page.locator('main')).not.toContainText("You're not on a route this shift");
@@ -6846,24 +6846,25 @@ test('a tap the server never answers says not saved after 30 s, with Retry', asy
 });
 
 test('a poll the server never answers is given up at 15 s and asked again, before the next tick', async ({ page }) => {
-  // On paper (12/4/26 rules, lib/api.js): the Tonight read (call 1) and the Storm tab's first poll (call 2) answer at 0 s.
-  // The 20 s tick's poll (call 3) never answers. A refresh is a read: its answer must start within 15 s, so at 35 s it is
-  // given up, and 1500 ms later (36.5 s) it is asked again (call 4), which brings Alex's tap, before the 40 s tick.
-  // Until 12/4/26 call 3 sat its whole 45 s (to 65 s), the 40 s and 60 s ticks found it running, and only the 80 s tick asked.
+  // On paper (12/4/26 rules, lib/api.js; a crew phone polls every 45 s since 12/5/26): the Tonight read (call 1) and the
+  // Storm tab's first poll (call 2) answer at 0 s. The 45 s tick's poll (call 3) never answers. A refresh is a read: its
+  // answer must start within 15 s, so at 60 s it is given up, and 1500 ms later (61.5 s) it is asked again (call 4), which
+  // brings Alex's tap, well before the 90 s tick.
+  // Until 12/4/26 call 3 sat its whole 45 s and only a later tick asked again.
   const net = { hang: false };
   const w = stormWorld();
   const calls = await openStorm(page, w, { hangIf: (b) => net.hang && b.action === 'getShiftLog' });
   await expect(page.locator('#stormhead')).toHaveText('Storm open · Snow stopped');
   expect(shiftCalls(calls)).toHaveLength(2);   // a crew phone's first screen is Tonight, which read the shift log once for the shift card (times, 11/11/26): that read is call 1 and the Storm tab's first poll is call 2
   net.hang = true;
-  await page.clock.runFor(20000);
+  await page.clock.runFor(45000);
   await expect.poll(() => shiftCalls(calls).length).toBe(3);
   net.hang = false;
   w.log = [logRow(1, 'S1', 'Z1', 'cleared', 'Alex Test')];
   await page.clock.runFor(14000);
   await page.waitForTimeout(300);
-  expect(shiftCalls(calls)).toHaveLength(3);   // 34 s: call 3 is still being waited for
-  await page.clock.runFor(1000);               // 35 s: its 15 s is up
+  expect(shiftCalls(calls)).toHaveLength(3);   // 59 s: call 3 is still being waited for
+  await page.clock.runFor(1000);               // 60 s: its 15 s is up
   await expect.poll(() => shiftCalls(calls).length).toBe(4);
   await expect(walkRow(page, 'S1|Z1')).toContainText('Cleared · Alex Test');
 });

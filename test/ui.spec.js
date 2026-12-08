@@ -2435,8 +2435,10 @@ test('a crew member not on the post is told so and sees the whole board', async 
   const w = world(); w.posts = [{ ...POST, routes: POST.routes.map((r) => ({ ...r, members: [] })) }];
   await open(page, { token: 'tok-jordan', snow: fakeSnow(w), clockAt: '2026-10-01T18:00:00-08:00' });
   await expect(page.locator('main')).toContainText("You're not on a route this shift");
-  // Tonight's routes (design 12/8/26): with every member removed only R1 (its lead stays) is crewed; R2 has nobody and no activity, so it is not listed.
-  await expect(page.locator('.tonight-route')).toHaveCount(1);
+  // Tonight's routes (design 12/8/26), on paper: with every member removed each slot still has its lead, Alex (C01): R2 lead C01, R1 lead C01.
+  // Both are crewed, so both are listed: 2. (This phone's routes hold only R1; R2 is the post's alone, and a crewed post route is always
+  // listed, fix wave ruling R8.)
+  await expect(page.locator('.tonight-route')).toHaveCount(2);
 });
 
 test('a stale post shows no old routes', async ({ page }) => {
@@ -2449,8 +2451,9 @@ test('a stale post shows no old routes', async ({ page }) => {
 test('a morning post for tonight is shown, not stale', async ({ page }) => {
   const w = world(); w.posts = [POST];
   await open(page, { token: 'tok-jordan', snow: fakeSnow(w), clockAt: '2026-10-01T08:00:00-08:00' });
-  // Tonight's routes (design 12/8/26): POST crews R1 (Alex lead, Jordan member) and R2 has nobody and no activity, so one route is listed, not two.
-  await expect(page.locator('.tonight-route')).toHaveCount(1);
+  // Tonight's routes (design 12/8/26), on paper: POST puts Alex (C01) on R2 as lead and Alex + Jordan on R1: both are crewed, so both are
+  // listed: 2. (This phone's routes hold only R1; R2 is the post's alone, and a crewed post route is always listed, fix wave ruling R8.)
+  await expect(page.locator('.tonight-route')).toHaveCount(2);
 });
 
 test('shifts worked show for everyone, night and day', async ({ page }) => {
@@ -2515,8 +2518,9 @@ test('Tonight picks up a new post when the app comes back on screen', async ({ p
   await expect(page.locator('main')).toContainText('Not posted yet for this shift');
   w.posts.push(POST);
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
-  // Tonight's routes (design 12/8/26): POST crews R1 (Alex lead, Jordan member) and R2 has nobody and no activity, so one route is listed, not two.
-  await expect(page.locator('.tonight-route')).toHaveCount(1);
+  // Tonight's routes (design 12/8/26), on paper: POST puts Alex (C01) on R2 as lead and Alex + Jordan on R1: both are crewed, so both are
+  // listed: 2. (This phone's routes hold only R1; R2 is the post's alone, and a crewed post route is always listed, fix wave ruling R8.)
+  await expect(page.locator('.tonight-route')).toHaveCount(2);
   await expect(page.locator('main')).not.toContainText('Not posted yet');
 });
 
@@ -2526,8 +2530,9 @@ test('Tonight has a Refresh button that fetches the newest post', async ({ page 
   await expect(page.locator('#refreshPost')).toBeVisible();
   w.posts.push(POST);
   await page.click('#refreshPost');
-  // Tonight's routes (design 12/8/26): POST crews R1 (Alex lead, Jordan member) and R2 has nobody and no activity, so one route is listed, not two.
-  await expect(page.locator('.tonight-route')).toHaveCount(1);
+  // Tonight's routes (design 12/8/26), on paper: POST puts Alex (C01) on R2 as lead and Alex + Jordan on R1: both are crewed, so both are
+  // listed: 2. (This phone's routes hold only R1; R2 is the post's alone, and a crewed post route is always listed, fix wave ruling R8.)
+  await expect(page.locator('.tonight-route')).toHaveCount(2);
 });
 
 // Review 10/1/26: a callout is who ACTUALLY went out. Someone placed who never
@@ -5301,7 +5306,7 @@ test('a route shows how many sites are done', async ({ page }) => {
   // N1 = PAC (Z1 sidewalk cleared 6:30, Z2 heated checked 6:40: both walks done -> done) + EXTRA (no zones,
   // its one Whole-site walk untapped -> not done): 1 of 2. Last tap 6:40.
   // N2 = TUDOR-TRANSIT untapped: 0 of 1, no taps yet. N10 = NEWSITE untapped: 0 of 1.
-  // Numeric order is N1, N2, N10 (not N1, N10, N2). The post names Alex (lead) and Jordan on N1.
+  // The post names Alex (lead) and Jordan on N1. (N10 is folded here, so this test cannot see the number order: the next test pins it.)
   const w = liveWorld();
   w.log = [logRow(1, 'S1', 'Z1', 'cleared', 'Alex Test', { at: at('06:30') }), logRow(2, 'S1', 'Z2', 'checked', 'Jordan Demo', { by_key: 'C03', at: at('06:40') })];
   // This test is about N10 NOT being on the post ("Not posted"), so it puts the base post back (N1 and N2 crewed only). By the design of
@@ -5334,6 +5339,16 @@ test('a route shows how many sites are done', async ({ page }) => {
   await expect(totals).toContainText('Jordan Demo 3.5 in');
   await expect(totals).toContainText('Alex Test 2 in');
   await expect(page.locator('[data-livesite="S3"] .live-totals')).toHaveCount(0);
+});
+
+// I3 (final review, 12/8/26): the live grid's order by number. On paper: liveWorld's post crews N1 (Alex lead, Jordan), N2 (Alex lead) and
+// N10 (Jordan), so all three are on the grid and nothing is folded. By number the names sort N1, N2, N10 = R1, R2, R3; by plain text they
+// would sort N1, N10, N2 = R1, R3, R2.
+test('the live grid is in number order: N1, N2, N10', async ({ page }) => {
+  await openStorm(page, liveWorld(), { token: 'tok-matt' });
+  await expect(page.locator('[data-liveroute="R1"]')).toBeVisible();
+  await expect(page.locator('#offBoard')).toHaveCount(0);
+  expect(await page.locator('.live-grid [data-liveroute]').evaluateAll((els) => els.map((e) => e.dataset.liveroute))).toEqual(['R1', 'R2', 'R3']);
 });
 
 test('an off-route tap is marked in the live view', async ({ page }) => {
@@ -15409,6 +15424,68 @@ test('dispatcher only: a refused Hand off now re-reads the sign-in, and the pane
       w.log = [logRow(1, 'S4', '*', 'arrived', 'Alex Test')];
       await openStorm(page, w, { token: 'tok-jordan' });
       expect(await tonightList(page)).toEqual(['N2', 'N1', 'N4']);
+    });
+
+    // C1 (final review, 12/8/26) and ruling R8: a crew phone reads its routes only at sign-in, but the post on every wake. A route made or
+    // restored after the phone signed in is on the post and not in the phone's routes; the crew on it must still see it as theirs.
+    const ownRoutes = (page) => page.locator('h2.shift-route').evaluateAll((els) => els.filter((e) => e.querySelector('.badge')).map((e) => e.querySelector('[data-no-es]').textContent.trim()));
+    test('C1: a crew member whose own posted route is not in the phone\'s routes still has it, on the Storm tab and on Tonight', async ({ page }) => {
+      // On paper: this phone's routes are R1 [S1, S2] and R4 [S2, S3, S4]; R2 (N2) is on the post only, with Jordan (C03) as its member.
+      // Crewed = R1 (lead C01) and R2 (member C03); R4 is empty and nothing was tapped. So N2 is shown, and it is Jordan's:
+      //   Storm tab: his own route is N2, never "You're not on a route this shift"; Other routes = N1 alone (N4 has nobody).
+      //   Tonight: his own N2 first, then N1: ['N2', 'N1'].
+      const w = tonightWorld(); w.routes = w.routes.filter((r) => r.id !== 'R2');
+      await openStorm(page, w, { token: 'tok-jordan' });
+      await expect(page.locator('#otherRoutes')).toBeVisible();   // drawn (old code and new both offer Other routes here)
+      expect(await ownRoutes(page)).toEqual(['N2']);
+      await expect(page.locator('main')).not.toContainText("You're not on a route this shift");
+      expect(await otherRoutesList(page)).toEqual(['N1']);
+      expect(await tonightList(page)).toEqual(['N2', 'N1']);
+      await expect(page.locator('.tonight-route').first().locator('.badge')).toHaveText('Your route');
+    });
+    test('C1: the sites the post lists for that route count as held: a row at S3 leaves N4 off', async ({ page }) => {
+      // On paper: as above, this phone lacks R2; the post lists S3 for R2, which is crewed (Jordan). A row at S3 this shift is therefore at a
+      // site a crewed route holds, so it brings nothing back: N4 stays off. Tonight ['N2', 'N1']; Other routes ['N1'].
+      // (Had R2's sites been unknown, S3 would read as held by no crewed route and N4, which holds S3, would come back.)
+      const w = tonightWorld(); w.routes = w.routes.filter((r) => r.id !== 'R2');
+      w.log = [logRow(1, 'S3', '*', 'arrived', 'Alex Test')];
+      await openStorm(page, w, { token: 'tok-jordan' });
+      expect(await otherRoutesList(page)).toEqual(['N1']);
+      expect(await tonightList(page)).toEqual(['N2', 'N1']);
+    });
+    test('C1: an empty post route the phone has never seen comes back with work at a site only it holds', async ({ page }) => {
+      // On paper: this phone's routes are R1 and R2; R4 (N4, nobody on it) is on the post only, listing S2, S3, S4. A row at S4 this shift:
+      // no crewed route holds S4 (R1 [S1, S2], R2 [S3]); R4 holds it by the post's list, so N4 is shown. Tonight: Jordan's N2, then N1, N4
+      // (post order); Other routes: N1, N4.
+      const w = tonightWorld(); w.routes = w.routes.filter((r) => r.id !== 'R4');
+      w.log = [logRow(1, 'S4', '*', 'arrived', 'Alex Test')];
+      await openStorm(page, w, { token: 'tok-jordan' });
+      expect(await otherRoutesList(page)).toEqual(['N1', 'N4']);
+      expect(await tonightList(page)).toEqual(['N2', 'N1', 'N4']);
+    });
+    test('C1: a crewed post route the phone holds as archived (restored since it signed in) is still the crew\'s own', async ({ page }) => {
+      // On paper: this phone's copy of R2 says archived (Matt restored N2 and posted Jordan on it after the phone signed in). The post crews
+      // R1 (lead C01) and R2 (member C03). A route the post crews is shown whatever the phone's routes say (R8): N2 is Jordan's own.
+      //   Storm tab: own ['N2'], Other routes ['N1']. Tonight: ['N2', 'N1'].
+      const w = tonightWorld(); w.routes = w.routes.map((r) => (r.id === 'R2' ? { ...r, archived: true } : r));
+      await openStorm(page, w, { token: 'tok-jordan' });
+      await expect(page.locator('#otherRoutes')).toBeVisible();   // drawn (old code and new both offer Other routes here)
+      expect(await ownRoutes(page)).toEqual(['N2']);
+      expect(await otherRoutesList(page)).toEqual(['N1']);
+      expect(await tonightList(page)).toEqual(['N2', 'N1']);
+    });
+    test('M2: without lib/routesheet.js the Tonight tab still lists the post\'s routes, every one, as before 12/8/26', async ({ page }) => {
+      // On paper: the shared file is cut off, so nothing can say which routes are crewed: shownIds answers null = every post route, the
+      // behaviour before 12/8/26. The post carries R1, R2, R4: Jordan's own N2 first, then N1, N4. No page error from the Board rule (another
+      // file's load-time read of the shared css can still throw without it; that is not this test's business).
+      const errors = [];
+      page.on('pageerror', (e) => errors.push(String(e)));
+      await page.route((u) => u.href.endsWith('/lib/routesheet.js'), (r) => r.abort());
+      await open(page, { token: 'tok-jordan', snow: fakeSnow(tonightWorld()), clockAt: STORM_CLOCK });
+      expect(await page.evaluate(() => typeof CrewRouteSheet)).toBe('undefined'); // the block really held
+      await expect(page.locator('#tonight-head')).toBeVisible();
+      expect(await page.locator('.tonight-route .route-badge').evaluateAll((els) => els.map((e) => e.textContent.trim()))).toEqual(['N2', 'N1', 'N4']);
+      expect(errors.filter((e) => /CrewRouteSheet|shownRouteIds|crewedRouteIds/.test(e))).toEqual([]);
     });
 
     test('a Spanish phone reads Fuera del tablero (1)', async ({ page }) => {

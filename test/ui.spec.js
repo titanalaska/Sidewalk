@@ -15332,6 +15332,37 @@ test('dispatcher only: a refused Hand off now re-reads the sign-in, and the pane
       await expect(page.locator('#offBoard')).toHaveCount(0);
     });
 
+    // Crew and lead phones (design "Crew and lead phones"): Other routes lists the routes the post crews, not the empty ones.
+    const otherRoutesList = async (page) => {
+      await page.click('#otherRoutes');
+      // the route headings that are not 'Your route' = the ones Other routes drew
+      return page.locator('h2.shift-route').evaluateAll((els) => els.filter((e) => !e.querySelector('.badge')).map((e) => e.textContent.trim()));
+    };
+    test('a lead on N1 opens Other routes: N2 only, N4 (nobody on it) is not offered', async ({ page }) => {
+      // On paper: Alex (C01) leads R1, so N1 is his own and is drawn open. Of the rest, R2 is crewed (a member) and R4 has nobody,
+      // and no row touches S4. So Other routes lists R2 alone: one route, never R4.
+      await openStorm(page, tonightWorld(), { token: 'tok-alex' });
+      expect(await otherRoutesList(page)).toEqual(['N2']);
+    });
+    test('a crew member on N2: Other routes lists N1, not N4', async ({ page }) => {
+      // On paper: Jordan (C03) is a member of R2 (his own). Crewed R1 is on offer; empty R4 is not.
+      await openStorm(page, tonightWorld(), { token: 'tok-jordan' });
+      expect(await otherRoutesList(page)).toEqual(['N1']);
+    });
+    test('a tap at a site only N4 holds puts N4 in the crew\'s Other routes', async ({ page }) => {
+      // On paper: S4 is held by N4 alone, so a row at S4 this shift puts R4 on the list beside R2 (post order R1, R2, R4).
+      const w = tonightWorld();
+      w.log = [logRow(1, 'S4', '*', 'arrived', 'Alex Test')];
+      await openStorm(page, w, { token: 'tok-alex' });
+      expect(await otherRoutesList(page)).toEqual(['N2', 'N4']);
+    });
+    test('a stale post: the crew\'s Other routes lists every live route but their own, as today', async ({ page }) => {
+      // On paper: past the 9 AM cutover the post is stale, nobody has an own route, and the live board's routes are all on offer:
+      // R1, R2, R4 (sorted by name N1, N2, N4).
+      await openStorm(page, tonightWorld(), { token: 'tok-alex', clockAt: '2026-10-03T10:00:00-08:00' });
+      expect(await otherRoutesList(page)).toEqual(['N1', 'N2', 'N4']);
+    });
+
     test('a Spanish phone reads Fuera del tablero (1)', async ({ page }) => {
       await page.addInitScript(() => localStorage.setItem('snow-lang', 'es'));
       await openStorm(page, tonightWorld(), { token: 'tok-matt' });

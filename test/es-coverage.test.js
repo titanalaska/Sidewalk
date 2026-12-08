@@ -252,6 +252,9 @@ const NOT_SHOWN = {
   'Crew times': 'the head of a Crew times PDF\'s file name in Drive',
   'Crew times (worked out).pdf': 'a Drive file name',
   'Crew times (could not be worked out).pdf': 'a Drive file name',
+  // PDF to the share sheet (12/8/26): the PDF's file name and title, as the Drive sheets' names stay English
+  'Shovel Command sheets': 'the name of a PDF the print bar makes (printPdf), as Drive file names; never shown on the page',
+  'Route lists': 'the name of the route lists PDF the print bar makes (printPdf); never shown on the page',
   // Snow alerts (crew notifications, 11/26/26)
   '(display-mode: standalone)': 'a media query (lib/push.js isStandalone): is the app open from the home screen; never shown',
   'That is not a push service address': 'savePush\'s refusal of an address; never shown (lib/push.js turnOn shows its own Not saved: try again for any refused save)',
@@ -970,6 +973,7 @@ const KEEP_EN = new Set(['Shovel', 'Command', 'Titan', 'Inventory', 'Bobcat', 'S
   'iPhone',   // Apple's phone: a product name (snow alerts, the add-to-home-screen line)
   'Trello',   // the board the route sheets go to (12/1/26): a product name, "Enviar a Trello"
   'Chrome', 'Safari',   // the browsers a print that never opened sends you to (12/8/26): product names
+  'PDF',   // the file kind on the print bar's PDF button (12/8/26)
   'fieldops', 'Todd', 'token', 'Operations',   // the Titan account on the Trello board, the person who adds members, and Trello's own word
   // for the token Matt makes: the server's Trello sentences keep them as written (12/1/26); Operations, the word the app looks
   // for in a card's name, quoted in the one-card sentence (Matt 12/1/26, "Ask which card")

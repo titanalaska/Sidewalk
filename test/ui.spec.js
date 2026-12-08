@@ -15405,6 +15405,62 @@ test('dispatcher only: a refused Hand off now re-reads the sign-in, and the pane
       expect(await otherRoutesList(page)).toEqual(['N1', 'N2', 'N4']);
     });
 
+    // The crew fold (Matt 12/8/26, "Same fold for crew"): under Other routes a closed "Not on the Board (N)" holds the post's routes the
+    // rule leaves out, so a helper can still reach any site. Fixture tonightWorld: crewed N1 (lead C01) and N2 (member C03); N4 empty.
+    test('crew fold: the empty N4 is under Other routes in a closed Not on the Board (1), and its sites open for a help visit', async ({ page }) => {
+      // On paper: Jordan (C03) is a member of R2 (own). Shown others = N1. N4 has nobody and no row: it is the fold's one route.
+      // Before the tap: no N4 card, #offBoard "Not on the Board (1)" closed. After the tap: N4's card, its site S4 (Dimond Center,
+      // no zones, so one Whole site walk) and Jordan can tap that walk's Cleared button (S4|whole).
+      await openStorm(page, tonightWorld(), { token: 'tok-jordan' });
+      await expect(page.locator('#offBoard')).toHaveCount(0);            // under Other routes, which is still closed
+      expect(await otherRoutesList(page)).toEqual(['N1']);
+      await expect(page.locator('#offBoard')).toHaveText('Not on the Board (1)');
+      await expect(page.locator('#offBoard')).toHaveAttribute('aria-expanded', 'false');
+      await expect(page.locator('main')).not.toContainText('Dimond Center');
+      await page.click('#offBoard');
+      await expect(page.locator('#offBoard')).toHaveAttribute('aria-expanded', 'true');
+      await expect(page.locator('main')).toContainText('Dimond Center');
+      await expect(walkBtn(page, 'S4|whole', 'cleared')).toBeVisible();
+      await page.click('#offBoard');
+      await expect(page.locator('main')).not.toContainText('Dimond Center');
+    });
+    test('crew fold: with every other route off the Board, Other routes still shows and holds the fold', async ({ page }) => {
+      // On paper: R1 loses its lead, so only R2 (Jordan's own) is crewed. Shown others: none. Off the Board: R1 and R4 = 2.
+      const w = tonightWorld(); w.posts[0].routes[0].lead = null;
+      await openStorm(page, w, { token: 'tok-jordan' });
+      await expect(page.locator('#otherRoutes')).toBeVisible();
+      await page.click('#otherRoutes');
+      await expect(page.locator('#offBoard')).toHaveText('Not on the Board (2)');
+      await page.click('#offBoard');
+      expect(await page.locator('h2.shift-route').evaluateAll((els) => els.filter((e) => !e.querySelector('.badge')).map((e) => e.textContent.trim()))).toEqual(['N1', 'N4']);
+    });
+    test('crew fold: with no usable post there is no fold', async ({ page }) => {
+      // On paper: a stale post and no post both mean every live route sits under Other routes, as before; nothing is "off the Board".
+      await openStorm(page, tonightWorld(), { token: 'tok-alex', clockAt: '2026-10-03T10:00:00-08:00' });
+      await page.click('#otherRoutes');
+      await expect(page.locator('#offBoard')).toHaveCount(0);
+      const w = tonightWorld(); w.posts = [];
+      await openStorm(page, w, { token: 'tok-alex' });
+      await page.click('#otherRoutes');
+      await expect(page.locator('#offBoard')).toHaveCount(0);
+    });
+    test('crew fold: a Spanish crew phone reads Fuera del tablero (1)', async ({ page }) => {
+      await page.addInitScript(() => localStorage.setItem('snow-lang', 'es'));
+      await openStorm(page, tonightWorld(), { token: 'tok-jordan' });
+      await page.click('#otherRoutes');
+      await expect(page.locator('#offBoard')).toHaveText('Fuera del tablero (1)');
+    });
+    test('crew fold: a member\'s own route is in the own section, never in the fold or its count', async ({ page }) => {
+      // On paper: Jordan's own is N2; the fold counts N4 only (1), and opened it lists N4 alone, never N2.
+      await openStorm(page, tonightWorld(), { token: 'tok-jordan' });
+      expect(await ownRoutes(page)).toEqual(['N2']);
+      await page.click('#otherRoutes');
+      await expect(page.locator('#offBoard')).toHaveText('Not on the Board (1)');
+      await page.click('#offBoard');
+      expect(await page.locator('h2.shift-route').evaluateAll((els) => els.filter((e) => !e.querySelector('.badge')).map((e) => e.textContent.trim()))).toEqual(['N1', 'N4']);
+      expect(await ownRoutes(page)).toEqual(['N2']);
+    });
+
     // The crew's Tonight tab lists the post's routes; it follows the same rule (design: "if the builder finds Tonight lists empty routes").
     const tonightList = async (page) => {
       await page.click('nav [data-tab="tonight"]');

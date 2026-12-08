@@ -2435,7 +2435,8 @@ test('a crew member not on the post is told so and sees the whole board', async 
   const w = world(); w.posts = [{ ...POST, routes: POST.routes.map((r) => ({ ...r, members: [] })) }];
   await open(page, { token: 'tok-jordan', snow: fakeSnow(w), clockAt: '2026-10-01T18:00:00-08:00' });
   await expect(page.locator('main')).toContainText("You're not on a route this shift");
-  await expect(page.locator('.tonight-route')).toHaveCount(2);
+  // Tonight's routes (design 12/8/26): with every member removed only R1 (its lead stays) is crewed; R2 has nobody and no activity, so it is not listed.
+  await expect(page.locator('.tonight-route')).toHaveCount(1);
 });
 
 test('a stale post shows no old routes', async ({ page }) => {
@@ -15364,6 +15365,27 @@ test('dispatcher only: a refused Hand off now re-reads the sign-in, and the pane
       // R1, R2, R4 (sorted by name N1, N2, N4).
       await openStorm(page, tonightWorld(), { token: 'tok-alex', clockAt: '2026-10-03T10:00:00-08:00' });
       expect(await otherRoutesList(page)).toEqual(['N1', 'N2', 'N4']);
+    });
+
+    // The crew's Tonight tab lists the post's routes; it follows the same rule (design: "if the builder finds Tonight lists empty routes").
+    const tonightList = async (page) => {
+      await page.click('nav [data-tab="tonight"]');
+      await expect(page.locator('#tonight-head')).toBeVisible();
+      return page.locator('.tonight-route .route-badge').evaluateAll((els) => els.map((e) => e.textContent.trim()));
+    };
+    test('the Tonight tab lists N1 and N2, not the empty N4', async ({ page }) => {
+      // On paper: the post carries R1 (lead), R2 (a member) and R4 (nobody: it would read "Nobody yet"). Only the crewed two are listed,
+      // the member's own N2 first (own route first), then N1.
+      await openStorm(page, tonightWorld(), { token: 'tok-jordan' });
+      expect(await tonightList(page)).toEqual(['N2', 'N1']);
+      await expect(page.locator('.tonight-route', { hasText: 'Nobody yet' })).toHaveCount(0);
+    });
+    test('the Tonight tab lists N4 once a row at a site only N4 holds is on the phone', async ({ page }) => {
+      // On paper: a row at S4 (N4 alone holds it) this shift puts N4 back: N2 (own), N1, N4 (post order for the rest).
+      const w = tonightWorld();
+      w.log = [logRow(1, 'S4', '*', 'arrived', 'Alex Test')];
+      await openStorm(page, w, { token: 'tok-jordan' });
+      expect(await tonightList(page)).toEqual(['N2', 'N1', 'N4']);
     });
 
     test('a Spanish phone reads Fuera del tablero (1)', async ({ page }) => {

@@ -68,6 +68,20 @@ function fakeSnow(state) {
     if (body.action === 'boardBatch') return { ...boardBatchFake(state, body, { role: me.role, now: new Date() }), ...v };
     if (body.action === 'getCrew') return { ok: true, crew: state.crew, ...v };
     if (body.action === 'getPost') return { ok: true, post: null, ...v };
+    if (body.action === 'saveCrew') {   // the server's bt_names rules (roster.js btNameTaken + Code.js saveCrew), on paper
+      if (me.role !== 'admin') return { ok: false, code: 'forbidden', reason: 'Only Matt or the dispatcher can do that.', ...v };
+      const rec = { ...body.record }, cur = state.crew.find((c) => c.id === rec.id);
+      (state.saves = state.saves || []).push(JSON.parse(JSON.stringify(body.record)));
+      if (rec.bt_names == null) { if (cur && Array.isArray(cur.bt_names)) rec.bt_names = cur.bt_names; else delete rec.bt_names; }
+      if (rec.bt_names && rec.bt_names.length) {
+        const clash = state.crew.find((c) => c.id !== rec.id && !c.archived && (c.bt_names || []).some((n) => rec.bt_names.includes(n)));
+        if (clash) return { ok: false, code: 'invalid', reason: 'That BT name is already on ' + clash.name + "'s card", ...v };
+        if (rec.dispatch === true || rec.profile_id === 1) return { ok: false, code: 'invalid', reason: 'Only crew and lead cards link to BT', ...v };
+      }
+      const out = { ...rec, rev: (rec.rev || 0) + 1 };
+      state.crew = state.crew.map((c) => (c.id === out.id ? out : c));
+      return { ok: true, record: out, ...v };
+    }
     if (body.action === 'getWeekHours') {
       if (me.role !== 'admin') return { ok: false, code: 'forbidden', reason: 'Only Matt or the dispatcher can do that.', ...v };
       if (state.refuse) return { ok: false, code: 'invalid', reason: 'Pick a week', ...v };
@@ -541,4 +555,268 @@ test('Add people in Spanish: the as-of line reads Spanish, the numbers and the n
   await expect(page.locator('#ppl_hoursline')).toHaveText('Horas de BT al mar a las 4:03 PM');
   await expect(page.locator('#ppl_list [data-person="C02"] .ppl-hours')).toHaveText('H2B · 31.7 h');
   await expect(page.locator('#ppl_list [data-person="C02"] .grp-name')).toHaveText('Bo Marlow');
+});
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// editor: the BT name row in the crew card editor (crew hours, 12/8/26). Matt links each card to that person's name in BuilderTrend's time
+// clock, once; the server then adds up that person's hours. The row is on live crew and lead cards and on a waiting card; NOT on Matt's
+// card (the one whose sign-in is the admin's own name, here profile 1 "Matthew") and NOT on a Dispatcher card.
+//
+// The world (made-up names). The one read per editor open is getWeekHours with no week: its `unlinked` = BT names on no live card, its
+// people[].missing_names = a card's linked names not in the newest pull.
+//   C01 Ada Quill   linked "H2B - Ada Quill" + "H2B - Ada Old" (the second is in missing_names)
+//   C02 Bo Marlow   linked "H2B - Bo Marlow"
+//   C04 Di Foster   Dispatcher yes: no row
+//   C05 Eli Nash    no links
+//   C06 Mattie Card sign-in = profile 1 = Matthew = the admin: no row
+//   C07 Pat Pending a waiting card: row shown
+//   unlinked, as the server would send it, unsorted: Zed, Amy, Cat (Spare); the pick list is A-Z: Amy, Cat, Zed.
+const ADA = 'H2B - Ada Quill', ADA_OLD = 'H2B - Ada Old', BO = 'H2B - Bo Marlow';
+const SPARE = ['H2B - Zed Spare', 'H2B - Amy Spare', 'H2B - Cat Spare'];
+const EDITOR_CREW = () => [
+  { id: 'C01', name: 'Ada Quill', rev: 1, pending: false, archived: false, on_call: true, bt_names: [ADA, ADA_OLD] },
+  { id: 'C02', name: 'Bo Marlow', rev: 1, pending: false, archived: false, on_call: true, bt_names: [BO] },
+  { id: 'C04', name: 'Di Foster', rev: 1, pending: false, archived: false, on_call: true, dispatch: true },
+  { id: 'C05', name: 'Eli Nash', rev: 1, pending: false, archived: false, on_call: true },
+  { id: 'C06', name: 'Mattie Card', rev: 1, pending: false, archived: false, on_call: true, profile_id: 1 },
+  { id: 'C07', name: 'Pat Pending', rev: 1, pending: true, archived: false, on_call: false, photo_thumb: 'data:image/png;base64,AAAA' },
+];
+const eworld = () => {
+  const st = { ...world(), crew: EDITOR_CREW(), saves: [] };
+  st.weeks[''].unlinked = SPARE.slice();
+  st.weeks[''].people = [P('C01', 'Ada Quill', 600, { missing_names: [ADA_OLD] }), P('C02', 'Bo Marlow', 1900)];
+  return st;
+};
+const editCard = async (page, id) => {
+  await toScreen(page, 'roster');
+  await page.click('[data-open="' + id + '"]');
+  await page.click('#w_edit');
+  await expect(page.locator('#f_save')).toBeVisible();
+};
+const chips = (page) => page.locator('#f_btnames .btname').allTextContents();
+const pickNames = (page) => page.locator('#f_btpick [data-btpick]').allTextContents();
+const saves = (state) => state.saves;
+
+test('editor: linking a name adds a chip and the save body carries bt_names with it; the pick list is names only, A-Z, from `unlinked`', async ({ page }) => {
+  const state = eworld(), calls = await open(page, state, { go: false });
+  await editCard(page, 'C05');
+  await expect(page.locator('#f_btlink')).toBeEnabled();
+  expect(await chips(page)).toEqual([]);
+  await page.click('#f_btlink');
+  expect(await pickNames(page)).toEqual(['H2B - Amy Spare', 'H2B - Cat Spare', 'H2B - Zed Spare']);   // A-Z; "Zed" came first in the reply
+  expect(await page.locator('#f_btpick').innerText()).not.toMatch(/\d\s*h\b|H2B ·/);                  // no hours anywhere in the list
+  await page.click('#f_btpick [data-btpick]:has-text("Cat")');
+  expect(await chips(page)).toEqual(['H2B - Cat Spare']);
+  await expect(page.locator('#f_btpick')).toHaveCount(0);   // choosing closes the list
+  await page.click('#f_save');
+  await expect.poll(() => saves(state).length).toBe(1);
+  expect(saves(state)[0].bt_names).toEqual(['H2B - Cat Spare']);
+  expect(asks(calls)).toEqual([{ action: 'getWeekHours', token: 'tok-matt' }]);   // one read for the whole editor
+  expect(calls.errors).toEqual([]);
+});
+
+test('editor: unlinking sends [] and the name is back in the pick list; a name linked in this edit is not', async ({ page }) => {
+  const state = eworld();
+  await open(page, state, { go: false });
+  await editCard(page, 'C02');
+  await expect(page.locator('#f_btlink')).toBeEnabled();
+  expect(await chips(page)).toEqual([BO]);
+  await page.click('#f_btlink');
+  expect(await pickNames(page)).toEqual(SPARE.slice().sort());   // Bo's own name is linked: not offered
+  await page.click('#f_btlink');                                  // closes
+  await page.click('[data-btunlink]');
+  expect(await chips(page)).toEqual([]);
+  await page.click('#f_btlink');
+  expect(await pickNames(page)).toEqual([BO, ...SPARE.slice().sort()].sort());   // unlinked in this edit: offered again (B before H2B - A? all start "H2B - ": Amy, Bo, Cat, Zed)
+  await page.click('#f_btpick [data-btpick]:has-text("Amy")');
+  await page.click('#f_btlink');
+  expect(await pickNames(page)).toEqual([BO, 'H2B - Cat Spare', 'H2B - Zed Spare']);   // Amy now linked: gone from the list
+  await page.click('[data-btunlink]');   // take Amy off again, then the save carries []
+  await page.click('#f_save');
+  await expect.poll(() => saves(state).length).toBe(1);
+  expect(saves(state)[0].bt_names).toEqual([]);
+});
+
+test('editor: a card saved without touching the row sends the stored list unchanged; an untouched card with none sends []', async ({ page }) => {
+  const state = eworld();
+  await open(page, state, { go: false });
+  await editCard(page, 'C01');
+  await expect(page.locator('#f_btlink')).toBeEnabled();
+  expect(await chips(page)).toEqual([ADA, ADA_OLD]);
+  await page.click('#f_save');
+  await expect.poll(() => saves(state).length).toBe(1);
+  expect(saves(state)[0].bt_names).toEqual([ADA, ADA_OLD]);
+  await expect(page.locator('#dlg')).toBeHidden();
+  await editCard(page, 'C05');
+  await expect(page.locator('#f_btlink')).toBeEnabled();
+  await page.click('#f_save');
+  await expect.poll(() => saves(state).length).toBe(2);
+  expect(saves(state)[1].bt_names).toEqual([]);
+});
+
+test('editor: a link missing from BT\'s last two weeks says so in grey; a present one does not; the name stays under data-no-es', async ({ page }) => {
+  const state = eworld();
+  await open(page, state, { go: false });
+  await editCard(page, 'C01');
+  await expect(page.locator('.btmiss')).toHaveCount(1);
+  await expect(page.locator('.btchip:has-text("Ada Old") .btmiss')).toHaveText("not in BT's last two weeks");
+  await expect(page.locator('.btchip:has-text("Ada Quill") .btmiss')).toHaveCount(0);
+  expect(await page.locator('.btchip .btname').evaluateAll((els) => els.every((e) => e.hasAttribute('data-no-es')))).toBe(true);
+  const grey = await page.locator('.btmiss').evaluate((e) => getComputedStyle(e).color);
+  const ink = await page.locator('.btname').first().evaluate((e) => getComputedStyle(e).color);
+  expect(grey).not.toBe(ink);
+});
+
+test('editor: no row on a Dispatcher card nor on Matt\'s card, no bt_names in their save body and no read; a waiting card has the row', async ({ page }) => {
+  const state = eworld(), calls = await open(page, state, { go: false });
+  await editCard(page, 'C04');
+  await expect(page.locator('#f_dispatch')).toBeVisible();
+  await expect(page.locator('#f_btrow, #f_btlink, #f_btnames')).toHaveCount(0);
+  await page.click('#f_save');
+  await expect.poll(() => saves(state).length).toBe(1);
+  expect('bt_names' in saves(state)[0]).toBe(false);
+  await expect(page.locator('#dlg')).toBeHidden();
+  await editCard(page, 'C06');
+  await expect(page.locator('#f_btrow, #f_btlink')).toHaveCount(0);
+  await page.click('#f_save');
+  await expect.poll(() => saves(state).length).toBe(2);
+  expect('bt_names' in saves(state)[1]).toBe(false);
+  expect(asks(calls)).toEqual([]);   // a card with no row asks nothing
+  await expect(page.locator('#dlg')).toBeHidden();
+  await toScreen(page, 'roster');
+  await page.locator('#waitadd .pname', { hasText: 'Pat Pending' }).click();
+  await page.click('#w_edit');
+  await expect(page.locator('#f_btlink')).toBeEnabled();
+  expect(asks(calls).length).toBe(1);
+});
+
+test('editor: the server\'s refusal ("already on <name>\'s card") shows in the editor\'s error line and the editor stays open', async ({ page }) => {
+  const state = eworld();
+  state.weeks[''].unlinked = [BO, ...SPARE];   // a stale read: Bo's name is offered although it is on Bo's card
+  await open(page, state, { go: false });
+  await editCard(page, 'C05');
+  await page.click('#f_btlink');
+  await page.click('#f_btpick [data-btpick]:has-text("Bo Marlow")');
+  await page.click('#f_save');
+  await expect(page.locator('#f_err')).toHaveText("That BT name is already on Bo Marlow's card");
+  await expect(page.locator('#f_save')).toBeVisible();
+  expect(saves(state)[0].bt_names).toEqual([BO]);
+});
+
+test('editor: a read that fails or is refused: the stored chips show, Link and Unlink are off, the line says so, and the save sends the stored list', async ({ page, browser }) => {
+  for (const how of ['down', 'refuse']) {
+    const p = how === 'down' ? page : await (await browser.newContext()).newPage();
+    const state = eworld();
+    await open(p, state, { go: false });
+    state[how] = true;
+    await editCard(p, 'C01');
+    await expect(p.locator('#f_btfail')).toHaveText("BT names couldn't load, so links stay as they are.", { timeout: 15000 });   // a dropped read is asked again after 1.5 s and 4 s (lib/api.js)
+    expect(await chips(p)).toEqual([ADA, ADA_OLD]);
+    await expect(p.locator('#f_btlink')).toBeDisabled();
+    await expect(p.locator('[data-btunlink]')).toHaveCount(2);
+    for (const b of await p.locator('[data-btunlink]').all()) await expect(b).toBeDisabled();
+    await expect(p.locator('.btmiss')).toHaveCount(0);   // no read, no notes
+    await p.click('#f_save');
+    await expect.poll(() => saves(state).length).toBe(1);
+    expect(saves(state)[0].bt_names).toEqual([ADA, ADA_OLD]);
+  }
+});
+
+test('editor: while the read is out the controls are off and there is no line; the reply turns them on; a save meanwhile sends the stored list', async ({ page }) => {
+  const state = eworld(), release = holdRead(state);
+  await open(page, state, { go: false });
+  await editCard(page, 'C02');
+  await expect(page.locator('#f_btlink')).toBeDisabled();
+  await expect(page.locator('[data-btunlink]')).toBeDisabled();
+  expect(await chips(page)).toEqual([BO]);
+  await expect(page.locator('#f_btfail')).toHaveCount(0);
+  release();
+  await expect(page.locator('#f_btlink')).toBeEnabled();
+  await expect(page.locator('[data-btunlink]')).toBeEnabled();
+  const s2 = eworld(), release2 = holdRead(s2);
+  await page.reload();
+  await open(page, s2, { go: false });
+  await editCard(page, 'C02');
+  await page.click('#f_save');
+  await expect.poll(() => saves(s2).length).toBe(1);
+  expect(saves(s2)[0].bt_names).toEqual([BO]);
+  release2();
+});
+
+test('editor: a late reply after the editor closed, or after another editor opened, draws nothing there', async ({ page }) => {
+  const state = eworld(), release = holdRead(state);
+  const calls = await open(page, state, { go: false });
+  await editCard(page, 'C01');
+  await page.click('#dlgClose');
+  await expect(page.locator('#dlg')).toBeHidden();
+  await page.click('[data-open="C02"]');
+  await page.click('#w_edit');
+  await expect(page.locator('#f_btlink')).toBeDisabled();   // C02's own read is held too
+  release();
+  await expect(page.locator('#f_btlink')).toBeEnabled();      // C02's reply drew
+  expect(await chips(page)).toEqual([BO]);                    // and only C02's chips: C01's reply drew nothing into this editor
+  await expect(page.locator('.btmiss')).toHaveCount(0);       // Ada Old's note never reached it
+  await page.click('#dlgClose');
+  await expect(page.locator('#dlg')).toBeHidden();
+  expect(asks(calls).length).toBe(2);
+  expect(calls.errors).toEqual([]);
+  // closed, with a read still to come: nothing drawn into the page
+  const s3 = eworld(), release3 = holdRead(s3);
+  const p3 = await page.context().newPage();
+  const c3 = await open(p3, s3, { go: false });
+  await editCard(p3, 'C01');
+  await p3.click('#dlgClose');
+  release3();
+  await p3.waitForTimeout(300);
+  await expect(p3.locator('#f_btlink')).toBeDisabled();   // the closed editor's row was never redrawn (a drawn reply would have turned Link on)
+  expect(c3.errors).toEqual([]);
+});
+
+test('editor: nothing is kept: no BT name reaches localStorage', async ({ page }) => {
+  const state = eworld();
+  await open(page, state, { go: false });
+  await editCard(page, 'C05');
+  await page.click('#f_btlink');
+  await page.click('#f_btpick [data-btpick]:has-text("Cat")');
+  await page.click('#dlgClose');
+  const kept = await page.evaluate(() => Object.keys(localStorage).map((k) => k + '=' + localStorage.getItem(k)));
+  for (const e of kept) { expect(e).not.toContain('Spare'); expect(e).not.toContain('H2B - '); }
+  const caches = await page.evaluate(async () => { let out = ''; for (const n of await caches.keys()) { const c = await caches.open(n); for (const r of await c.keys()) out += r.url + '\n'; } return out; });
+  expect(caches).not.toContain('getWeekHours');
+});
+
+test('editor at 320 px: a card with three long BT names has no sideways scroll and the chips wrap, light and dark', async ({ page, browser }) => {
+  const LONG = ['H2B - Maximilian Alexander Featherstonehaugh Wigglesworth One', 'H2B - Maximilian Alexander Featherstonehaugh Wigglesworth Two', 'H2B - Maximilian Alexander Featherstonehaugh Wigglesworth Three'];
+  for (const dark of [false, true]) {
+    const p = dark ? await (await browser.newContext()).newPage() : page;
+    const state = eworld();
+    state.crew[0].bt_names = LONG.slice();
+    state.weeks[''].people[0].missing_names = [LONG[1]];
+    await open(p, state, { go: false, width: 320, dark });
+    await editCard(p, 'C01');
+    await expect(p.locator('#f_btlink')).toBeEnabled();
+    await expect(p.locator('.btmiss')).toHaveCount(1);
+    const m = await p.evaluate(() => {
+      const dlg = document.getElementById('dlg'), chips = [...document.querySelectorAll('.btchip')].map((c) => c.getBoundingClientRect());
+      return { docW: document.documentElement.scrollWidth, dlgScroll: dlg.scrollWidth - dlg.clientWidth, rights: chips.map((r) => r.right), heights: chips.map((r) => r.height), lefts: chips.map((r) => r.left) };
+    });
+    expect(m.docW).toBeLessThanOrEqual(320);
+    expect(m.dlgScroll).toBeLessThanOrEqual(1);
+    for (const r of m.rights) expect(r).toBeLessThanOrEqual(320);
+    for (const h of m.heights) expect(h).toBeGreaterThan(50);   // each long name took more than one line (a one-line chip is ~40 px)
+  }
+});
+
+test('editor in Spanish: the row\'s words read in Spanish and the BT names stay as they are', async ({ page }) => {
+  const state = eworld();
+  await open(page, state, { go: false, lang: 'es' });
+  await editCard(page, 'C01');
+  await expect(page.locator('#f_btlink')).toBeEnabled();
+  await expect(page.locator('#f_btlink')).toHaveText('Vincular un nombre de BT…');
+  await expect(page.locator('#f_btrow label')).toHaveText('Nombres en BT');
+  await expect(page.locator('.btmiss')).toHaveText('no está en BT en las últimas dos semanas');
+  await expect(page.locator('[data-btunlink]').first()).toHaveAttribute('aria-label', 'Desvincular');
+  expect(await chips(page)).toEqual([ADA, ADA_OLD]);
+  await page.click('#f_btlink');
+  expect(await pickNames(page)).toEqual(SPARE.slice().sort());
 });

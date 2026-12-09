@@ -671,3 +671,24 @@ header #who{flex:1 1 auto;min-width:0;text-align:left}
 .ta-lv .small{min-height:44px;margin-top:4px}
 
 @media (max-width:420px){.crewsw button{font-size:13px}}
+
+/* The switch carries five words since Hours (crew hours, 12/8/26): at 320 px each button is 54 px wide, and Spanish "Personal" / "Tarjetas" / "Registro" at 15 px are wider than that. */
+@media (max-width:380px){.crewsw{padding:12px 8px 0;gap:3px}.crewsw button{font-size:12px;padding:6px 1px}}
+/* The Hours page (crew hours, 12/8/26): a head line (amber when the read is old or missing), the week and its buttons, a row per person: name, bar with marks at 32 h and 40 h, then the hours on one line. */
+.hhead{margin:12px 0 0;padding:8px 10px;border-radius:8px;background:var(--chip);color:var(--ink);font-size:14px}
+.hhead.amber{background:var(--amber-bg);color:var(--amber);font-weight:600}
+.hweek{margin-top:12px}
+#hrs_week{font-weight:600}
+[data-hgrp] h3{margin:16px 0 4px;font-size:15px}
+.hrow{padding:8px 0;border-bottom:1px solid var(--line)}
+.hname{font-weight:600;overflow-wrap:anywhere}
+.htag{display:inline-block;font-size:11px;padding:1px 6px;border-radius:8px;background:var(--chip);color:var(--muted);font-weight:600}
+.hbar{position:relative;height:10px;margin:6px 0 4px;background:var(--chip);border-radius:5px}
+.hfill{height:100%;background:var(--ink);border-radius:5px}
+.hmark{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--muted)}
+.hnum{white-space:nowrap;font-variant-numeric:tabular-nums}
+.h40{font-weight:700;color:var(--ok)}
+.hclock{color:var(--amber);font-size:13px}
+details[data-hgrp="unlinked"]{margin-top:16px}
+details[data-hgrp="unlinked"] summary{font-weight:600;min-height:44px;display:flex;align-items:center}
+details[data-hgrp="unlinked"] ul{margin:0;padding-left:20px}

@@ -524,6 +524,10 @@ const BUILT = {
   'corners that are not saved.': ['Save or Cancel this zone first. It has 5 corners that are not saved.', 'Guarda o cancela esta zona primero. Tiene 5 esquinas sin guardar.'],
   'Archived zones (0)': ['Archived zones (0)', 'Zonas archivadas (0)'],
   'Cancelled (': ['Cancelled (2)', 'Canceladas (2)'],   // Hub keys (12/4/26)
+  // Crew hours (12/8/26): the Hours page's fold, and the server's BT-name clash line (a name is data, so the line is built round it).
+  'Not linked to BT (': ['Not linked to BT (2)', 'Sin vincular a BT (2)'],
+  'That BT name is already on': ["That BT name is already on Alex Test's card", 'Ese nombre de BT ya está en la tarjeta de Alex Test'],
+  "'s card": ["That BT name is already on Alex Test's card", 'Ese nombre de BT ya está en la tarjeta de Alex Test'],
   'Archived zones (': ['Archived zones (2)', 'Zonas archivadas (2)'],
   'snow pile': ['3 walks · 1 snow pile to add', '3 recorridos · 1 montón de nieve por agregar'],
   'km away': ['1.4 km away · 1 walk', 'a 1.4 km · 1 recorrido'],
@@ -745,6 +749,9 @@ const BUILT_SITES = {
   'corners that are not saved.': ['lib/mapedit.js unsavedWork'],
   'Archived zones (0)': ['lib/mapedit.js start'],
   'Cancelled (': ['lib/hubkeysui.js boxHtml'],
+  'Not linked to BT (': ['lib/app.js renderHours'],
+  'That BT name is already on': ['server/roster.js (top)'],
+  "'s card": ['server/roster.js (top)'],
   'Archived zones (': ['lib/mapedit.js renderArchived'],
   'snow pile': ['lib/mapedit.js walksAndPiles'],
   'km away': ['lib/mapedit.js away'],

@@ -27,7 +27,7 @@ function fakeSnow(state, opts = {}) {
   return (body) => {
     // Every POST reply carries `action`, the action it answers (outlines-1 on): the phone refuses a reply from its own version that
     // does not (lib/api.js, the not-saved guard). A curbs-1 server (opts.oldBackend) has never sent one.
-    const v = { version: opts.version || (opts.oldBackend ? 'curbs-1' : 'training-1'), ...(opts.oldBackend ? {} : { action: body.action }) };
+    const v = { version: opts.version || (opts.oldBackend ? 'curbs-1' : 'bthours-1'), ...(opts.oldBackend ? {} : { action: body.action }) };
     // Outlines on demand (10/9/26, snow-app-script Code.js): `slim: true`, exactly true, and nothing else.
     const slim = body.slim === true && !opts.oldBackend;
     if (opts.expired && opts.expired.on) return { ok: false, code: 'signin', reason: 'Session expired. Sign in again.', ...v };
@@ -1199,7 +1199,7 @@ test('after a conflict the app reloads the latest, so the retry can save', async
     if (b.action === 'saveSite' && first) {
       first = false;
       state.sites = state.sites.map((s) => (s.id === 'S1' ? { ...s, rev: 2, notes: 'theirs' } : s));
-      return { ok: false, code: 'conflict', reason: 'Someone changed this since you opened it. Reload and try again.', version: 'training-1', action: b.action };
+      return { ok: false, code: 'conflict', reason: 'Someone changed this since you opened it. Reload and try again.', version: 'bthours-1', action: b.action };
     }
     return base(b);
   } });
@@ -5719,7 +5719,7 @@ test('every bootstrap asks for the slim reply: at sign-in, and the reload after 
     if (b.action === 'saveSite' && first) {
       first = false;
       state.sites = state.sites.map((s) => (s.id === 'S1' ? { ...s, rev: 2, notes: 'theirs' } : s));
-      return { ok: false, code: 'conflict', reason: 'Someone changed this since you opened it. Reload and try again.', version: 'training-1', action: b.action };
+      return { ok: false, code: 'conflict', reason: 'Someone changed this since you opened it. Reload and try again.', version: 'bthours-1', action: b.action };
     }
     return base(b);
   } });
@@ -5733,7 +5733,7 @@ test('every bootstrap asks for the slim reply: at sign-in, and the reload after 
   const sent = base.replies.filter((r) => r.body.action === 'bootstrap').map((r) => r.reply);
   expect(sent).toHaveLength(2);
   for (const r of sent) { expect(r.points).toEqual({}); expect(JSON.stringify(r)).not.toContain('"ring"'); } // world() has no zones: no points
-  await expect(page.locator('#verwarn')).toBeHidden(); // training-1 is the version the app expects
+  await expect(page.locator('#verwarn')).toBeHidden(); // bthours-1 is the version the app expects
 });
 
 test('the forecast point is the server\'s point: the slim sign-in carries no outline, and the hint still comes from where Main entry is', async ({ page }) => {
@@ -8496,9 +8496,9 @@ test('bars: with 12 waiting, the four admin tabs and the Crew tab switch still s
   await toScreen(page, 'roster');
   await expect(page.locator('#crewsw [data-tab="roster"]')).toHaveText('Roster12');
   const sws = await page.locator('#crewsw button').evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { t: e.textContent, l: Math.round(r.left), r: Math.round(r.right), w: Math.round(r.width) }; }));
-  // Crew training (12/9/26, Task 10): the trainers' Training screen is the fifth screen under the admins' Crew tab
-  // (app.js CREW_SCREENS), so the switch reads Board, Roster + count, Cards, Log, Training, and all five must still fit.
-  expect(sws.map((t) => t.t)).toEqual(['Board', 'Roster12', 'Cards', 'Log', 'Training']);
+  // Crew training (12/9/26, Task 10): the trainers' Training screen is the fifth screen (Hours, crew hours 12/8/26, the sixth) under the admins' Crew tab
+  // (app.js CREW_SCREENS), so the switch reads Board, Roster + count, Cards, Log, Hours, Training, and all six must still fit.
+  expect(sws.map((t) => t.t)).toEqual(['Board', 'Roster12', 'Cards', 'Log', 'Hours', 'Training']);
   for (const t of sws) { expect(t.l, t.t).toBeGreaterThanOrEqual(0); expect(t.r, t.t).toBeLessThanOrEqual(320); expect(t.w, t.t).toBeGreaterThan(30); }
 });
 
@@ -9109,12 +9109,12 @@ const barOf = (page) => page.locator('#tabs button').evaluateAll((b) => b.map((x
 const switchOf = (page) => page.locator('#crewsw button').evaluateAll((b) => b.map((x) => [x.dataset.tab, x.textContent]));
 const crewBtn = (page) => page.locator('#tabs [data-tab="board"]');
 const sw = (page, tab) => page.locator('#crewsw [data-tab="' + tab + '"]');
-const SWITCH = [['board', 'Board'], ['roster', 'Roster'], ['crew', 'Cards'], ['log', 'Log'], ['training', 'Training']];   // Training joined the switch with crew training (12/9/26)
+const SWITCH = [['board', 'Board'], ['roster', 'Roster'], ['crew', 'Cards'], ['log', 'Log'], ['hours', 'Hours'], ['training', 'Training']];   // Training joined the switch with crew training (12/9/26)
 const JORDAN_PIN = (p) => p.action === 'getProfiles' ? { profiles: PROFILES } : p.action === 'verifyPin' && p.id === '3' && p.pin === '3333'
   ? { valid: true, success: true, id: 3, name: 'Jordan Demo', status: 'approved', token: 'tok-jordan' } : { valid: false, attemptsLeft: 4 };
 
 test.describe('bottom tabs:', () => {
-  test('bottom tabs: Matt has Storm, Routes, Sites, Crew; Crew opens on the Board with the switch Board, Roster, Cards, Log', async ({ page }) => {
+  test('bottom tabs: Matt has Storm, Routes, Sites, Crew; Crew opens on the Board with the switch Board, Roster, Cards, Log, Hours', async ({ page }) => {
     // Nobody waiting: no requests, and world() holds no pending card. So no badge anywhere.
     await open(page, { token: 'tok-matt', snow: fakeSnow(world()), inv: invWithRequests([]) });
     await expect(page.locator('#tabs button')).toHaveCount(4);
@@ -9259,7 +9259,7 @@ test.describe('bottom tabs:', () => {
     await crewBtn(page).click();
     await expect(sw(page, 'crew')).toHaveText('Tarjetas');
     // Board, Roster and Log read Spanish since Spanish everywhere (Matt, 11/25/26: "everything"): exact-text rules in es.js.
-    expect((await switchOf(page)).map((t) => t[1])).toEqual(['Tablero', 'Personal', 'Tarjetas', 'Registro', 'Capacitación']);
+    expect((await switchOf(page)).map((t) => t[1])).toEqual(['Tablero', 'Personal', 'Tarjetas', 'Registro', 'Horas', 'Capacitación']);
   });
 
   test('bottom tabs: the count on a Spanish phone', async ({ page }) => {
@@ -14330,7 +14330,7 @@ function pushWorld(box) {
     if (b.action === 'saveSite' && first) {
       first = false;
       state.sites = state.sites.map((s) => (s.id === 'S1' ? { ...s, rev: 2, notes: 'theirs' } : s));
-      return { ok: false, code: 'conflict', reason: 'Someone changed this since you opened it. Reload and try again.', version: 'training-1', action: b.action };
+      return { ok: false, code: 'conflict', reason: 'Someone changed this since you opened it. Reload and try again.', version: 'bthours-1', action: b.action };
     }
     const r = base(b);
     if (b.action === 'bootstrap' && r.ok && box.withPush) Object.assign(r, { push_key: box.key, push_ids: box.ids });

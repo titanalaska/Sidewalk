@@ -358,7 +358,10 @@ const toBoard = async (page) => { await page.click('#tabs [data-tab="board"]'); 
 const openPpl = async (page, rid) => { await page.click('[data-addpeople="' + rid + '"]'); await expect(page.locator('#ppl_list [data-person]').first()).toBeVisible(); };
 const pplIds = (page) => page.locator('#ppl_list [data-person]').evaluateAll((els) => els.map((e) => e.getAttribute('data-person')));
 const pplHours = (page) => page.locator('#ppl_list [data-person]').evaluateAll((els) => els.map((e) => { const h = e.querySelector('.ppl-hours'); return h ? h.textContent : null; }));
-const holdRead = (state) => { let go; state.hold = new Promise((r) => { go = r; }); return () => { state.hold = null; go(); }; };
+// A held read is always let go when the test ends, pass or fail: a route handler left waiting would hang the page's close.
+let heldRelease = null;
+const holdRead = (state) => { let go; state.hold = new Promise((r) => { go = r; }); heldRelease = () => { state.hold = null; go(); }; return heldRelease; };
+test.afterEach(() => { if (heldRelease) heldRelease(); heldRelease = null; });
 
 test('Add people: the list draws at once with no numbers while the read is held, then the numbers fill in under an as-of line; ticks and Lead made meanwhile stay', async ({ page }) => {
   const state = pworld(), release = holdRead(state);

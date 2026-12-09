@@ -124,3 +124,20 @@ test('Spanish: each whole line the module builds reads Spanish (tú), weekdays a
   assert.equal(t("The laptop's sign-in ended 1/20: sign in again on the laptop."), 'El inicio de sesión de la laptop terminó el 1/20: vuelve a iniciar sesión en la laptop.');
   assert.match(t('Not read since Tue 12/8 4:03 PM. The 6 AM and 4 PM reads need the laptop on and signed in to BT and Shovel Command.'), /^Sin leer desde el mar 12\/8 a las 4:03 PM\. /);
 });
+
+// Task 8 (Add people...): asOfLine, the line over the list. Worked on paper: read_at '2026-12-08T16:03' -> Tue (12/8/2026 is a Tuesday:
+// 12/6 is a Sunday), 16:03 -> 4:03 PM, so "BT hours as of Tue 4:03 PM" (no date: it is this week's read). Amber is the reply's stale flag.
+test('asOfLine: weekday + time from the stamp, amber when stale, the no-read words when read_at is null', () => {
+  assert.deepEqual(H.asOfLine(reply()), { text: 'BT hours as of Tue 4:03 PM', amber: false });
+  assert.deepEqual(H.asOfLine(reply({ stale: true })), { text: 'BT hours as of Tue 4:03 PM', amber: true });
+  assert.deepEqual(H.asOfLine(reply({ read_at: null })), { text: 'No BuilderTrend read yet this week.', amber: true });
+  assert.deepEqual(H.asOfLine(reply({ read_at: null, stale: false })), { text: 'No BuilderTrend read yet this week.', amber: true });
+  assert.equal(H.asOfLine(reply({ read_at: '2026-12-09T00:07' })).text, 'BT hours as of Wed 12:07 AM');   // midnight reads 12, the day comes from the stamp
+  assert.equal(H.asOfLine(reply({ read_at: '2026-12-12T12:00' })).text, 'BT hours as of Sat 12:00 PM');   // noon reads 12 PM; 12/12 is a Saturday
+  assert.deepEqual(H.asOfLine(null), { text: 'No BuilderTrend read yet this week.', amber: true });
+});
+test('asOfLine: Spanish (tú draft), the weekday and time kept', () => {
+  const t = require('../lib/es.js').translateString;
+  assert.equal(t('BT hours as of Tue 4:03 PM'), 'Horas de BT al mar a las 4:03 PM');
+  assert.equal(t('BT hours as of Wed 1:05 AM'), 'Horas de BT al mié a la 1:05 AM');
+});

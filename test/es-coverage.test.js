@@ -414,6 +414,7 @@ const BUILT = {
   'not saved yet: tries again tonight.': ['Training PDF for 12/9 not saved yet: tries again tonight.', 'El PDF de capacitación del 12/9 todavía no se ha guardado: se vuelve a intentar esta noche.'],
   // Crew hours (12/8/26): the Hours page's stamped lines are built from these pieces (lib/hoursui.js); the Spanish rules read each whole line.
   'From BuilderTrend, read': ['From BuilderTrend, read Tue 12/8 4:03 PM', 'De BuilderTrend, leído el mar 12/8 a las 4:03 PM'],
+  'BT hours as of': ['BT hours as of Tue 4:03 PM', 'Horas de BT al mar a las 4:03 PM'],
   'Not read since': ['Not read since Tue 12/8 4:03 PM. The 6 AM and 4 PM reads need the laptop on and signed in to BT and Shovel Command.',
     'Sin leer desde el mar 12/8 a las 4:03 PM. Las lecturas de las 6 AM y las 4 PM necesitan la laptop encendida y con sesión iniciada en BT y Shovel Command.'],
   "The laptop's sign-in ends": ["The laptop's sign-in ends 1/20: sign in again on the laptop before then.", 'El inicio de sesión de la laptop termina el 1/20: vuelve a iniciar sesión en la laptop antes de esa fecha.'],
@@ -652,6 +653,7 @@ const BUILT_SITES = {
   'not saved yet: tries again tonight.': ['lib/trainingui.js failedHtml'],
   'answered (not finished)': ['lib/trainsheet.js dayQuizLine', 'lib/trainingui.js summaryHtml', 'lib/trainingui.js detailHtml'],   // the trainers' screen (Task 10): the same tail as the record's
   'From BuilderTrend, read': ['lib/hoursui.js headLine'],
+  'BT hours as of': ['lib/hoursui.js asOfLine'],
   'Not read since': ['lib/hoursui.js headLine'],
   "The laptop's sign-in ends": ['lib/hoursui.js signinLine'],
   "The laptop's sign-in ended": ['lib/hoursui.js signinLine'],

@@ -136,9 +136,11 @@ test('buttons: Clear Board in a row under the top row, Clear route only where so
     await expect(page.locator('[data-addpeople="' + r + '"]')).toHaveText('Add people…');
   }
   const before = calls.length;
-  await page.click('[data-addpeople="R3"]');   // opens the Add people view (Task 5) and sends nothing by itself
+  await page.click('[data-addpeople="R3"]');   // opens the Add people view (Task 5) and WRITES nothing by itself; its one new call is the read-only hours read (12/8/26)
   await expect(page.locator('#ppl_list')).toBeVisible();
-  expect(calls.length).toBe(before);
+  await expect.poll(() => calls.length).toBe(before + 1);
+  expect(calls[calls.length - 1].body.action).toBe('getWeekHours');
+  expect(calls.slice(before).filter((c) => c.body.action !== 'getWeekHours')).toEqual([]);
 });
 
 test('with nobody placed there is no Clear Board, no Clear route and no bulk row', async ({ page }) => {

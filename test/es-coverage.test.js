@@ -345,6 +345,7 @@ const ONE_WORD_ENGLISH = {
   // initialisms, names and letters that read the same in Spanish
   PIN: 'the sign-in label: PIN is the word in Spanish too',
   PDF: 'the unit in the Titan copy lines (lib/titanline.js, 12/3/26): built with a count, and the whole line has its rule; PDF is the Spanish word too',
+  H2B: 'the visa tag on the Hours page and Add people (lib/hoursui.js, 12/8/26): an initialism, the same in Spanish',
   PDFs: 'the plural of the same unit; the whole line has its rule',
   Trello: 'the Trello block heading in the storm panel (12/1/26): a product name',
   EN: 'the language buttons (index.html): the codes name the languages',
@@ -411,6 +412,12 @@ const BUILT = {
   // Crew training, final review M3 (12/10/26): the trainers' line for a day whose PDF the server still owes after a failed attempt.
   'Training PDF for': ['Training PDF for 12/10 not saved yet: tries again tonight.', 'El PDF de capacitación del 12/10 todavía no se ha guardado: se vuelve a intentar esta noche.'],
   'not saved yet: tries again tonight.': ['Training PDF for 12/9 not saved yet: tries again tonight.', 'El PDF de capacitación del 12/9 todavía no se ha guardado: se vuelve a intentar esta noche.'],
+  // Crew hours (12/8/26): the Hours page's stamped lines are built from these pieces (lib/hoursui.js); the Spanish rules read each whole line.
+  'From BuilderTrend, read': ['From BuilderTrend, read Tue 12/8 4:03 PM', 'De BuilderTrend, leído el mar 12/8 a las 4:03 PM'],
+  'Not read since': ['Not read since Tue 12/8 4:03 PM. The 6 AM and 4 PM reads need the laptop on and signed in to BT and Shovel Command.',
+    'Sin leer desde el mar 12/8 a las 4:03 PM. Las lecturas de las 6 AM y las 4 PM necesitan la laptop encendida y con sesión iniciada en BT y Shovel Command.'],
+  "The laptop's sign-in ends": ["The laptop's sign-in ends 1/20: sign in again on the laptop before then.", 'El inicio de sesión de la laptop termina el 1/20: vuelve a iniciar sesión en la laptop antes de esa fecha.'],
+  "The laptop's sign-in ended": ["The laptop's sign-in ended 1/20: sign in again on the laptop.", 'El inicio de sesión de la laptop terminó el 1/20: vuelve a iniciar sesión en la laptop.'],
   // Route list polish (11/26/26): the print view's wait line, its counted pieces (the "1 line" sentences are whole literals).
   'Translating': ['Translating 4 lines…', 'Traduciendo 4 líneas…'],
   'lines will print in English.': ['2 lines will print in English.', '2 líneas se imprimirán en inglés.'],
@@ -640,6 +647,10 @@ const BUILT_SITES = {
   'Training PDF for': ['lib/trainingui.js failedHtml'],
   'not saved yet: tries again tonight.': ['lib/trainingui.js failedHtml'],
   'answered (not finished)': ['lib/trainsheet.js dayQuizLine', 'lib/trainingui.js summaryHtml', 'lib/trainingui.js detailHtml'],   // the trainers' screen (Task 10): the same tail as the record's
+  'From BuilderTrend, read': ['lib/hoursui.js headLine'],
+  'Not read since': ['lib/hoursui.js headLine'],
+  "The laptop's sign-in ends": ['lib/hoursui.js signinLine'],
+  "The laptop's sign-in ended": ['lib/hoursui.js signinLine'],
   'Translating': ['lib/shiftlogui.js printWait'],
   'lines will print in English.': ['lib/shiftlogui.js printWait'],
   'couldn\'t be made on this phone (no signal?). Their zone lists still print.': ['lib/app.js printRouteMaps'],

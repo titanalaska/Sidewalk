@@ -258,7 +258,7 @@ test("a person's detail: every quiz and level, each try's score, the missed stat
   await expect(page.locator('[data-talv="icemelt-2"]')).toHaveCount(0);   // icemelt has ONE level
   // general L1: try 1, 10 of 12, missed 2 and 3 with their texts in English
   const g1 = flat(await page.locator('[data-talv="general-1"]').innerText());
-  expect(g1).toContain('L1 try 1 10 of 12');
+  expect(g1).toContain('L1 try 1: 10 of 12');
   const gs = quizOf('general').levels[1];
   expect(g1).toContain('Missed: 2 ' + gs[1].en + ' 3 ' + gs[2].en);
   // general L2 is open and not started; L3 is not open yet; Shovel Command L1 not started, L2 not open
@@ -296,7 +296,7 @@ test('Fresh try shows only on a finished level; it sends trainFresh and the leve
   await expect(page.locator('[data-taf]')).toHaveCount(0);
   expect(sentOf(w, 'trainFresh')).toEqual([{ action: 'trainFresh', crew_id: 'C01', quiz: 'general', level: 1 }]);
   const g1 = flat(await page.locator('[data-talv="general-1"]').innerText());
-  expect(g1).toContain('try 1 10 of 12');     // the old try stays in the record
+  expect(g1).toContain('try 1: 10 of 12');     // the old try stays in the record
   expect(g1).toContain('not started');         // the new try has no answers
   // a double tap would not have skipped a try: the server holds the line too
   expect(CT.currentTry(w.rows, 'C01', 'general', 1)).toBe(2);
@@ -337,7 +337,7 @@ test('Spanish: the screen reads in Spanish and the statements come in Spanish', 
   await page.click('[data-taopen="C01"]');
   const g1 = flat(await page.locator('[data-talv="general-1"]').innerText());
   const gs = quizOf('general').levels[1];
-  expect(g1).toContain('N1 intento 1 10 de 12');
+  expect(g1).toContain('N1 intento 1: 10 de 12');
   expect(g1).toContain('Incorrectas: 2 ' + gs[1].es + ' 3 ' + gs[2].es);
   await expect(page.locator('[data-taf="general"]')).toHaveText('Intento nuevo');
   expect(flat(await page.locator('[data-talv="general-3"]').innerText())).toContain('todavía no está abierto');

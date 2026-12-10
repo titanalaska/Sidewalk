@@ -122,11 +122,11 @@ test('lead: the same switch and screen', async ({ page }) => {
   await expect(page.locator('.tr-quiz')).toHaveCount(9);
 });
 
-test("Matt's Crew switch gets Training after Log (his own screen comes in the next task)", async ({ page }) => {
+test("Matt's Crew switch gets Training after Log (his own screen is trainingadmin.spec.js)", async ({ page }) => {
   await open(page, world(), 'tok-matt', { tab: false });
   await page.locator('#tabs button').first().waitFor();
   await page.click('#tabs [data-tab="board"]');
-  expect(await page.locator('#crewsw [data-tab]').allInnerTexts()).toEqual(['Board', 'Roster', 'Cards', 'Log', 'Training']);
+  expect(await page.locator('#crewsw [data-tab]').allInnerTexts()).toEqual(['Board', 'Roster1', 'Cards', 'Log', 'Training']);   // Roster1: the fake's waiting card C30 (Task 10) is the one person waiting
   await page.click('#crewsw [data-tab="training"]');
   await expect(page.locator('.tr-head h2')).toHaveText('Training');
 });

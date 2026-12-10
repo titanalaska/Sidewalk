@@ -651,7 +651,8 @@ header #who{flex:1 1 auto;min-width:0;text-align:left}
 .ta-printslot{margin-left:auto}
 .ta-printslot:empty{display:none}
 .ta-days{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
-.ta-days button,.ta-days select{min-height:44px;flex:1 1 90px;min-width:0}
+.ta-days button{min-height:44px;flex:1 1 80px;min-width:0}
+.ta-days select{min-height:44px;flex:1 1 110px;min-width:0}
 .ta-days button[aria-pressed=true]{background:var(--ok-bg);color:var(--ok);border:2px solid var(--ok);font-weight:700}
 #ta_search{min-height:44px}
 .ta-person{padding:10px 12px;margin-top:8px}

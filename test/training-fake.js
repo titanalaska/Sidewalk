@@ -23,7 +23,7 @@ function world(o = {}) {
   return {
     crew: [person('C01', 'Abel Stone'), person('C02', 'Bea Marsh'), person('C03', 'Lena Cole', { is_lead: true }), person('C04', 'Dana Park')],
     rows: o.rows || [],          // every Training row, newest last (kind answer / fresh / check / pass)
-    seq: (o.rows || []).length,
+    seq: Math.max(0, ...(o.rows || []).map((r) => r.seq || 0)),   // new rows always come after the seeded ones, whatever numbers the seed used
     mark: null,                  // the pass mark (a 'pass' row is written for it, as the server does)
     received: [],                // every answer a phone SENT: { who, quiz, level, num, said, try }
     answerCalls: 0,              // trainAnswers calls, answered or not

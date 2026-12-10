@@ -762,7 +762,7 @@ const BUILT_SITES = {
   'corners that are not saved.': ['lib/mapedit.js unsavedWork'],
   'Archived zones (0)': ['lib/mapedit.js start'],
   'Cancelled (': ['lib/hubkeysui.js boxHtml'],
-  'Not linked to BT (': ['lib/app.js renderHours', 'lib/app.js drawSeason'],
+  'Not linked to BT (': ['lib/app.js unlinkedFoldHtml'],
   'That BT name is already on': ['server/roster.js (top)'],
   "'s card": ['server/roster.js (top)'],
   'Archived zones (': ['lib/mapedit.js renderArchived'],

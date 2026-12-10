@@ -197,7 +197,7 @@ test('a made-up week: the head line, the label, the groups in order, each row\'s
   const row = (id) => page.locator('[data-hperson="' + id + '"]');
   await expect(row('C01')).toContainText('Ada Quill');
   await expect(row('C01')).toContainText('H2B');
-  await expect(row('C01')).toContainText('10 h');
+  await expect(row('C01')).toContainText('10.0 h');
   await expect(row('C02')).toContainText('31.7 h');
   await expect(row('C04')).toContainText('33.3 h');
   await expect(row('C03')).toContainText('41.7 h');
@@ -234,8 +234,8 @@ test('Last week asks for the week 7 days back, This week comes back; only the ot
   await page.click('#hrs_prev');
   await expect(page.locator('#hrs_week')).toHaveText('Sun 11/29 - Sat 12/5');
   expect(asks(calls)[1]).toEqual({ action: 'getWeekHours', token: 'tok-matt', week: '2026-11-29' });
-  await expect(page.locator('[data-hperson="C01"]')).toContainText('40 h');
-  await expect(page.locator('#hrs_prev')).toBeDisabled();       // there is no stepping further back
+  await expect(page.locator('[data-hperson="C01"]')).toContainText('40.0 h');
+  await expect(page.locator('#hrs_prev')).toBeEnabled();        // no limit going back: Last week is on here too
   await expect(page.locator('#hrs_next')).toBeEnabled();
   await page.click('#hrs_refresh');
   await expect(page.locator('#hrs_week')).toHaveText('Sun 11/29 - Sat 12/5');
@@ -244,6 +244,55 @@ test('Last week asks for the week 7 days back, This week comes back; only the ot
   await expect(page.locator('#hrs_week')).toHaveText('Sun 12/6 - Sat 12/12');
   expect(asks(calls)[3]).toEqual({ action: 'getWeekHours', token: 'tok-matt' });
   expect(asks(calls).length).toBe(4);
+});
+
+// Weeks back, worked on paper: this week = Sun 12/6; minus 7 days each step: 11/29 (Nov has 30 days: 12/6 - 7 = 11/29), then 11/22, then 11/15.
+// Labels run Sunday to the Saturday six days on: 11/22 - 11/28 (22 + 6), 11/15 - 11/21 (15 + 6). The 11/15 week has no stored read (read_at null).
+test('Last week has no limit: three taps back ask 11/29, 11/22, 11/15, each head line names its week, This week jumps straight back and is off on this week', async ({ page }) => {
+  const state = world();
+  state.weeks['2026-11-22'] = { ...lastWeek(), week: '2026-11-22', week_end: '2026-11-28', read_at: '2026-11-29T06:00' };
+  state.weeks['2026-11-15'] = { ...lastWeek(), week: '2026-11-15', week_end: '2026-11-21', read_at: null, people: [P('C01', 'Ada Quill', 0)] };
+  const calls = await open(page, state);
+  await expect(page.locator('#hrs_next')).toBeDisabled();       // on this week, This week is off
+  await expect(page.locator('#hrs_week')).toHaveText('Sun 12/6 - Sat 12/12');
+  await page.click('#hrs_prev');
+  await expect(page.locator('#hrs_week')).toHaveText('Sun 11/29 - Sat 12/5');
+  await expect(page.locator('#hrs_head')).toHaveText('From BuilderTrend, read Sat 12/5 6:00 PM');
+  await page.click('#hrs_prev');
+  await expect(page.locator('#hrs_week')).toHaveText('Sun 11/22 - Sat 11/28');
+  await expect(page.locator('#hrs_head')).toHaveText('From BuilderTrend, read Sun 11/29 6:00 AM');
+  await page.click('#hrs_prev');
+  await expect(page.locator('#hrs_week')).toHaveText('Sun 11/15 - Sat 11/21');
+  await expect(page.locator('#hrs_head')).toHaveText('No BuilderTrend read for this week.');   // a past week: no "yet"
+  await expect(page.locator('#hrs_head')).toHaveClass(/amber/);
+  await expect(page.locator('#hrs_prev')).toBeEnabled();
+  await expect(page.locator('#hrs_next')).toBeEnabled();
+  expect(asks(calls)).toEqual([
+    { action: 'getWeekHours', token: 'tok-matt' },
+    { action: 'getWeekHours', token: 'tok-matt', week: '2026-11-29' },
+    { action: 'getWeekHours', token: 'tok-matt', week: '2026-11-22' },
+    { action: 'getWeekHours', token: 'tok-matt', week: '2026-11-15' },
+  ]);
+  await page.click('#hrs_next');                                // straight back to this week, not one week forward
+  await expect(page.locator('#hrs_week')).toHaveText('Sun 12/6 - Sat 12/12');
+  await expect(page.locator('#hrs_head')).toHaveText('From BuilderTrend, read Tue 12/8 4:03 PM');
+  await expect(page.locator('#hrs_next')).toBeDisabled();
+  expect(asks(calls)[4]).toEqual({ action: 'getWeekHours', token: 'tok-matt' });
+  expect(asks(calls).length).toBe(5);
+  expect(calls.errors).toEqual([]);
+});
+
+test('a week before this one with no stored read says "for this week" in Spanish too; this week keeps "yet"', async ({ page, browser }) => {
+  const state = world();
+  state.weeks['2026-11-29'] = { ...lastWeek(), read_at: null };
+  await open(page, state, { lang: 'es' });
+  await page.click('#hrs_prev');
+  await expect(page.locator('#hrs_head')).toHaveText('No hay lectura de BuilderTrend para esta semana.');
+  const p2 = await (await browser.newContext()).newPage();
+  const s2 = world();
+  s2.weeks[''].read_at = null;
+  await open(p2, s2, { lang: 'es' });
+  await expect(p2.locator('#hrs_head')).toHaveText('Aún no hay lectura de BuilderTrend esta semana.');
 });
 
 test('a stale read is an amber line; a read that never happened says so, amber', async ({ page, browser }) => {
@@ -389,7 +438,7 @@ test('Spanish: the switch, the lines and the buttons read in Spanish; names stay
 // The as-of line: read_at 12/8 16:03 = Tue 4:03 PM -> "BT hours as of Tue 4:03 PM".
 const PNAMES = { C01: 'Ada Quill', C02: 'Bo Marlow', C03: 'Cy Teller', C04: 'Di Foster', C05: 'Eli Nash' };
 const AZ = ['C01', 'C02', 'C03', 'C04', 'C05'];
-const LINES = { C01: 'H2B · 10 h', C02: 'H2B · 31.7 h', C03: '41.7 h · 40+', C04: 'H2B · 33.3 h', C05: '' };
+const LINES = { C01: 'H2B · 10.0 h', C02: 'H2B · 31.7 h', C03: '41.7 h · 40+', C04: 'H2B · 33.3 h', C05: '' };
 const pworld = () => ({ ...world(),
   crew: AZ.map((id) => ({ id, name: PNAMES[id], rev: 1, pending: false, archived: false, on_call: true })),
   routes: [1, 2].map((n) => ({ id: 'R' + n, name: 'Night ' + n, rev: 1, site_ids: [] })), moves: [] });
@@ -415,7 +464,7 @@ test('Add people: the list draws at once with no numbers while the read is held,
   await page.click('#ppl_list [data-person="C01"] [data-leadpick]');
   release();
   await expect(page.locator('#ppl_list [data-person="C03"] .ppl-hours')).toHaveText('41.7 h · 40+');
-  expect(await pplHours(page)).toEqual(['H2B · 10 h', 'H2B · 31.7 h', '41.7 h · 40+', 'H2B · 33.3 h', null]);
+  expect(await pplHours(page)).toEqual(['H2B · 10.0 h', 'H2B · 31.7 h', '41.7 h · 40+', 'H2B · 33.3 h', null]);
   expect(await pplIds(page)).toEqual(AZ);   // numbers never reorder the list
   await expect(page.locator('#ppl_hoursline')).toHaveText('BT hours as of Tue 4:03 PM');
   await expect(page.locator('#ppl_hoursline')).not.toHaveClass(/amber/);
@@ -459,7 +508,7 @@ test('Add people: a late reply after another Add people opened (other route) doe
   expect(asks(calls).length).toBe(2);
   expect(await pplHours(page)).toEqual([null, null, null, null, null]);
   release();
-  await expect(page.locator('#ppl_list [data-person="C01"] .ppl-hours')).toHaveText('H2B · 10 h');
+  await expect(page.locator('#ppl_list [data-person="C01"] .ppl-hours')).toHaveText('H2B · 10.0 h');
   expect(await pplIds(page)).toEqual(AZ);
   expect(calls.errors).toEqual([]);
 });
@@ -502,21 +551,21 @@ test('Add people: a read with no BuilderTrend read yet shows the amber line and 
   await openPpl(p2, 'R1');
   await expect(p2.locator('#ppl_hoursline')).toHaveText('BT hours as of Tue 4:03 PM');
   await expect(p2.locator('#ppl_hoursline')).toHaveClass(/amber/);
-  await expect(p2.locator('#ppl_list [data-person="C01"] .ppl-hours')).toHaveText('H2B · 10 h');
+  await expect(p2.locator('#ppl_list [data-person="C01"] .ppl-hours')).toHaveText('H2B · 10.0 h');
 });
 
 test('Add people: one read serves a second route within 5 minutes (nothing asked, numbers there at once); at 5 minutes it asks again', async ({ page }) => {
   const calls = await open(page, pworld(), { go: false, clock: NOW });
   await toBoard(page);
   await openPpl(page, 'R1');
-  await expect(page.locator('#ppl_list [data-person="C01"] .ppl-hours')).toHaveText('H2B · 10 h');
+  await expect(page.locator('#ppl_list [data-person="C01"] .ppl-hours')).toHaveText('H2B · 10.0 h');
   expect(asks(calls).length).toBe(1);
   expect(asks(calls)[0].week).toBeUndefined();   // this week
   await page.click('#ppl_back');
   await page.clock.fastForward(299 * 1000);       // 4 min 59 s: still the same read
   await page.click('[data-addpeople="R2"]');
   expect(await page.locator('#ppl_list [data-person]').evaluateAll((els) => els.length)).toBe(5);
-  expect(await pplHours(page)).toEqual(['H2B · 10 h', 'H2B · 31.7 h', '41.7 h · 40+', 'H2B · 33.3 h', null]);   // drawn with the list, no wait
+  expect(await pplHours(page)).toEqual(['H2B · 10.0 h', 'H2B · 31.7 h', '41.7 h · 40+', 'H2B · 33.3 h', null]);   // drawn with the list, no wait
   await expect(page.locator('#ppl_hoursline')).toHaveText('BT hours as of Tue 4:03 PM');
   expect(asks(calls).length).toBe(1);
   await page.click('#ppl_back');
@@ -639,6 +688,37 @@ test('editor: linking a name adds a chip and the save body carries bt_names with
   expect(saves(state)[0].bt_names).toEqual(['H2B - Cat Spare']);
   expect(asks(calls)).toEqual([{ action: 'getWeekHours', token: 'tok-matt' }]);   // one read for the whole editor
   expect(calls.errors).toEqual([]);
+});
+
+// The "Not linked to BT (N)" fold (week and season views): each name is a button that opens THAT card in the Roster's own editor; the phone's Back
+// (and Cancel) lands on Hours again, on the same week. The unlinked cards of this world, worked on paper: C05 Eli Nash (no links), C07 Pat Pending
+// (waiting card, no links). A week read lists a card with linked:false in the fold; the season read's shape is the same on that field.
+test('the Not linked fold: a name is a button that opens its own card in the editor; Back returns to Hours on the same week; the season view too', async ({ page }) => {
+  const state = eworld();
+  state.weeks[''].people = [P('C01', 'Ada Quill', 600), P('C05', 'Eli Nash', 0, { linked: false, h2b: false }), P('C07', 'Pat Pending', 0, { linked: false, h2b: false })];
+  state.season = { ...seasonReply(), people: [SP('C01', 'Ada Quill', 600, 1), SP('C05', 'Eli Nash', 0, 0, { linked: false }), SP('C07', 'Pat Pending', 0, 0, { linked: false })] };
+  await open(page, state);
+  const fold = page.locator('details[data-hgrp="unlinked"]');
+  await expect(fold.locator('summary')).toHaveText('Not linked to BT (2)');
+  await fold.locator('summary').click();
+  await expect(fold.locator('button[data-hedit]')).toHaveText(['Eli Nash', 'Pat Pending']);   // fewest minutes first, ties A-Z
+  expect(await fold.locator('button[data-hedit]').evaluateAll((els) => els.map((e) => e.hasAttribute('data-no-es')))).toEqual([true, true]);
+  await fold.locator('button[data-hedit="C07"]').click();
+  await expect(page.locator('#f_save')).toBeVisible();
+  await expect(page.locator('#f_name')).toHaveValue('Pat Pending');   // the tapped card, not the first one
+  await page.goBack();
+  await expect(page.locator('#f_save')).not.toBeVisible();
+  await expect(page.locator('#hrs_refresh')).toBeVisible();
+  await expect(page.locator('#hrs_week')).toHaveText('Sun 12/6 - Sat 12/12');
+  // the season view has the same fold
+  await page.click('#hrs_season');
+  const sfold = page.locator('details[data-hgrp="unlinked"]');
+  await sfold.locator('summary').click();
+  await sfold.locator('button[data-hedit="C05"]').click();
+  await expect(page.locator('#f_name')).toHaveValue('Eli Nash');
+  await page.click('#dlgClose');
+  await expect(page.locator('#f_save')).not.toBeVisible();
+  await expect(page.locator('#hrs_next')).toHaveText('This week ›');   // still on the season view
 });
 
 test('editor: unlinking sends [] and the name is back in the pick list; a name linked in this edit is not', async ({ page }) => {
@@ -868,12 +948,12 @@ test('Season: the button opens the season view, the fake saw getSeasonHours, the
   const row = (id) => page.locator('[data-hperson="' + id + '"]');
   await expect(row('C03')).toContainText('avg 26.7 h');
   await expect(row('C03')).toContainText('under 32: 2 of 3 weeks');
-  await expect(row('C03')).toContainText('season 80 h');
+  await expect(row('C03')).toContainText('season 80.0 h');
   await expect(row('C08')).toContainText('under 32: 1 of 1 week');
   await expect(row('C02')).toContainText('avg 35.6 h');
   await expect(row('C02')).toContainText('season 106.7 h');
   await expect(row('C02')).not.toContainText('under 32');
-  await expect(row('C07')).toContainText('avg 10 h');
+  await expect(row('C07')).toContainText('avg 10.0 h');
   const fold = page.locator('details[data-hgrp="unlinked"]');
   await expect(fold.locator('summary')).toHaveText('Not linked to BT (1)');
   await expect(page.locator('#hrs_next')).toHaveText('This week ›');
@@ -1014,7 +1094,7 @@ test('Season in Spanish: every new sentence reads Spanish and the names stay as 
   await expect(page.locator('[data-hgrp="sothers"] h3')).toHaveText('Todos los demás');
   const c = page.locator('[data-hperson="C03"]');
   await expect(c.locator('.hname')).toContainText('Cris Crew');
-  await expect(c.locator('.hseason')).toHaveText(/prom 26\.7 h.*menos de 32: 2 de 3 semanas.*temporada 80 h/);
+  await expect(c.locator('.hseason')).toHaveText(/prom 26\.7 h.*menos de 32: 2 de 3 semanas.*temporada 80\.0 h/);
   await expect(page.locator('[data-hperson="C08"] .hseason')).toContainText('menos de 32: 1 de 1 semana');
   await expect(page.locator('details[data-hgrp="unlinked"] summary')).toHaveText('Sin vincular a BT (1)');
   await expect(page.locator('#hrs_next')).toHaveText('Esta semana ›');

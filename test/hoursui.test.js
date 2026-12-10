@@ -9,14 +9,15 @@ const P = (o) => Object.assign({ crew_id: 'C01', name: 'Casey Lyman', linked: tr
 const reply = (o) => Object.assign({ ok: true, week: '2026-12-06', week_end: '2026-12-12', read_at: '2026-12-08T16:03', stale: false, signin_ends: null, people: [], unlinked: [] }, o);
 const names = (a) => a.map((p) => p.name);
 
-test('hoursText: 869 min = 14.48 h, rounds to tenths = 14.5 h; 0, 60, 2400', () => {
+test('hoursText: 869 min = 14.48 h, rounds to tenths = 14.5 h; always one decimal: 0.0, 1.0, 40.0', () => {
   // 869 / 6 = 144.83 -> round 145 -> 14.5
   assert.equal(H.hoursText(869), '14.5 h');
-  assert.equal(H.hoursText(0), '0 h');          // 0 / 6 = 0 -> 0
-  assert.equal(H.hoursText(60), '1 h');         // 10 -> 1
-  assert.equal(H.hoursText(2400), '40 h');      // 400 -> 40
-  assert.equal(H.hoursText(1919), '32 h');      // 319.83 -> 320 -> 32
-  assert.equal(H.hoursText(2), '0 h');          // 0.33 -> 0
+  assert.equal(H.hoursText(0), '0.0 h');        // 0 / 6 = 0 -> 0 -> "0.0"
+  assert.equal(H.hoursText(60), '1.0 h');       // 10 -> 1 -> "1.0"
+  assert.equal(H.hoursText(1320), '22.0 h');    // 1320 / 6 = 220 -> 22 -> "22.0" (the design's own example)
+  assert.equal(H.hoursText(2400), '40.0 h');    // 400 -> 40 -> "40.0"
+  assert.equal(H.hoursText(1919), '32.0 h');    // 319.83 -> 320 -> 32 -> "32.0"
+  assert.equal(H.hoursText(2), '0.0 h');        // 0.33 -> 0
   assert.equal(H.hoursText(3), '0.1 h');        // 0.5 -> 1 (Math.round) -> 0.1
 });
 
@@ -56,6 +57,10 @@ test('headLine: read, stale (amber), none (amber)', () => {
   assert.deepEqual(H.headLine(reply({ stale: true }), now), {
     text: 'Not read since Tue 12/8 4:03 PM. The 6 AM and 4 PM reads need the laptop on and signed in to BT and Shovel Command.', amber: true });
   assert.deepEqual(H.headLine(reply({ read_at: null }), now), { text: 'No BuilderTrend read yet this week.', amber: true });
+  // a week before this one (the third argument): "yet" makes no sense there
+  assert.deepEqual(H.headLine(reply({ read_at: null }), now, true), { text: 'No BuilderTrend read for this week.', amber: true });
+  assert.deepEqual(H.headLine(reply({ read_at: null, stale: true }), now, true), { text: 'No BuilderTrend read for this week.', amber: true });
+  assert.equal(H.headLine(reply(), now, true).text, 'From BuilderTrend, read Tue 12/8 4:03 PM');   // a week with a read says the same as ever
   // a stale flag with no read is still "no read" (R4); midnight and noon read 12
   assert.deepEqual(H.headLine(reply({ read_at: null, stale: true }), now), { text: 'No BuilderTrend read yet this week.', amber: true });
   assert.equal(H.headLine(reply({ read_at: '2026-12-08T00:07' }), now).text, 'From BuilderTrend, read Tue 12/8 12:07 AM');
@@ -108,9 +113,9 @@ test('rowHtml: the name is in a data-no-es span, escaped, and nowhere else', () 
 
 test('addLine: H2B, hours and 40+ for a linked person; empty when not linked', () => {
   assert.equal(H.addLine(P({ minutes: 869 })), 'H2B · 14.5 h');
-  assert.equal(H.addLine(P({ minutes: 2400 })), 'H2B · 40 h · 40+');
-  assert.equal(H.addLine(P({ minutes: 2399, h2b: false })), '40 h');   // 399.83 -> 400 -> 40 h, but under 2400 min: no 40+
-  assert.equal(H.addLine(P({ minutes: 2399 })), 'H2B · 40 h');
+  assert.equal(H.addLine(P({ minutes: 2400 })), 'H2B · 40.0 h · 40+');
+  assert.equal(H.addLine(P({ minutes: 2399, h2b: false })), '40.0 h');   // 399.83 -> 400 -> 40.0 h, but under 2400 min: no 40+
+  assert.equal(H.addLine(P({ minutes: 2399 })), 'H2B · 40.0 h');
   assert.equal(H.addLine(P({ linked: false, minutes: 900 })), '');
 });
 
@@ -120,6 +125,7 @@ test('Spanish: each whole line the module builds reads Spanish (tú), weekdays a
   assert.equal(t('From BuilderTrend, read Wed 12/9 1:05 AM'), 'De BuilderTrend, leído el mié 12/9 a la 1:05 AM');
   assert.equal(t('Sun 12/6 - Sat 12/12'), 'dom 12/6 - sáb 12/12');
   assert.equal(t('No BuilderTrend read yet this week.'), 'Aún no hay lectura de BuilderTrend esta semana.');
+  assert.equal(t('No BuilderTrend read for this week.'), 'No hay lectura de BuilderTrend para esta semana.');
   assert.equal(t('on the clock'), 'en turno');
   assert.equal(t("The laptop's sign-in ended 1/20: sign in again on the laptop."), 'El inicio de sesión de la laptop terminó el 1/20: vuelve a iniciar sesión en la laptop.');
   assert.match(t('Not read since Tue 12/8 4:03 PM. The 6 AM and 4 PM reads need the laptop on and signed in to BT and Shovel Command.'), /^Sin leer desde el mar 12\/8 a las 4:03 PM\. /);
@@ -176,7 +182,7 @@ test('seasonRowHtml: Cris reads avg 26.7 h, under 32: 2 of 3 weeks, season 80 h;
   assert.match(c, />H2B</);
   assert.match(c, />avg 26\.7 h</);
   assert.match(c, />under 32: 2 of 3 weeks</);
-  assert.match(c, />season 80 h</);
+  assert.match(c, />season 80\.0 h</);
   const l = H.seasonRowHtml(LEE, esc);
   assert.match(l, />avg 35\.6 h</);
   assert.match(l, />season 106\.7 h</);
@@ -188,7 +194,7 @@ test('seasonRowHtml: "of 1 week" for one week; weeks 0 reads avg —', () => {
   assert.match(H.seasonRowHtml(SP({ h2b: true, minutes: 1000, weeks: 1, under32: 1 }), esc), />under 32: 1 of 1 week</);
   const n = H.seasonRowHtml(SP({ minutes: 0, weeks: 0 }), esc);
   assert.match(n, />avg —</);
-  assert.match(n, />season 0 h</);
+  assert.match(n, />season 0\.0 h</);
 });
 
 test('seasonRowHtml: the average is rounded once: 1331 min over 4 weeks = 332.75 per week = 55.458 tenths -> 55 = 5.5 h (rounding 333 first would say 5.6 h)', () => {

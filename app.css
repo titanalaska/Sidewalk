@@ -644,3 +644,5 @@ header #who{flex:1 1 auto;min-width:0;text-align:left}
 .tq-a .tq-big{font-size:18px;margin-top:0}
 .tq-youl{margin:2px 0}
 .tq-fix{margin:6px 0 0}
+
+@media (max-width:420px){.crewsw button{font-size:13px}}

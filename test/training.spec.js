@@ -310,16 +310,18 @@ test('offline: the quiz finishes with no signal; "No signal…" shows; when the 
   // snowblower L1 has 4 statements; the fake fails the first 2 trainAnswers calls like no signal. Retries wait 3 s, then 10 s (nextDelay 0, 1).
   const w = world(); w.networkAnswers = 2;
   await open(page, w, 'tok-abel', { clock: true });
+  await page.clock.pauseAt(new Date('2026-12-12T10:00:30-09:00'));   // the page's clock stands still: a slow machine cannot let a retry fire early
   await level(page, 'snowblower', 1).click();
   await play(page, 'snowblower', 1, right);
   await expect(page.locator('.tq-score')).toHaveText('✓ 4 of 4');
+  await page.clock.runFor(400);   // the 300 ms flush: all 4 taps go as ONE call, which fails like no signal
   await expect.poll(() => w.answerCalls).toBe(1);
   await expect(page.locator('#tr_status')).toHaveText("No signal: they will be saved when it's back.");
   expect((await outbox(page)).length).toBe(4);
-  await page.clock.fastForward(3100);
+  await page.clock.runFor(3100);
   await expect.poll(() => w.answerCalls).toBe(2);
   await expect(page.locator('#tr_status')).toHaveText("No signal: they will be saved when it's back.");
-  await page.clock.fastForward(10100);
+  await page.clock.runFor(10100);
   await expect.poll(() => w.received.length).toBe(4);
   await expect(page.locator('#tr_status')).toHaveText('');
   expect(await outbox(page)).toEqual([]);

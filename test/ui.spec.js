@@ -9389,6 +9389,30 @@ test.describe('bottom tabs:', () => {
     await ctx.close();
   });
 
+  // ---- the admin switch (Board, Roster, Cards, Log, Training) fits (crew training, fix round 1, R34) ----
+  // Worked on paper: 288 px of room at 320 px (minus 4 gaps of 4 px), 343 at 375. Every word is read in full (no clipping),
+  // no two buttons overlap, at most two rows at 320 px, ONE row at 375 px, in both languages, with and without a count.
+  for (const [width, maxRows] of [[320, 2], [375, 1]]) for (const lang of ['en', 'es']) for (const waiting of [false, true]) {
+    test('bottom tabs: the admin switch at ' + width + ' px (' + lang + (waiting ? ', 12 waiting' : '') + ') reads in full, no overlap, ' + (maxRows === 1 ? 'one row' : 'two rows at most'), async ({ page }) => {
+      await page.setViewportSize({ width, height: 640 });
+      if (lang === 'es') await page.addInitScript(() => localStorage.setItem('snow-lang', 'es'));
+      await open(page, { token: 'tok-matt', snow: fakeSnow(world()), inv: invWithRequests(waiting ? TWELVE() : []) });
+      await crewBtn(page).click();
+      await expect(page.locator('#crewsw button')).toHaveCount(5);
+      const m = await page.locator('#crewsw button').evaluateAll((bs) => bs.map((b) => {
+        const r = b.getBoundingClientRect(), rg = document.createRange(); rg.selectNodeContents(b.firstChild); const w = rg.getBoundingClientRect();
+        return { t: b.firstChild.textContent, l: r.left, r: r.right, top: r.top, bottom: r.bottom, clipped: b.scrollWidth > b.clientWidth, wordOut: w.left < r.left - 0.5 || w.right > r.right + 0.5, ell: getComputedStyle(b).textOverflow === 'ellipsis' };
+      }));
+      for (const b of m) { expect(b.clipped, b.t + ' clipped').toBe(false); expect(b.wordOut, b.t + ' word outside its button').toBe(false); expect(b.ell, b.t + ' ellipsis').toBe(false); expect(b.r, b.t).toBeLessThanOrEqual(width); expect(b.l, b.t).toBeGreaterThanOrEqual(0); }
+      for (let i = 0; i < m.length; i++) for (let j = i + 1; j < m.length; j++) {
+        const x = m[i], y = m[j], sepX = x.r <= y.l + 0.5 || y.r <= x.l + 0.5, sepY = x.bottom <= y.top + 0.5 || y.bottom <= x.top + 0.5;
+        expect(sepX || sepY, x.t + ' and ' + y.t + ' overlap').toBe(true);
+      }
+      const rows = new Set(m.map((b) => Math.round(b.top))).size;
+      expect(rows).toBeLessThanOrEqual(maxRows);
+    });
+  }
+
   // ---- the count never covers its word ----
   // Beside it (badge.left >= word.right - 1) or under it (badge.top >= word.bottom - 3: a font's box runs about 2 px past
   // its line), and always inside its button and the 320 px screen. Worked on paper: EN "Crew" 32 + 2 + badge ~24 = 58 of
@@ -9408,13 +9432,16 @@ test.describe('bottom tabs:', () => {
         const c = b.querySelector('.tabcount').getBoundingClientRect();
         const inside = c.left >= box.left - 0.5 && c.right <= box.right + 0.5 && c.top >= box.top - 0.5 && c.bottom <= box.bottom + 0.5 && c.right <= 320;
         const place = c.left >= w.right - 1 ? 'beside' : c.top >= w.bottom - 3 ? 'under' : 'covers';
-        return { word: b.firstChild.textContent, inside, place };
+        // The rule: beside when the word + its 2 px gap + the badge fit in the button's room, else under.
+        const cs = getComputedStyle(b), room = box.width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - parseFloat(cs.borderLeftWidth) - parseFloat(cs.borderRightWidth);
+        const fits = w.width + 2 + c.width <= room + 0.5;
+        return { word: b.firstChild.textContent, inside, place, fits };
       });
       const bar = await placeOf('#tabs [data-tab="board"]'), roster = await placeOf('#crewsw [data-tab="roster"]');
-      expect(bar).toEqual(lang === 'es' ? { word: 'Cuadrilla', inside: true, place: 'under' } : { word: 'Crew', inside: true, place: 'beside' });
+      expect(bar).toEqual(lang === 'es' ? { word: 'Cuadrilla', inside: true, place: 'under', fits: false } : { word: 'Crew', inside: true, place: 'beside', fits: true });   // ES must go UNDER
       // (Spanish everywhere: the ES switch says Personal, ~56 px, wider than Roster's ~47: under all the more)
-      // With Training a fifth button (12/9/26) the buttons size to their words, so Roster may fit its count beside it: the rule is only that the count never covers the word.
-      expect(roster.word).toBe(lang === 'es' ? 'Personal' : 'Roster'); expect(roster.inside).toBe(true); expect(['under', 'beside']).toContain(roster.place);
+            expect(roster.word).toBe(lang === 'es' ? 'Personal' : 'Roster'); expect(roster.inside).toBe(true);
+      expect(roster.place).toBe(roster.fits ? 'beside' : 'under');   // measured: beside when word + count fit, else under, never covering
     });
   }
 });

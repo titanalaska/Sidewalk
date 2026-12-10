@@ -57,7 +57,7 @@ function world(o = {}) {
 
 function fakeSnow(state) {
   return async (body) => {
-    const v = { version: 'titancopy-1', action: body.action };
+    const v = { version: 'training-1', action: body.action };
     if (body.token !== 'tok-matt' && body.token !== 'tok-crew') return { ok: false, code: 'signin', reason: 'Session expired. Sign in again.', ...v };
     if (body.action === 'bootstrap') return { ok: true, me: state.me, sites: state.sites, routes: state.routes, zones: state.zones, crew: state.crew, post: null, moves: [], callouts: [], gear: [], ...v };
     if (body.action === 'getZones') return { ok: true, zones: state.zones, ...v };

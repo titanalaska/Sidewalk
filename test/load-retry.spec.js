@@ -15,7 +15,7 @@ const url = require('url');
 const PAGE = url.pathToFileURL(path.resolve(__dirname, '..', 'index.html')).href;
 const { isSnow } = require('./snow-url.js');
 const isInv = (u) => u.href.includes('AKfycbyudFaJ0dsSYMo');
-const VERSION = 'titancopy-1'; // lib/config.js EXPECTED_BACKEND
+const VERSION = 'training-1'; // lib/config.js EXPECTED_BACKEND
 
 // Matt (tok-matt) is the admin; any other token is an expired session.
 const fake = (body) => {

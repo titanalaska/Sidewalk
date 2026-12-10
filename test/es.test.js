@@ -975,3 +975,27 @@ test('route sheets to Trello (12/1/26, drafts): the block, the window, the remin
   assert.equal(Es.translateString('No "2026 - 2027 Daily Snow Ops Report" list on the Snow Operations board.'),
     'No hay una lista "2026 - 2027 Daily Snow Ops Report" en el tablero Snow Operations.');
 });
+
+test('crew training record: the written date, a score line, a missed line, the season tails and the key (Task 7)', () => {
+  // 12/12/2026 is a Saturday (Jan 1 2026 was a Thursday; day 346 is 345 days on, 345 mod 7 = 2, Thursday + 2). Ruling R15: day and month lower case.
+  assert.equal(Es.translateString('Saturday, December 12, 2026'), 'sábado, 12 de diciembre de 2026');
+  assert.equal(Es.translateString('Wednesday, March 3, 2027'), 'miércoles, 3 de marzo de 2027');
+  const sheet = require('../lib/trainsheet.js');
+  assert.ok(sheet.dayHtml({ day: '2026-12-12', topics: {}, trainers: [], people: [{ name: 'Casey Lyman', checks: [], quizzes: [] }], key: [] }, {}).indexOf('Saturday, December 12, 2026') !== -1);
+  // a finished try, 4 right of 5 with statement 3 missed, and two missed
+  assert.equal(Es.translateString('4 of 5'), '4 de 5');
+  assert.equal(Es.translateString('4 of 5 · missed 3'), '4 de 5 · falladas: 3');
+  assert.equal(Es.translateString('3 of 5 · missed 2, 4'), '3 de 5 · falladas: 2, 4');
+  assert.equal(Es.translateString('2 of 5 answered (not finished)'), '2 de 5 respondidas (sin terminar)');
+  // the season page: tries oldest first, joined by ", then "
+  assert.equal(Es.translateString('3 of 5, then not finished, then 5 of 5'), '3 de 5, luego sin terminar, luego 5 de 5');
+  assert.equal(Es.translateString('not started'), 'sin empezar');
+  assert.equal(Es.translateString('not open yet'), 'todavía no está abierto');
+  assert.equal(Es.translateString('— Yes'), '— Sí');
+  assert.equal(Es.translateString('— No'), '— No');
+  assert.equal(Es.translateString('Prepared by Matt Walsh'), 'Preparado por Matt Walsh');
+  assert.equal(Es.translateString('Key'), 'Clave de respuestas');
+  assert.equal(Es.translateString('Crew training: the whole season'), 'Capacitación de la cuadrilla: toda la temporada');
+  assert.equal(Es.translateString("That try isn't finished yet."), 'Ese intento todavía no termina.');
+  assert.equal(Es.translateString('Not on the training list'), 'No está en la lista de capacitación');
+});

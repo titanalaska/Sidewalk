@@ -330,6 +330,8 @@ const LEAVES_THE_APP = {
   // The handoff PDF and its Print sheets page. NOT heading, siteParts or leftoverParts: the Storm tab's handoff card shows them.
   'lib/handoff.js': ['handoffBody', 'handoffHtml', 'fileName'],
   'lib/btnote.js': '*',    // the Copy for BT text: English always (BuilderTrend)
+  'lib/trainsheet.js': ['fileName'], // the PDF's file name ("<day> Crew training.pdf"): a Drive / download name, English
+  'lib/training.js': ['copyRows'],   // the Titan copy's folder name ("Training"): a SharePoint folder, English
   'lib/share.js': ['message'], // the text message the Share button sends; its toast and dialog live in lib/app.js
 };
 
@@ -359,6 +361,26 @@ const ONE_WORD_ENGLISH = {
   'No-touch': 'lib/totals.js line(): never drawn, as Storage',
   V: 'the Board chip for a Valley worker: Valle is V too',
   No: 'the Site card\'s Shoveled answer and the Storm tab\'s per-person Shoveled line (end-of-night sheet, 11/25/26): No is the Spanish word too',
+  January: 'a month or weekday in the crew training record written date (lib/trainsheet.js): the whole date has its rule',
+  February: 'a month or weekday in the crew training record written date (lib/trainsheet.js): the whole date has its rule',
+  March: 'a month or weekday in the crew training record written date (lib/trainsheet.js): the whole date has its rule',
+  April: 'a month or weekday in the crew training record written date (lib/trainsheet.js): the whole date has its rule',
+  May: 'a month or weekday in the crew training record written date (lib/trainsheet.js): the whole date has its rule',
+  June: 'a month or weekday in the crew training record written date (lib/trainsheet.js): the whole date has its rule',
+  July: 'a month or weekday in the crew training record written date (lib/trainsheet.js): the whole date has its rule',
+  August: 'a month or weekday in the crew training record written date (lib/trainsheet.js): the whole date has its rule',
+  September: 'a month or weekday in the crew training record written date (lib/trainsheet.js): the whole date has its rule',
+  October: 'a month or weekday in the crew training record written date (lib/trainsheet.js): the whole date has its rule',
+  November: 'a month or weekday in the crew training record written date (lib/trainsheet.js): the whole date has its rule',
+  December: 'a month or weekday in the crew training record written date (lib/trainsheet.js): the whole date has its rule',
+  Sunday: 'a month or weekday in the crew training record written date (lib/trainsheet.js): the whole date has its rule',
+  Monday: 'a month or weekday in the crew training record written date (lib/trainsheet.js): the whole date has its rule',
+  Tuesday: 'a month or weekday in the crew training record written date (lib/trainsheet.js): the whole date has its rule',
+  Wednesday: 'a month or weekday in the crew training record written date (lib/trainsheet.js): the whole date has its rule',
+  Thursday: 'a month or weekday in the crew training record written date (lib/trainsheet.js): the whole date has its rule',
+  Friday: 'a month or weekday in the crew training record written date (lib/trainsheet.js): the whole date has its rule',
+  Saturday: 'a month or weekday in the crew training record written date (lib/trainsheet.js): the whole date has its rule',
+  L: 'the level letter in a crew training line ("Quiz L1"): it sits under data-no-es with the quiz name',
   // never on a screen
   POST: 'the HTTP method (lib/api.js)',
   'Content-Type': 'an HTTP header name (lib/api.js)',
@@ -381,6 +403,8 @@ const ONE_WORD_ENGLISH = {
 
 // A phrase BUILT at run time from pieces that carry no row of their own: [an example of the finished line, its Spanish].
 const BUILT = {
+  // Crew training (12/9/26, Task 7): the day page's open-try tail, built with two counts.
+  'answered (not finished)': ['2 of 5 answered (not finished)', '2 de 5 respondidas (sin terminar)'],
   // Route list polish (11/26/26): the print view's wait line, its counted pieces (the "1 line" sentences are whole literals).
   'Translating': ['Translating 4 lines…', 'Traduciendo 4 líneas…'],
   'lines will print in English.': ['2 lines will print in English.', '2 líneas se imprimirán en inglés.'],
@@ -606,6 +630,7 @@ const BUILT = {
 // sites ('file function'). The same words at another site need an example of their own (BUILT_ALSO) or a real rule, or the
 // missing-row check reports them: one worked example no longer vouches for every other line that holds the same words.
 const BUILT_SITES = {
+  'answered (not finished)': ['lib/trainsheet.js dayQuizLine'],
   'Translating': ['lib/shiftlogui.js printWait'],
   'lines will print in English.': ['lib/shiftlogui.js printWait'],
   'couldn\'t be made on this phone (no signal?). Their zone lists still print.': ['lib/app.js printRouteMaps'],
@@ -822,6 +847,10 @@ const BUILT_ROWS = {
   'They can sign in now': { file: 'lib/rosterui.js', head: 'They', tail: 'can sign in now' },
 };
 
+// Words that carry their own Spanish: the crew training bank's statements hold an `es` beside every `en`, and the training
+// screens render the pair under data-no-es, so the dictionary has nothing to say about them (Task 7, ruling R1).
+const OWN_SPANISH = { 'lib/trainbank.js': '*' };
+
 // Rows for words a vendor file puts on the screen (MapLibre's controls set them as title / aria-label): alive while that file holds them.
 const VENDOR_ROWS = {
   'Zoom in': 'vendor/maplibre-gl.js', 'Zoom out': 'vendor/maplibre-gl.js', 'Reset bearing to north': 'vendor/maplibre-gl.js',
@@ -835,7 +864,7 @@ function listed(map, c) {
   if (!e) return false;
   return e === '*' || c.fns.some((f) => e.indexOf(f) !== -1) || (c.fns.length === 0 && e.indexOf('(top)') !== -1);
 }
-const leaves = (c) => listed(LEAVES_THE_APP, c);
+const leaves = (c) => listed(LEAVES_THE_APP, c) || listed(OWN_SPANISH, c);
 const notYet = (c) => listed(NOT_YET, c);
 function isOut(c) { return leaves(c) || notYet(c); }
 
@@ -963,7 +992,7 @@ test('every left-out entry is real, and every NOT_YET entry still hides a string
 // (Shovel Command, Titan, Bobcat...). This runs over EVERY piece but the ones that leave the app, NOT_YET or not (Task 3's
 // ruling): a half piece is fixed by a row for the whole phrase or a rule, never by deleting the short row other screens need.
 const KEEP_EN = new Set(['Shovel', 'Command', 'Titan', 'Inventory', 'Bobcat', 'Snowrator', 'Sweepster', 'BuilderTrend', 'ANTHC', 'MOA', 'JBER',
-  'PIN', 'Esri', 'Google', 'Maxar', 'Earthstar', 'Geographics', 'HERE', 'Garmin', 'Matt', 'JPEG', 'PNG', 'NWS', 'GPS', 'min', 'max',
+  'PIN', 'Esri', 'Google', 'Maxar', 'Earthstar', 'Geographics', 'HERE', 'Garmin', 'Matt', 'Walsh', 'JPEG', 'PNG', 'NWS', 'GPS', 'min', 'max',
   'app', 'Anchorage', 'YYYY',
   'Time', 'Out', 'Daily', 'Log', 'Blower', 'IceMelt', 'Bootprint', 'bootprint', 'export', 'html',
   'night', 'day', 'MM', 'DD', 'DDTHH',

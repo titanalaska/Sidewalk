@@ -43,6 +43,8 @@ function world(o = {}) {
     holdAnswersMs: 0,            // the fake sits on trainAnswers this long before it answers
     networkAnswers: 0,           // the next N trainAnswers calls fail like no signal ('abort')
     networkReads: 0,             // the next N getTraining calls fail like no signal
+    holdReadsMs: 0,              // the fake sits on getTraining this long, its reply already made (a read that left before a tap)
+    sheetsFailed: [],            // [{ day, at }]: the admin reply's sheets_failed (Code.js trainingSheetsFailed_ works it out; final review M3)
     sent: [],                    // every trainCheck / trainFresh / trainPassMark body an admin phone sent (token left out)
     holdAdminMs: 0,              // the fake sits on those three this long before it answers
     refuseNext: null,            // a reason: the next of those three answers invalid with it
@@ -76,8 +78,12 @@ function snowFake(state) {
       state.readCalls++;
       if (state.networkReads > 0) { state.networkReads--; return 'abort'; }
       const mark = CrewTraining.passMark(state.rows);
-      if (admin) return { ok: true, rows: state.rows.slice(), mark, staff: staffIds(state.crew), ...v };
-      return { ok: true, rows: state.rows.filter((r) => (r.kind === 'answer' || r.kind === 'fresh' || r.kind === 'check') && r.crew_id === me.crew_id).map(pub), mark, ...v };
+      // The reply is made now, from the rows as they stand; a hold only delays it (so a row written meanwhile is not in it).
+      const out = admin
+        ? { ok: true, rows: state.rows.filter((r) => r.kind !== 'sheet'), mark, staff: staffIds(state.crew), sheets_failed: state.sheetsFailed.map((f) => ({ ...f })), ...v }
+        : { ok: true, rows: state.rows.filter((r) => (r.kind === 'answer' || r.kind === 'fresh' || r.kind === 'check') && r.crew_id === me.crew_id).map(pub), mark, ...v };
+      if (state.holdReadsMs) await new Promise((r) => setTimeout(r, state.holdReadsMs));
+      return out;
     }
     if (body.action === 'trainAnswers') {
       state.answerCalls++;

@@ -177,3 +177,62 @@ test('outbox: two flushes started together for one person call once and both get
   await Promise.all([other.flush(q, 'A'), other.flush(q, 'B')]);
   assert.equal(q.calls.length, 2);   // two people do not share a guard
 });
+
+// I1 (final review 12/10/26): a phone whose storage refuses the write (full, or blocked) must not lose the answer. It waits in this
+// page's memory, is sent by the same flush (same person, same batches, same halving) and leaves memory when the server takes it.
+function full(limit) {   // a storage that refuses any write longer than `limit` characters (no limit given: refuses every write)
+  const m = {};
+  return { m, getItem: (k) => (k in m ? m[k] : null), removeItem: (k) => { delete m[k]; },
+    setItem: (k, x) => { if (limit === undefined || String(x).length > limit) throw new Error('QuotaExceededError'); m[k] = String(x); } };
+}
+test('outbox I1: a storage that refuses every write: the answer waits in memory and is still sent, as the server takes it', async () => {
+  const box = Outbox.make(full());
+  assert.equal(box.add(ans(4)), false, 'add says the storage refused it');
+  assert.deepEqual(box.pending('C1'), [{ quiz: 'sc', level: 1, num: 4, said: true, try: 1, crew_id: 'C1' }]);
+  assert.equal(box.unsaved('C1'), 1);
+  box.add(ans(4));                                     // the same answer twice is one entry
+  assert.equal(box.pending('C1').length, 1);
+  const call = recorder([{ ok: true, written: 1 }]);
+  assert.equal(await box.flush(call, 'C1'), 'sent');
+  assert.deepEqual(call.calls[0].body, { answers: [{ quiz: 'sc', level: 1, num: 4, said: true, try: 1 }] });
+  assert.deepEqual(box.pending('C1'), []);
+  assert.equal(box.unsaved('C1'), 0);
+});
+test('outbox I1: a memory answer is only ever sent for its own person (R34-3)', async () => {
+  const box = Outbox.make(full());
+  box.add(ans(1, 'C1')); box.add(ans(2, 'C2'));
+  assert.deepEqual(box.pending('C2').map((e) => e.num), [2]);
+  const call = recorder([{ ok: true, written: 1 }]);
+  assert.equal(await box.flush(call, 'C2'), 'sent');
+  assert.deepEqual(call.calls.map((c) => c.body.answers.map((a) => a.num)), [[2]], "C2's flush sends C2's answer alone");
+  assert.equal(await box.flush(call, 'C3'), 'idle');
+  assert.equal(call.calls.length, 1, 'nothing is sent for someone with nothing waiting');
+  assert.deepEqual(box.pending('C1').map((e) => e.num), [1]);
+  assert.equal(box.unsaved('C1'), 1);
+  assert.equal(box.unsaved('C2'), 0);
+});
+test('outbox I1: memory answers are halved like stored ones: only the one refused alone is dropped', async () => {
+  // On paper: [1,2,3] refused (2 is bad) -> [1] taken, [2,3] refused -> [2] refused alone: dropped, [3] taken. 5 calls, nothing left.
+  const box = Outbox.make(full());
+  fill(box, 3);
+  const bad = { ok: false, code: 'invalid', reason: 'no such statement' };
+  const call = recorder([bad, { ok: true }, bad, bad, { ok: true }]);
+  assert.equal(await box.flush(call, 'C1'), 'sent');
+  assert.deepEqual(call.calls.map((c) => c.body.answers.map((a) => a.num)), [[1, 2, 3], [1], [2, 3], [2], [3]]);
+  assert.deepEqual(box.pending('C1'), []);
+  assert.equal(box.unsaved('C1'), 0);
+});
+test('outbox I1: a storage that fills up: the stored answers first, then the one memory holds, in one call', async () => {
+  // [{"quiz":"sc","level":1,"num":1,"said":true,"try":1,"crew_id":"C1"}] is 1+1+12+10+8+12+8+14+1+1 = 68 characters; two entries are
+  // 68 + a comma + 66 = 135. A limit of 100 takes the first and refuses the second.
+  const store = full(100), box = Outbox.make(store);
+  assert.equal(box.add(ans(1)), true);
+  assert.equal(box.add(ans(2)), false);
+  assert.deepEqual(box.pending('C1').map((e) => e.num), [1, 2]);
+  assert.equal(box.unsaved('C1'), 1);
+  const call = recorder([{ ok: true, written: 2 }]);
+  assert.equal(await box.flush(call, 'C1'), 'sent');
+  assert.deepEqual(call.calls[0].body.answers.map((a) => a.num), [1, 2]);
+  assert.deepEqual(box.pending('C1'), []);
+  assert.equal(store.m['snow-train-outbox'], '[]');
+});

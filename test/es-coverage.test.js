@@ -408,6 +408,9 @@ const BUILT = {
   'Saving': ['Saving 3 answers…', 'Guardando 3 respuestas…'],
   // Crew training (12/9/26, Task 7): the day page's open-try tail, built with two counts.
   'answered (not finished)': ['2 of 5 answered (not finished)', '2 de 5 respondidas (sin terminar)'],
+  // Crew training, final review M3 (12/10/26): the trainers' line for a day whose PDF the server still owes after a failed attempt.
+  'Training PDF for': ['Training PDF for 12/10 not saved yet: tries again tonight.', 'El PDF de capacitación del 12/10 todavía no se ha guardado: se vuelve a intentar esta noche.'],
+  'not saved yet: tries again tonight.': ['Training PDF for 12/9 not saved yet: tries again tonight.', 'El PDF de capacitación del 12/9 todavía no se ha guardado: se vuelve a intentar esta noche.'],
   // Route list polish (11/26/26): the print view's wait line, its counted pieces (the "1 line" sentences are whole literals).
   'Translating': ['Translating 4 lines…', 'Traduciendo 4 líneas…'],
   'lines will print in English.': ['2 lines will print in English.', '2 líneas se imprimirán en inglés.'],
@@ -634,6 +637,8 @@ const BUILT = {
 // missing-row check reports them: one worked example no longer vouches for every other line that holds the same words.
 const BUILT_SITES = {
   'Saving': ['lib/trainingui.js statusText'],
+  'Training PDF for': ['lib/trainingui.js failedHtml'],
+  'not saved yet: tries again tonight.': ['lib/trainingui.js failedHtml'],
   'answered (not finished)': ['lib/trainsheet.js dayQuizLine', 'lib/trainingui.js summaryHtml', 'lib/trainingui.js detailHtml'],   // the trainers' screen (Task 10): the same tail as the record's
   'Translating': ['lib/shiftlogui.js printWait'],
   'lines will print in English.': ['lib/shiftlogui.js printWait'],

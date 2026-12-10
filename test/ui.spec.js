@@ -9444,7 +9444,7 @@ test.describe('bottom tabs:', () => {
       const bar = await placeOf('#tabs [data-tab="board"]'), roster = await placeOf('#crewsw [data-tab="roster"]');
       expect(bar).toEqual(lang === 'es' ? { word: 'Cuadrilla', inside: true, place: 'under', fits: false } : { word: 'Crew', inside: true, place: 'beside', fits: true });   // ES must go UNDER
       // (Spanish everywhere: the ES switch says Personal, ~56 px, wider than Roster's ~47: under all the more)
-            expect(roster.word).toBe(lang === 'es' ? 'Personal' : 'Roster'); expect(roster.inside).toBe(true);
+      expect(roster.word).toBe(lang === 'es' ? 'Personal' : 'Roster'); expect(roster.inside).toBe(true);
       expect(roster.place).toBe(roster.fits ? 'beside' : 'under');   // measured: beside when word + count fit, else under, never covering
     });
   }

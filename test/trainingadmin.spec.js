@@ -394,3 +394,125 @@ test('the looks (only with TRAIN_SHOTS set): four views at 320 and 375, English 
     }
   }
 });
+
+// ---------- final review fix wave (12/10/26) ----------
+const readDone = (page) => page.waitForResponse((r) => isSnow(new URL(r.url())) && JSON.parse(r.request().postData() || '{}').action === 'getTraining');
+
+// M1: a read that left BEFORE a chip tap and lands AFTER it must not take the chip's row away (the chip would flip back, and the next tap
+// would send the wrong on). On paper: the held read's reply is made at the Refresh tap, with Bea's Trailer check-off that another trainer's
+// phone wrote just before (so the screen can see the read land) and without Abel's Here, which this phone writes while the read is out.
+// After it lands: Bea's Trailer on (from the read), Abel's Here STILL on (kept: the read did not have its id).
+test("M1: a read that left before a chip tap keeps that chip's row when it lands", async ({ page }) => {
+  const w = world({ rows: fixtureRows() });
+  await open(page, w, 'tok-matt');
+  w.rows.push({ id: 'TR-S900', seq: 900, kind: 'check', crew_id: 'C02', item: 'trailer', on: true, at: '2026-12-12T09:50:00-09:00', by_name: 'Dana Park' });
+  w.seq = 900;
+  w.holdReadsMs = 1500;
+  const landed = readDone(page);
+  await page.click('#ta_refresh');
+  await chip(page, 'C01', 'here').click();                         // the read is still out: the chip's call answers at once
+  await expect(chip(page, 'C01', 'here')).toHaveAttribute('aria-pressed', 'true');
+  await landed;
+  await expect(chip(page, 'C02', 'trailer')).toHaveAttribute('aria-pressed', 'true');   // the read has been drawn
+  await expect(chip(page, 'C01', 'here')).toHaveAttribute('aria-pressed', 'true');      // and Abel's Here survived it
+  // the next tap on it turns it OFF (sent on: false), as the standing row says
+  w.holdReadsMs = 0;
+  await chip(page, 'C01', 'here').click();
+  await expect(chip(page, 'C01', 'here')).toHaveAttribute('aria-pressed', 'false');
+  expect(sentOf(w, 'trainCheck').map((b) => b.on)).toEqual([true, false]);
+  // a read that DOES carry the row keeps it once (the chip reads the newest: off)
+  const again = readDone(page);
+  await page.click('#ta_refresh'); await again;
+  await expect(chip(page, 'C01', 'here')).toHaveAttribute('aria-pressed', 'false');
+});
+
+// M2: a failed read only says so; it does not rebuild the screen (the search box, its text and the day picked stay the same elements).
+test('M2: a failed read keeps the search box and the list; only the No signal line comes', async ({ page }) => {
+  const w = world({ rows: fixtureRows() });
+  await open(page, w, 'tok-matt');
+  await page.fill('#ta_search', 'ab');
+  expect(await ids(page)).toEqual(['C01']);
+  const box = await page.$('#ta_search'), list = await page.$('#ta_list');
+  w.networkReads = 3;                                       // lib/api.js read(): the first try and its two quiet retries (1.5 s, then 4 s)
+  await page.click('#ta_refresh');
+  await expect(page.locator('#ta_note')).toHaveText('No signal. Showing the last copy.', { timeout: 20000 });
+  expect(w.readCalls).toBe(4);                              // the opening read + these three
+  expect(await box.evaluate((e) => e.isConnected && e.value)).toBe('ab');
+  expect(await list.evaluate((e) => e.isConnected)).toBe(true);
+  expect(await ids(page)).toEqual(['C01']);
+  // the next good read takes the line away, and still keeps the box
+  await page.click('#ta_refresh');
+  await expect(page.locator('#ta_note')).toHaveCount(0);
+  expect(await box.evaluate((e) => e.isConnected)).toBe(true);
+});
+
+// M2: a good read that brings a new training day puts it in the day box. On paper: the fixture's days are 12/12 and 12/11 (newest first);
+// Lena (C03, listed) answers sc L1 statement 1 dated 12/10 on another phone: after Refresh the box offers 12/12, 12/11, 12/10.
+test('M2: a good read with a new training day adds it to the day box', async ({ page }) => {
+  const w = world({ rows: fixtureRows() });
+  await open(page, w, 'tok-matt');
+  const values = () => page.locator('#ta_day option').evaluateAll((os) => os.map((o) => o.value));
+  expect(await values()).toEqual(['', '2026-12-12', '2026-12-11']);
+  const s1 = quizOf('sc').levels[1][0];
+  w.rows.push({ id: 'TR-S901', seq: 901, kind: 'answer', crew_id: 'C03', quiz: 'sc', level: 1, num: s1.n, said: s1.yes, try: 1, at: '2026-12-10T09:00:00-09:00' });
+  w.seq = 901;
+  const landed = readDone(page);
+  await page.click('#ta_refresh'); await landed;
+  await expect.poll(values).toEqual(['', '2026-12-12', '2026-12-11', '2026-12-10']);
+  // a day picked stays picked when the box is refreshed
+  await page.selectOption('#ta_day', '2026-12-11');
+  const again = readDone(page);
+  await page.click('#ta_refresh'); await again;
+  await expect(page.locator('#ta_day')).toHaveValue('2026-12-11');
+  expect(await summary(page, 'C01')).toBe('General quiz L1 10 of 12');
+});
+
+// M3: the server names the days whose PDF is still owed after a failed attempt (sheets_failed); the screen shows one line per day, only
+// then. On paper: 12/10's PDF failed at the 12/12 12:15 AM run -> "Training PDF for 12/10 not saved yet: tries again tonight."
+test('M3: a day whose training PDF failed shows one line; none when nothing failed, and it goes when the PDF is saved', async ({ page, browser }) => {
+  const LINE = 'Training PDF for 12/10 not saved yet: tries again tonight.';
+  const w = world({ rows: fixtureRows(), extra: { sheetsFailed: [{ day: '2026-12-10', at: '2026-12-12T00:15:00.000-09:00' }] } });
+  await open(page, w, 'tok-matt');
+  await expect(page.locator('.ta-failed')).toHaveText([LINE]);
+  w.sheetsFailed = [];
+  const landed = readDone(page);
+  await page.click('#ta_refresh'); await landed;
+  await expect(page.locator('.ta-failed')).toHaveCount(0);
+  // two days owed: two lines, oldest first, as the server sends them
+  w.sheetsFailed = [{ day: '2026-12-09', at: '2026-12-11T00:15:00.000-09:00' }, { day: '2026-12-10', at: '2026-12-12T00:15:00.000-09:00' }];
+  await page.click('#ta_refresh');
+  await expect(page.locator('.ta-failed')).toHaveText(['Training PDF for 12/9 not saved yet: tries again tonight.', LINE]);
+  // nothing failed from the start: no line at all
+  const p2 = await (await browser.newContext({ timezoneId: 'America/Anchorage' })).newPage();
+  await open(p2, world({ rows: fixtureRows() }), 'tok-matt');
+  await expect(p2.locator('.ta-failed')).toHaveCount(0);
+  // a Spanish phone reads it in Spanish (tú)
+  const p3 = await (await browser.newContext({ timezoneId: 'America/Anchorage' })).newPage();
+  await open(p3, world({ rows: fixtureRows(), extra: { sheetsFailed: [{ day: '2026-12-10', at: '2026-12-12T00:15:00.000-09:00' }] } }), 'tok-matt', { es: true });
+  await expect(p3.locator('.ta-failed')).toHaveText(['El PDF de capacitación del 12/10 todavía no se ha guardado: se vuelve a intentar esta noche.']);
+});
+
+// I4: the models are built once per change of the rows, never per keystroke: Search crew filters the people of the model already built.
+// Counted by wrapping the shared CrewTraining functions in the page (the screen calls them through that same object).
+test('I4: typing in Search crew builds no model, no day list and no check-off map again; a new row builds each once', async ({ page }) => {
+  const w = world({ rows: fixtureRows() });
+  await open(page, w, 'tok-matt');
+  await page.evaluate(() => {
+    window.__built = { dayModel: 0, everyoneModel: 0, trainingDays: 0, checks: 0 };
+    Object.keys(window.__built).forEach((k) => { const f = window.CrewTraining[k]; window.CrewTraining[k] = function () { window.__built[k]++; return f.apply(this, arguments); }; });
+  });
+  const built = () => page.evaluate(() => ({ ...window.__built }));
+  for (const t of ['a', 'ab', '', 'b', 'bea']) await page.fill('#ta_search', t);
+  expect(await ids(page)).toEqual(['C02']);                 // "bea": Bea Marsh only ("abel stone" has "be" but not "bea")
+  expect(await built()).toEqual({ dayModel: 0, everyoneModel: 0, trainingDays: 0, checks: 0 });
+  await page.click('[data-tad="all"]');                     // Everyone: the season model, built once (the screen is redrawn, so the day list is asked: cached)
+  await page.fill('#ta_search', 'b'); await page.fill('#ta_search', '');
+  expect(await built()).toEqual({ dayModel: 0, everyoneModel: 1, trainingDays: 0, checks: 0 });
+  await chip(page, 'C01', 'here').click();                  // a new row: the season model and the check-off map are made again, once each
+  await expect(chip(page, 'C01', 'here')).toHaveAttribute('aria-pressed', 'true');
+  const after = await built();
+  expect(after.everyoneModel).toBe(2);
+  expect(after.dayModel).toBe(0);
+  await page.fill('#ta_search', 'a'); await page.fill('#ta_search', '');
+  expect(await built()).toEqual(after);
+});

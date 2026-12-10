@@ -404,6 +404,8 @@ const ONE_WORD_ENGLISH = {
 
 // A phrase BUILT at run time from pieces that carry no row of their own: [an example of the finished line, its Spanish].
 const BUILT = {
+  // Crew training, the crew's Training screen (Task 9, 12/9/26): the outbox line, built with a count.
+  'Saving': ['Saving 3 answers…', 'Guardando 3 respuestas…'],
   // Crew training (12/9/26, Task 7): the day page's open-try tail, built with two counts.
   'answered (not finished)': ['2 of 5 answered (not finished)', '2 de 5 respondidas (sin terminar)'],
   // Route list polish (11/26/26): the print view's wait line, its counted pieces (the "1 line" sentences are whole literals).
@@ -631,6 +633,7 @@ const BUILT = {
 // sites ('file function'). The same words at another site need an example of their own (BUILT_ALSO) or a real rule, or the
 // missing-row check reports them: one worked example no longer vouches for every other line that holds the same words.
 const BUILT_SITES = {
+  'Saving': ['lib/trainingui.js statusText'],
   'answered (not finished)': ['lib/trainsheet.js dayQuizLine'],
   'Translating': ['lib/shiftlogui.js printWait'],
   'lines will print in English.': ['lib/shiftlogui.js printWait'],

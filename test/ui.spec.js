@@ -9103,7 +9103,7 @@ const barOf = (page) => page.locator('#tabs button').evaluateAll((b) => b.map((x
 const switchOf = (page) => page.locator('#crewsw button').evaluateAll((b) => b.map((x) => [x.dataset.tab, x.textContent]));
 const crewBtn = (page) => page.locator('#tabs [data-tab="board"]');
 const sw = (page, tab) => page.locator('#crewsw [data-tab="' + tab + '"]');
-const SWITCH = [['board', 'Board'], ['roster', 'Roster'], ['crew', 'Cards'], ['log', 'Log']];
+const SWITCH = [['board', 'Board'], ['roster', 'Roster'], ['crew', 'Cards'], ['log', 'Log'], ['training', 'Training']];   // Training joined the switch with crew training (12/9/26)
 const JORDAN_PIN = (p) => p.action === 'getProfiles' ? { profiles: PROFILES } : p.action === 'verifyPin' && p.id === '3' && p.pin === '3333'
   ? { valid: true, success: true, id: 3, name: 'Jordan Demo', status: 'approved', token: 'tok-jordan' } : { valid: false, attemptsLeft: 4 };
 
@@ -9206,15 +9206,15 @@ test.describe('bottom tabs:', () => {
   });
 
   for (const [who, token] of [['a lead', 'tok-alex'], ['a crew phone', 'tok-jordan']]) {
-    test('bottom tabs: ' + who + ' keeps Storm, Tonight, Routes, Sites, Crew and never sees the switch', async ({ page }) => {
+    test('bottom tabs: ' + who + ' keeps Storm, Tonight, Routes, Sites, Crew and never sees the admin switch', async ({ page }) => {
       await open(page, { token, snow: fakeSnow(world()), inv: invWithRequests([]) });
       await expect(page.locator('#tabs button')).toHaveCount(5);
       expect((await barOf(page)).map((t) => t[0])).toEqual(['storm', 'tonight', 'routes', 'sites', 'crew']);
       await expect(page.locator('#crewsw')).toBeHidden();
       await page.click('#tabs [data-tab="crew"]');
       await expect(page.locator('main h2').first()).toHaveText('Crew');
-      await expect(page.locator('#crewsw')).toBeHidden();
-      await expect(page.locator('#crewsw button')).toHaveCount(0);
+      // crew training (12/9/26): crew and leads get a two-button switch, Cards | Training; never the admins' five
+      expect(await switchOf(page)).toEqual([['crew', 'Cards'], ['training', 'Training']]);
     });
   }
 
@@ -9253,7 +9253,7 @@ test.describe('bottom tabs:', () => {
     await crewBtn(page).click();
     await expect(sw(page, 'crew')).toHaveText('Tarjetas');
     // Board, Roster and Log read Spanish since Spanish everywhere (Matt, 11/25/26: "everything"): exact-text rules in es.js.
-    expect((await switchOf(page)).map((t) => t[1])).toEqual(['Tablero', 'Personal', 'Tarjetas', 'Registro']);
+    expect((await switchOf(page)).map((t) => t[1])).toEqual(['Tablero', 'Personal', 'Tarjetas', 'Registro', 'Capacitación']);
   });
 
   test('bottom tabs: the count on a Spanish phone', async ({ page }) => {
@@ -9413,7 +9413,8 @@ test.describe('bottom tabs:', () => {
       const bar = await placeOf('#tabs [data-tab="board"]'), roster = await placeOf('#crewsw [data-tab="roster"]');
       expect(bar).toEqual(lang === 'es' ? { word: 'Cuadrilla', inside: true, place: 'under' } : { word: 'Crew', inside: true, place: 'beside' });
       // (Spanish everywhere: the ES switch says Personal, ~56 px, wider than Roster's ~47: under all the more)
-      expect(roster).toEqual({ word: lang === 'es' ? 'Personal' : 'Roster', inside: true, place: 'under' }); // ~47 + 26 of 63 px: under, in both languages
+      // With Training a fifth button (12/9/26) the buttons size to their words, so Roster may fit its count beside it: the rule is only that the count never covers the word.
+      expect(roster.word).toBe(lang === 'es' ? 'Personal' : 'Roster'); expect(roster.inside).toBe(true); expect(['under', 'beside']).toContain(roster.place);
     });
   }
 });

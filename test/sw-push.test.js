@@ -162,15 +162,15 @@ test('tapping with no focusable window opens ./', async () => {
   assert.deepEqual(env2.clients.opened, ['./']);
 });
 
-test('activation deletes the old shells 99, 100, 101 and 102 but leaves the prefs cache and other apps alone', async () => {
+test('activation deletes the old shells 99 to 103 but leaves the prefs cache and other apps alone', async () => {
   const env = load({ stored: {
-    'titan-snow-shell-99': {}, 'titan-snow-shell-100': {}, 'titan-snow-shell-101': {}, 'titan-snow-shell-102': {}, 'titan-snow-shell-103': {}, 'titan-snow-prefs': { './prefs/lang': 'es' },
+    'titan-snow-shell-99': {}, 'titan-snow-shell-100': {}, 'titan-snow-shell-101': {}, 'titan-snow-shell-102': {}, 'titan-snow-shell-103': {}, 'titan-snow-shell-104': {}, 'titan-snow-prefs': { './prefs/lang': 'es' },
     'wolf-beds-v2': {}, 'groundwork-shell-v34': {}
   } });
   await fire(env, 'activate')[0];
-  assert.deepEqual(env.deleted, ['titan-snow-shell-99', 'titan-snow-shell-100', 'titan-snow-shell-101', 'titan-snow-shell-102']);
+  assert.deepEqual(env.deleted, ['titan-snow-shell-99', 'titan-snow-shell-100', 'titan-snow-shell-101', 'titan-snow-shell-102', 'titan-snow-shell-103']);
   assert.ok(env.stored['titan-snow-prefs'], 'prefs survive activation');
-  assert.ok(env.stored['titan-snow-shell-103'], 'the live shell survives');
+  assert.ok(env.stored['titan-snow-shell-104'], 'the live shell survives');
 });
 
 // Fixture for the tap tests: close() is logged beside the clients' own calls so order can be asserted.

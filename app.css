@@ -595,3 +595,43 @@ header #who{flex:1 1 auto;min-width:0;text-align:left}
 #tr_msg{overflow-wrap:anywhere}
 .bt-posted{margin:6px 0;font-size:14px;font-weight:600;color:var(--muted)}
 #bt_foot{margin-top:8px}
+/* Training (12/9/26, lib/trainingui.js). Answer buttons are big for gloves. Passed is --ok, not passed --warn. */
+.trn-qhead{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.trn-qhead b{font-size:17px}
+.trn-qfoot{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:10px;flex-wrap:wrap}
+.trn-badge{display:inline-block;padding:2px 8px;border-radius:999px;font-size:14px;font-weight:600}
+.trn-badge.trn-pass{background:var(--ok-bg);color:var(--ok)}
+.trn-badge.trn-fail{background:var(--warn-bg);color:var(--warn)}
+.trn-badge.trn-none{background:var(--chip);color:var(--muted)}
+.trn-wait{background:var(--amber-bg);color:var(--amber);padding:8px 12px;border-radius:8px;font-weight:600}
+.trn-qtext{font-size:17px;margin:0 0 10px}
+.trn-ans{display:block;width:100%;text-align:left;min-height:52px;margin:0 0 8px;font-size:16px}
+.trn-ans.trn-on{background:var(--black);color:var(--gold);border-color:var(--btn-edge);font-weight:600}
+.trn-error{color:var(--warn);font-weight:600}
+.trn-submit{width:100%;min-height:56px;font-size:18px}
+.trn-score{text-align:center}
+.trn-score .trn-big{font-size:24px;font-weight:700}
+.trn-score.trn-pass .trn-big:first-child{color:var(--ok)}
+.trn-score.trn-fail .trn-big:first-child{color:var(--warn)}
+.trn-q.trn-right{border-left:5px solid var(--ok)}
+.trn-q.trn-wrong{border-left:5px solid var(--warn)}
+.trn-mark{margin:4px 0}
+.trn-mark.trn-x{color:var(--warn)}
+.trn-scroll{overflow-x:auto}
+.trn-table{border-collapse:collapse;font-size:14px;min-width:100%}
+.trn-table th,.trn-table td{border-bottom:1px solid var(--line);padding:6px;text-align:left;vertical-align:top}
+.trn-table th{font-weight:600;min-width:80px}
+.trn-cell.trn-pass{color:var(--ok);font-weight:600}
+.trn-cell.trn-fail{color:var(--warn);font-weight:600}
+.trn-cell.trn-none{color:var(--muted)}
+.trn-qpic svg{display:block;width:100%;max-width:420px;height:auto;margin:0 auto 10px;border-radius:8px}
+.trn-picrow{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.trn-ans.trn-picans{text-align:center;padding:6px;margin:0}
+.trn-apic svg{display:block;width:100%;height:auto;border-radius:6px}
+.trn-alabel{display:block;margin-top:4px;font-size:18px}
+.trn-mark .trn-apic{display:inline-block;width:140px;vertical-align:middle}
+.trn-mark .trn-alabel{display:none}
+/* Training (12/9/26) made the admins' switch five buttons: a button is never narrower than its word (bold), so when five do not
+   fit one line (Spanish at 320 px) the switch takes a second line instead of cutting a word. */
+.crewsw{flex-wrap:wrap}
+.crewsw button{flex:1 0 auto;padding:6px 8px}

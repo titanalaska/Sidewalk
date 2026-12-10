@@ -527,6 +527,12 @@ const BUILT = {
   'Cancelled (': ['Cancelled (2)', 'Canceladas (2)'],   // Hub keys (12/4/26)
   // Crew hours (12/8/26): the Hours page's fold, and the server's BT-name clash line (a name is data, so the line is built round it).
   'Not linked to BT (': ['Not linked to BT (2)', 'Sin vincular a BT (2)'],
+  // Crew hours Task 13 (the season view, lib/hoursui.js seasonHead): the counted pieces of the header lines.
+  '). This week so far is on the week view.': ['Season 2026-27: finished weeks Sun 11/29 - Sat 12/19 (3 weeks). This week so far is on the week view.',
+    'Temporada 2026-27: semanas terminadas dom 11/29 - sáb 12/19 (3 semanas). Esta semana hasta ahora está en la vista de la semana.'],
+  'weeks were last read before they ended, so their hours may be short.': ['2 weeks were last read before they ended, so their hours may be short.',
+    '2 semanas se leyeron por última vez antes de que terminaran, así que sus horas pueden estar incompletas.'],
+  'weeks have no BT read and are left out.': ['2 weeks have no BT read and are left out.', '2 semanas no tienen lectura de BT y se dejan fuera.'],
   'That BT name is already on': ["That BT name is already on Alex Test's card", 'Ese nombre de BT ya está en la tarjeta de Alex Test'],
   "'s card": ["That BT name is already on Alex Test's card", 'Ese nombre de BT ya está en la tarjeta de Alex Test'],
   'Archived zones (': ['Archived zones (2)', 'Zonas archivadas (2)'],
@@ -653,6 +659,10 @@ const BUILT_SITES = {
   'not saved yet: tries again tonight.': ['lib/trainingui.js failedHtml'],
   'answered (not finished)': ['lib/trainsheet.js dayQuizLine', 'lib/trainingui.js summaryHtml', 'lib/trainingui.js detailHtml'],   // the trainers' screen (Task 10): the same tail as the record's
   'From BuilderTrend, read': ['lib/hoursui.js headLine'],
+  'From BuilderTrend, read': ['lib/hoursui.js headLine', 'lib/hoursui.js seasonHead'],
+  '). This week so far is on the week view.': ['lib/hoursui.js seasonHead'],
+  'weeks were last read before they ended, so their hours may be short.': ['lib/hoursui.js seasonHead'],
+  'weeks have no BT read and are left out.': ['lib/hoursui.js seasonHead'],
   'BT hours as of': ['lib/hoursui.js asOfLine'],
   'Not read since': ['lib/hoursui.js headLine'],
   "The laptop's sign-in ends": ['lib/hoursui.js signinLine'],
@@ -751,7 +761,7 @@ const BUILT_SITES = {
   'corners that are not saved.': ['lib/mapedit.js unsavedWork'],
   'Archived zones (0)': ['lib/mapedit.js start'],
   'Cancelled (': ['lib/hubkeysui.js boxHtml'],
-  'Not linked to BT (': ['lib/app.js renderHours'],
+  'Not linked to BT (': ['lib/app.js renderHours', 'lib/app.js drawSeason'],
   'That BT name is already on': ['server/roster.js (top)'],
   "'s card": ['server/roster.js (top)'],
   'Archived zones (': ['lib/mapedit.js renderArchived'],

@@ -141,3 +141,83 @@ test('asOfLine: Spanish (tú draft), the weekday and time kept', () => {
   assert.equal(t('BT hours as of Tue 4:03 PM'), 'Horas de BT al mar a las 4:03 PM');
   assert.equal(t('BT hours as of Wed 1:05 AM'), 'Horas de BT al mié a la 1:05 AM');
 });
+
+// ---------- Task 13: the season view ----------
+// Task 12's season world (made-up names), "now" Tue 12/22/2026: finished weeks Sun 11/29, 12/6, 12/13 (3 weeks, 12/13 + 6 = Sat 12/19);
+// one week was last read before it ended (early 1); read_at 12/21 6:00 AM (12/21/2026 is a Monday: 12/6 is a Sunday, +15 days).
+//   Cris Crew  H2B      4800 min over 3 weeks, under 32 in 2 of them: avg 4800 / 3 = 1600 min = 26.7 h (1600 / 6 = 266.7 -> 267); season 4800 / 6 = 800 -> 80 h
+//   Lee Lead   not H2B  6400 min over 3 weeks: avg 6400 / 3 = 2133.3 min = 35.6 h (2133.3 / 6 = 355.6 -> 356); season 6400 / 6 = 1066.7 -> 1067 = 106.7 h
+//   Pat Plain  not H2B   600 min over 1 week:  avg 600 min = 10 h
+const SP = (o) => Object.assign({ crew_id: 'C1', name: 'Cris Crew', linked: true, h2b: false, minutes: 0, weeks: 3, under32: null }, o);
+const CRIS = SP({ crew_id: 'C03', name: 'Cris Crew', h2b: true, minutes: 4800, weeks: 3, under32: 2 });
+const LEE = SP({ crew_id: 'C02', name: 'Lee Lead', minutes: 6400, weeks: 3 });
+const PAT = SP({ crew_id: 'C07', name: 'Pat Plain', minutes: 600, weeks: 1 });
+const sreply = (o) => Object.assign({ ok: true, season: '2026-27', first_week: '2026-11-29', last_week: '2026-12-13', weeks: 3, gaps: 0, early: 1,
+  read_at: '2026-12-21T06:00', people: [CRIS, LEE, PAT] }, o);
+
+test('seasonGroups: H2B and the others apart, lowest average first (600 / 1 = 600 min before 6400 / 3 = 2133), unlinked cards A-Z', () => {
+  const g = H.seasonGroups(sreply({ people: [LEE, CRIS, PAT, SP({ name: 'Zed Z', linked: false }), SP({ name: 'Ann A', linked: false })] }));
+  assert.deepEqual(names(g.h2b), ['Cris Crew']);
+  assert.deepEqual(names(g.others), ['Pat Plain', 'Lee Lead']);
+  assert.deepEqual(names(g.unlinkedCards), ['Ann A', 'Zed Z']);
+});
+
+test('seasonGroups: the order is by average, not by total; weeks 0 goes last; ties A-Z', () => {
+  // Big B 3000 over 1 week = 3000 per week; Small S 4000 over 4 weeks = 1000 per week: by total Big B is first, by average Small S is.
+  // Bob and Amy both 1000 / 1 = 1000: A-Z. Nil N has weeks 0 (minutes 0): last, though 0 is the lowest number.
+  const g = H.seasonGroups(sreply({ people: [
+    SP({ name: 'Nil N', minutes: 0, weeks: 0 }), SP({ name: 'Big B', minutes: 3000, weeks: 1 }), SP({ name: 'Small S', minutes: 4000, weeks: 4 }),
+    SP({ name: 'Bob B', minutes: 1000, weeks: 1 }), SP({ name: 'Amy A', minutes: 1000, weeks: 1 }) ] }));
+  assert.deepEqual(names(g.others), ['Amy A', 'Bob B', 'Small S', 'Big B', 'Nil N']);
+});
+
+test('seasonRowHtml: Cris reads avg 26.7 h, under 32: 2 of 3 weeks, season 80 h; Lee has no under 32', () => {
+  const c = H.seasonRowHtml(CRIS, esc);
+  assert.match(c, />H2B</);
+  assert.match(c, />avg 26\.7 h</);
+  assert.match(c, />under 32: 2 of 3 weeks</);
+  assert.match(c, />season 80 h</);
+  const l = H.seasonRowHtml(LEE, esc);
+  assert.match(l, />avg 35\.6 h</);
+  assert.match(l, />season 106\.7 h</);
+  assert.doesNotMatch(l, /under 32/);
+  assert.doesNotMatch(l, />H2B</);
+});
+
+test('seasonRowHtml: "of 1 week" for one week; weeks 0 reads avg —', () => {
+  assert.match(H.seasonRowHtml(SP({ h2b: true, minutes: 1000, weeks: 1, under32: 1 }), esc), />under 32: 1 of 1 week</);
+  const n = H.seasonRowHtml(SP({ minutes: 0, weeks: 0 }), esc);
+  assert.match(n, />avg —</);
+  assert.match(n, />season 0 h</);
+});
+
+test('seasonRowHtml: the average is rounded once: 1331 min over 4 weeks = 332.75 per week = 55.458 tenths -> 55 = 5.5 h (rounding 333 first would say 5.6 h)', () => {
+  assert.match(H.seasonRowHtml(SP({ minutes: 1331, weeks: 4 }), esc), />avg 5\.5 h</);
+});
+
+test('seasonRowHtml: the name is in a data-no-es span, escaped, and nowhere else', () => {
+  const h = H.seasonRowHtml(SP({ name: 'Cris <Crew>' }), esc);
+  assert.match(h, /<span data-no-es>Cris &lt;Crew&gt;<\/span>/);
+  assert.doesNotMatch(h.replace(/<span data-no-es>[^<]*<\/span>/g, ''), /Cris|Crew/);
+});
+
+test('seasonHead: the lines word for word: finished weeks, the read, 1 early, 2 gaps', () => {
+  assert.deepEqual(H.seasonHead(sreply({ gaps: 2 })), [
+    'Season 2026-27: finished weeks Sun 11/29 - Sat 12/19 (3 weeks). This week so far is on the week view.',
+    'From BuilderTrend, read Mon 12/21 6:00 AM',
+    '1 week was last read before it ended, so its hours may be short.',
+    '2 weeks have no BT read and are left out.']);
+});
+
+test('seasonHead: plural early, singular gap, one finished week, no read: no read line', () => {
+  assert.deepEqual(H.seasonHead(sreply({ early: 2, gaps: 1, weeks: 1, first_week: '2026-12-13', last_week: '2026-12-13', read_at: null })), [
+    'Season 2026-27: finished weeks Sun 12/13 - Sat 12/19 (1 week). This week so far is on the week view.',
+    '2 weeks were last read before they ended, so their hours may be short.',
+    '1 week has no BT read and is left out.']);
+});
+
+test('seasonHead: no finished week yet; nothing early and no gap adds no line', () => {
+  assert.deepEqual(H.seasonHead({ ok: true, season: '2026-27', first_week: null, last_week: null, weeks: 0, gaps: 0, early: 0, read_at: null, people: [] }),
+    ['Season 2026-27: no finished week yet.']);
+  assert.deepEqual(H.seasonHead(sreply({ early: 0 })).length, 2);
+});

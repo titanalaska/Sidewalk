@@ -50,7 +50,21 @@ const lastWeek = () => ({
   ok: true, week: '2026-11-29', week_end: '2026-12-05', read_at: '2026-12-05T18:00', stale: false, signin_ends: null,
   people: [P('C01', 'Ada Quill', 2400), P('C02', 'Bo Marlow', 2000, { h2b: false })], unlinked: [],
 });
-const world = () => ({ crew: [{ id: 'C03', name: 'Jordan Demo', rev: 1, phone: '', is_lead: false, photo_thumb: null }], weeks: { '': thisWeek(), '2026-11-29': lastWeek() } });
+// The season view (Task 13). Task 12's season world, "now" Tue 12/22/2026: finished weeks Sun 11/29, 12/6, 12/13 (3; 12/13 + 6 = Sat 12/19),
+// read Mon 12/21 6:00 AM, one week read early. Averages worked on paper (minutes / weeks, then / 6 for tenths of an hour):
+//   Cris Crew  H2B      4800 / 3 weeks = 1600 min = 26.7 h; under 32 in 2 weeks; season 4800 / 6 = 800 -> 80 h
+//   Lee Lead   not H2B  6400 / 3 = 2133.3 min = 35.6 h; season 1066.7 -> 106.7 h
+//   Pat Plain  not H2B   600 / 1 =  600 min = 10 h;     season 10 h
+//   Una Tied   H2B      1000 / 1 = 1000 min = 16.7 h; under 32 in 1 week ("of 1 week"); season 16.7 h
+//   Eli Nash   no BT match: the fold
+// Groups, lowest average first: H2B = Una (1000), Cris (1600); everyone else = Pat (600), Lee (2133).
+const SP = (id, name, minutes, weeks, o = {}) => ({ crew_id: id, name, linked: true, h2b: false, minutes, weeks, under32: null, ...o });
+const seasonReply = () => ({
+  ok: true, season: '2026-27', first_week: '2026-11-29', last_week: '2026-12-13', weeks: 3, gaps: 0, early: 1, read_at: '2026-12-21T06:00',
+  people: [SP('C02', 'Lee Lead', 6400, 3), SP('C03', 'Cris Crew', 4800, 3, { h2b: true, under32: 2 }), SP('C07', 'Pat Plain', 600, 1),
+    SP('C08', 'Una Tied', 1000, 1, { h2b: true, under32: 1 }), SP('C05', 'Eli Nash', 0, 0, { linked: false })],
+});
+const world = () => ({ crew: [{ id: 'C03', name: 'Jordan Demo', rev: 1, phone: '', is_lead: false, photo_thumb: null }], weeks: { '': thisWeek(), '2026-11-29': lastWeek() }, season: seasonReply() });
 
 function fakeSnow(state) {
   return (body) => {
@@ -89,6 +103,11 @@ function fakeSnow(state) {
       if (!r) return { ok: false, code: 'invalid', reason: 'Pick a week', ...v };
       return { ...JSON.parse(JSON.stringify(r)), ...v };
     }
+    if (body.action === 'getSeasonHours') {   // Task 12's reply, as the server sends it (admin only)
+      if (me.role !== 'admin') return { ok: false, code: 'forbidden', reason: 'Only Matt or the dispatcher can do that.', ...v };
+      if (state.refuseSeason) return { ok: false, code: 'invalid', reason: 'Pick a week', ...v };
+      return { ...JSON.parse(JSON.stringify(state.season)), ...v };
+    }
     return { ok: false, code: 'error', reason: 'not in the hours fake: ' + body.action, ...v };
   };
 }
@@ -107,6 +126,8 @@ async function open(page, state, o = {}) {
     calls.push({ body });
     if (state.down && body.action === 'getWeekHours') return route.abort();
     if (state.hold && body.action === 'getWeekHours') await state.hold;   // a read held until the test lets it go
+    if (state.holdNext && body.action === 'getWeekHours') { const h = state.holdNext; state.holdNext = null; await h; }   // only the NEXT week read is held
+    if (state.downSeason && body.action === 'getSeasonHours') return route.abort();
     await route.fulfill({ contentType: 'application/json', body: JSON.stringify(fake(body)) });
   });
   await page.route(isInv, (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ profiles: PROFILES }) }));
@@ -118,6 +139,7 @@ async function open(page, state, o = {}) {
   if (o.go !== false) { await toScreen(page, 'hours'); await expect(page.locator('#hrs_refresh')).toBeVisible(); }
   return calls;
 }
+const sasks = (calls) => calls.filter((c) => c.body.action === 'getSeasonHours').map((c) => c.body);
 const asks = (calls) => calls.filter((c) => c.body.action === 'getWeekHours').map((c) => c.body);
 const ids = (page, grp) => page.locator('[data-hgrp="' + grp + '"] [data-hperson]').evaluateAll((els) => els.map((e) => e.getAttribute('data-hperson')));
 
@@ -819,4 +841,178 @@ test('editor in Spanish: the row\'s words read in Spanish and the BT names stay 
   expect(await chips(page)).toEqual([ADA, ADA_OLD]);
   await page.click('#f_btlink');
   expect(await pickNames(page)).toEqual(SPARE.slice().sort());
+});
+
+// ---------- Task 13: the season view ----------
+const toSeason = async (page) => { await page.click('#hrs_season'); await expect(page.locator('#hrs_head .hhead').first()).toContainText('Season'); };
+
+test('Season: the button opens the season view, the fake saw getSeasonHours, the header lines, the groups in order and each row\'s words', async ({ page }) => {
+  const calls = await open(page, world());
+  await expect(page.locator('#hrs_season')).toHaveText('Season');
+  await toSeason(page);
+  expect(sasks(calls)).toEqual([{ action: 'getSeasonHours', token: 'tok-matt' }]);
+  const lines = page.locator('#hrs_head .hhead');
+  await expect(lines).toHaveText([
+    'Season 2026-27: finished weeks Sun 11/29 - Sat 12/19 (3 weeks). This week so far is on the week view.',
+    'From BuilderTrend, read Mon 12/21 6:00 AM',
+    '1 week was last read before it ended, so its hours may be short.']);
+  expect(await lines.evaluateAll((els) => els.map((e) => e.classList.contains('amber')))).toEqual([false, false, true]);
+  expect(await ids(page, 'sh2b')).toEqual(['C08', 'C03']);
+  expect(await ids(page, 'sothers')).toEqual(['C07', 'C02']);
+  await expect(page.locator('[data-hgrp="sh2b"] h3')).toHaveText('H2B');
+  await expect(page.locator('[data-hgrp="sothers"] h3')).toHaveText('Everyone else');
+  const row = (id) => page.locator('[data-hperson="' + id + '"]');
+  await expect(row('C03')).toContainText('avg 26.7 h');
+  await expect(row('C03')).toContainText('under 32: 2 of 3 weeks');
+  await expect(row('C03')).toContainText('season 80 h');
+  await expect(row('C08')).toContainText('under 32: 1 of 1 week');
+  await expect(row('C02')).toContainText('avg 35.6 h');
+  await expect(row('C02')).toContainText('season 106.7 h');
+  await expect(row('C02')).not.toContainText('under 32');
+  await expect(row('C07')).toContainText('avg 10 h');
+  const fold = page.locator('details[data-hgrp="unlinked"]');
+  await expect(fold.locator('summary')).toHaveText('Not linked to BT (1)');
+  await expect(page.locator('#hrs_next')).toHaveText('This week ›');
+  await expect(page.locator('#hrs_season')).toHaveCount(0);
+});
+
+test('Season: a season with no finished week says so, a person with no weeks reads avg —, the gaps line is amber', async ({ page }) => {
+  const state = world();
+  state.season = { ok: true, season: '2026-27', first_week: null, last_week: null, weeks: 0, gaps: 0, early: 0, read_at: null, people: [SP('C02', 'Lee Lead', 0, 0)] };
+  await open(page, state);
+  await toSeason(page);
+  await expect(page.locator('#hrs_head .hhead')).toHaveText(['Season 2026-27: no finished week yet.']);
+  await expect(page.locator('[data-hperson="C02"]')).toContainText('avg —');
+  const s2 = world();
+  s2.season.gaps = 2; s2.season.early = 0;
+  const p2 = await (await page.context().browser().newContext()).newPage();
+  await open(p2, s2);
+  await toSeason(p2);
+  await expect(p2.locator('#hrs_head .hhead').last()).toHaveText('2 weeks have no BT read and are left out.');
+  await expect(p2.locator('#hrs_head .hhead').last()).toHaveClass(/amber/);
+  await expect(p2.locator('#hrs_head .hhead').first()).not.toHaveClass(/amber/);
+});
+
+test('Season: This week › goes back to getWeekHours; Refresh asks the season again; the Season button is on Last week too', async ({ page }) => {
+  const calls = await open(page, world());
+  await page.click('#hrs_prev');
+  await expect(page.locator('#hrs_week')).toHaveText('Sun 11/29 - Sat 12/5');
+  await toSeason(page);
+  await page.click('#hrs_refresh');
+  await expect(page.locator('[data-hgrp="sh2b"]')).toBeVisible();
+  expect(sasks(calls).length).toBe(2);
+  const before = asks(calls).length;
+  await page.click('#hrs_next');
+  await expect(page.locator('#hrs_week')).toHaveText('Sun 12/6 - Sat 12/12');
+  expect(asks(calls).length).toBe(before + 1);
+  expect(asks(calls)[asks(calls).length - 1]).toEqual({ action: 'getWeekHours', token: 'tok-matt' });
+});
+
+test('Season: a failed read shows "Hours need a connection." with Try again, which asks the season again', async ({ page }) => {
+  test.setTimeout(60000);
+  const state = world();
+  const calls = await open(page, state);
+  state.downSeason = true;
+  await page.click('#hrs_season');
+  await expect(page.locator('#main')).toContainText('Hours need a connection.', { timeout: 20000 });
+  await expect(page.locator('#hrs_retry')).toHaveText('Try again');
+  state.downSeason = false;
+  const before = sasks(calls).length;
+  await page.click('#hrs_retry');
+  await expect(page.locator('[data-hgrp="sh2b"]')).toBeVisible();
+  expect(sasks(calls).length).toBe(before + 1);
+});
+
+test('Season: a week reply that lands after Season was tapped draws nothing', async ({ page }) => {
+  // A: Refresh asks the week and is held. B: tapping Hours again asks the week (not held) and draws it. C: Season is tapped and draws.
+  // Then A is let go: its reply is older than C, so the page stays on the season view.
+  const state = world();
+  await open(page, state);
+  let go; state.holdNext = new Promise((r) => { go = r; }); heldRelease = () => go();
+  await page.click('#hrs_refresh');
+  await page.click('#crewsw [data-tab="hours"]');
+  await expect(page.locator('#hrs_season')).toBeVisible();
+  await toSeason(page);
+  go();
+  await page.waitForTimeout(400);
+  await expect(page.locator('[data-hgrp="sh2b"]')).toBeVisible();
+  await expect(page.locator('#hrs_week')).toHaveCount(0);
+  await expect(page.locator('#hrs_head .hhead').first()).toContainText('Season 2026-27');
+});
+
+test('Season: crew and leads never see it and never ask for it', async ({ page, browser }) => {
+  for (const token of ['tok-crew', 'tok-lead']) {
+    const p = await (await browser.newContext()).newPage();
+    const calls = await open(p, world(), { token, go: false });
+    await expect(p.locator('#hrs_season')).toHaveCount(0);
+    await expect(p.locator('#crewsw')).toBeHidden();
+    expect(sasks(calls)).toEqual([]);
+  }
+});
+
+test('Season: a dispatcher has it too', async ({ page }) => {
+  const calls = await open(page, world(), { token: 'tok-disp' });
+  await toSeason(page);
+  expect(sasks(calls)).toEqual([{ action: 'getSeasonHours', token: 'tok-disp' }]);
+});
+
+test('Season: nothing is kept: no localStorage or sessionStorage value holds a name or the hours; a reopen shows this week', async ({ page }) => {
+  await open(page, world());
+  await toSeason(page);
+  const store = await page.evaluate(() => {
+    const out = [];
+    for (const st of [localStorage, sessionStorage]) for (let i = 0; i < st.length; i++) out.push([st.key(i), st.getItem(st.key(i))]);
+    return out;
+  });
+  for (const [k, v] of store) {
+    for (const bad of ['Cris Crew', 'Lee Lead', 'Pat Plain', '"minutes"', 'under32', 'first_week']) expect(v, k).not.toContain(bad);
+    expect(k.toLowerCase(), k).not.toContain('hour');
+    expect(k.toLowerCase(), k).not.toContain('season');
+  }
+  await page.click('#tabs [data-tab="storm"]');
+  await toScreen(page, 'hours');
+  await expect(page.locator('#hrs_week')).toHaveText('Sun 12/6 - Sat 12/12');
+});
+
+test('Season at 320 px: nothing overflows sideways, each fact stays on one line, light and dark', async ({ page, browser }) => {
+  for (const dark of [false, true]) {
+    const p = dark ? await (await browser.newContext()).newPage() : page;
+    const state = world();
+    state.season.people[1].name = 'Maximilian Alexander Featherstonehaugh Wigglesworth Jr';   // 54 characters
+    state.season.early = 2; state.season.gaps = 2;
+    await open(p, state, { width: 320, dark });
+    await toSeason(p);
+    const m = await p.evaluate(() => ({
+      docW: document.documentElement.scrollWidth,
+      spans: Array.from(document.querySelectorAll('.hseason span')).map((e) => ({ r: e.getBoundingClientRect().right, h: e.getBoundingClientRect().height, lh: parseFloat(getComputedStyle(e).lineHeight) || parseFloat(getComputedStyle(e).fontSize) * 1.3 })),
+      heads: Array.from(document.querySelectorAll('#hrs_head .hhead')).map((e) => e.scrollWidth - e.clientWidth),
+    }));
+    expect(m.docW).toBeLessThanOrEqual(320);
+    expect(m.spans.length).toBeGreaterThan(0);
+    for (const s of m.spans) { expect(s.r).toBeLessThanOrEqual(320); expect(s.h).toBeLessThan(s.lh * 1.6); }
+    for (const h of m.heads) expect(h).toBeLessThanOrEqual(1);
+  }
+});
+
+test('Season in Spanish: every new sentence reads Spanish and the names stay as typed', async ({ page }) => {
+  const state = world();
+  state.season.gaps = 1;
+  await open(page, state, { lang: 'es' });
+  await expect(page.locator('#hrs_season')).toHaveText('Temporada');
+  await page.click('#hrs_season');
+  await expect(page.locator('[data-hgrp="sh2b"]')).toBeVisible();
+  await expect(page.locator('#hrs_head .hhead')).toHaveText([
+    'Temporada 2026-27: semanas terminadas dom 11/29 - sáb 12/19 (3 semanas). Esta semana hasta ahora está en la vista de la semana.',
+    'De BuilderTrend, leído el lun 12/21 a las 6:00 AM',
+    '1 semana se leyó por última vez antes de que terminara, así que sus horas pueden estar incompletas.',
+    '1 semana no tiene lectura de BT y se deja fuera.']);
+  await expect(page.locator('[data-hgrp="sh2b"] h3')).toHaveText('H2B');
+  await expect(page.locator('[data-hgrp="sothers"] h3')).toHaveText('Todos los demás');
+  const c = page.locator('[data-hperson="C03"]');
+  await expect(c.locator('.hname')).toContainText('Cris Crew');
+  await expect(c.locator('.hseason')).toHaveText(/prom 26\.7 h.*menos de 32: 2 de 3 semanas.*temporada 80 h/);
+  await expect(page.locator('[data-hperson="C08"] .hseason')).toContainText('menos de 32: 1 de 1 semana');
+  await expect(page.locator('details[data-hgrp="unlinked"] summary')).toHaveText('Sin vincular a BT (1)');
+  await expect(page.locator('#hrs_next')).toHaveText('Esta semana ›');
+  await expect(page.locator('#hrs_refresh')).toHaveText('Actualizar');
 });

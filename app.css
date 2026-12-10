@@ -691,6 +691,9 @@ header #who{flex:1 1 auto;min-width:0;text-align:left}
 .hfill{height:100%;background:var(--ink);border-radius:5px}
 .hmark{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--muted)}
 .hnum{white-space:nowrap;font-variant-numeric:tabular-nums}
+#hrs_head .hhead{margin-top:6px}
+.hseason{display:flex;flex-wrap:wrap;gap:2px 14px;margin-top:2px;font-variant-numeric:tabular-nums}
+.hseason span{white-space:nowrap}
 .h40{font-weight:700;color:var(--ok)}
 .hclock{color:var(--amber);font-size:13px}
 details[data-hgrp="unlinked"]{margin-top:16px}

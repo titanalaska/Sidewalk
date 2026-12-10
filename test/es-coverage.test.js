@@ -331,6 +331,9 @@ const LEAVES_THE_APP = {
   'lib/handoff.js': ['handoffBody', 'handoffHtml', 'fileName'],
   'lib/btnote.js': '*',    // the Copy for BT text: English always (BuilderTrend)
   'lib/share.js': ['message'], // the text message the Share button sends; its toast and dialog live in lib/app.js
+  // Training (12/9/26): the quizzes hold their own Spanish beside the English, and the screen shows one or the other under
+  // data-no-es. es.js never lays a row over them, so they need none.
+  'lib/training.js': '*',
 };
 
 // The screens still owed their rows (the area tasks delete their entries; Task 9 asserts this is empty). '*' = the whole file.

@@ -330,6 +330,7 @@ const LEAVES_THE_APP = {
   // The handoff PDF and its Print sheets page. NOT heading, siteParts or leftoverParts: the Storm tab's handoff card shows them.
   'lib/handoff.js': ['handoffBody', 'handoffHtml', 'fileName'],
   'lib/btnote.js': '*',    // the Copy for BT text: English always (BuilderTrend)
+  'lib/trainpics.js': '*',   // SVG markup, no words
   'lib/trainsheet.js': ['fileName'], // the PDF's file name ("<day> Crew training.pdf"): a Drive / download name, English
   'lib/training.js': ['copyRows'],   // the Titan copy's folder name ("Training"): a SharePoint folder, English
   'lib/share.js': ['message'], // the text message the Share button sends; its toast and dialog live in lib/app.js

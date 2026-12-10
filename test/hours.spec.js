@@ -103,6 +103,10 @@ function fakeSnow(state) {
       if (!r) return { ok: false, code: 'invalid', reason: 'Pick a week', ...v };
       return { ...JSON.parse(JSON.stringify(r)), ...v };
     }
+    if (body.action === 'saveBtHours') {   // Task 4's save: admin only; the test sets state.btReply for a refusal or an "already"
+      if (me.role !== 'admin') return { ok: false, code: 'forbidden', reason: 'Only Matt or the dispatcher can do that.', ...v };
+      return { ...(state.btReply || { ok: true }), ...v };
+    }
     if (body.action === 'getSeasonHours') {   // Task 12's reply, as the server sends it (admin only)
       if (me.role !== 'admin') return { ok: false, code: 'forbidden', reason: 'Only Matt or the dispatcher can do that.', ...v };
       if (state.refuseSeason) return { ok: false, code: 'invalid', reason: 'Pick a week', ...v };
@@ -1015,4 +1019,192 @@ test('Season in Spanish: every new sentence reads Spanish and the names stay as 
   await expect(page.locator('details[data-hgrp="unlinked"] summary')).toHaveText('Sin vincular a BT (1)');
   await expect(page.locator('#hrs_next')).toHaveText('Esta semana ›');
   await expect(page.locator('#hrs_refresh')).toHaveText('Actualizar');
+});
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// The carry (Task 10, R41-R45): Read BT opens BuilderTrend's Reports page; the reader running in that tab posts the hours back.
+// The page's window.open is stubbed to hand back a REAL window we control (an iframe's), so a message can come "from" it, and a second
+// one stands for another BT tab. Messages are dispatched as real MessageEvents with a chosen origin.
+// The check below is 8 hex digits; the batch is 'BT-' + that check, so 'BT-a1b2c3d4' on paper.
+const BT = 'https://buildertrend.net';
+const DATA = { kind: 'bthours', text: 'Week 1\nAda Quill  600\n', check: 'a1b2c3d4' };
+const stubOpen = (page, o = {}) => page.addInitScript((o) => {
+  window.__opens = [];
+  const mk = () => { const f = document.createElement('iframe'); f.style.display = 'none'; document.body.append(f); return f.contentWindow; };
+  window.open = function () {
+    window.__opens.push(Array.prototype.slice.call(arguments));
+    if (o.blocked) return null;
+    return (window.__bt = mk());
+  };
+}, o);
+const noFinePointer = (page) => page.addInitScript(() => {
+  const orig = window.matchMedia.bind(window);
+  window.matchMedia = (q) => (String(q).includes('pointer: fine') ? { matches: false, media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} } : orig(q));
+});
+// A message event as the page sees it: from = 'bt' (the window the click opened), 'other' (another window), or 'none'.
+const post = (page, data, o = {}) => page.evaluate(({ data, origin, from }) => {
+  const f = document.createElement('iframe'); f.style.display = 'none'; document.body.append(f);
+  const source = from === 'bt' ? window.__bt : from === 'other' ? f.contentWindow : null;
+  window.dispatchEvent(new MessageEvent('message', { data, origin, source }));
+}, { data, origin: o.origin || BT, from: o.from || 'bt' });
+const btSaves = (calls) => calls.filter((c) => c.body.action === 'saveBtHours').map((c) => c.body);
+const carryState = (page) => page.evaluate(() => window.__shovelCarry || null);
+
+test('carry: Read BT shows for an admin with a mouse, never on a coarse pointer, and a crew member or lead has no Hours page to show it on', async ({ page, browser }) => {
+  await open(page, world());
+  await expect(page.locator('#hrs_read')).toHaveText('Read BT');
+  await expect(page.locator('.hweek .row button')).toHaveText(['‹ Last week', 'This week ›', 'Season', 'Read BT', 'Refresh']);
+  const p2 = await (await browser.newContext()).newPage();
+  await noFinePointer(p2);
+  await open(p2, world());
+  await expect(p2.locator('#hrs_refresh')).toBeVisible();
+  await expect(p2.locator('#hrs_read')).toHaveCount(0);
+  for (const token of ['tok-crew', 'tok-lead']) {
+    const p = await (await browser.newContext()).newPage();
+    await open(p, world(), { token, go: false });
+    await expect(p.locator('#tabs')).toBeVisible();
+    await expect(p.locator('#hrs_read')).toHaveCount(0);
+  }
+  // the season view carries it too (beside This week and Refresh)
+  await page.click('#hrs_season');
+  await expect(page.locator('#hrs_read')).toBeVisible();
+});
+
+test('carry: a click opens the Reports URL in a new window WITHOUT noopener, and says it is waiting', async ({ page }) => {
+  await stubOpen(page);
+  await open(page, world());
+  await expect(page.locator('#hrs_carry')).toBeHidden();
+  await page.click('#hrs_read');
+  const opens = await page.evaluate(() => window.__opens);
+  // exactly one call; the URL is BT's Reports page; the target is a new window; a third argument (the features string, where
+  // 'noopener' would go) is absent, so the opened tab keeps window.opener
+  expect(opens).toEqual([['https://buildertrend.net/app/TimeClock/Reports', '_blank']]);
+  await expect(page.locator('#hrs_carry')).toHaveText('Waiting for BT…');
+  expect(await carryState(page)).toEqual({ state: 'waiting' });
+});
+
+test('carry: a popup that does not open says so, and nothing is armed', async ({ page }) => {
+  await stubOpen(page, { blocked: true });
+  const calls = await open(page, world());
+  await page.click('#hrs_read');
+  await expect(page.locator('#hrs_carry')).toHaveText('Could not open BT. Allow pop-ups for this page and try again.');
+  expect(await carryState(page)).toEqual({ state: 'error' });
+  await page.evaluate(() => { window.__bt = window; });   // even a message that claims to be the opened window...
+  await post(page, DATA, { from: 'bt' });
+  await page.waitForTimeout(300);
+  expect(btSaves(calls)).toEqual([]);
+});
+
+test('carry: a message from another origin, from another window, with a wrong shape, or before any click is ignored', async ({ page }) => {
+  await stubOpen(page);
+  const calls = await open(page, world());
+  // before any click: nothing is armed (the window is the fake BT's own, so only the missing click can be why)
+  await page.evaluate(() => { const f = document.createElement('iframe'); document.body.append(f); window.__bt = f.contentWindow; });
+  await post(page, DATA);
+  await page.click('#hrs_read');
+  const tries = [
+    [DATA, { origin: 'https://evil.example' }],
+    [DATA, { origin: 'http://buildertrend.net' }],
+    [DATA, { origin: 'https://buildertrend.net.evil.example' }],
+    [DATA, { from: 'other' }],
+    [DATA, { from: 'none' }],
+    [{ ...DATA, kind: 'else' }, {}],
+    [{ ...DATA, check: 'XYZ' }, {}],
+    [{ ...DATA, text: '' }, {}],
+  ];
+  for (const [d, o] of tries) await post(page, d, o);
+  await page.waitForTimeout(300);
+  expect(btSaves(calls)).toEqual([]);
+  await expect(page.locator('#hrs_carry')).toHaveText('Waiting for BT…');
+  expect(await carryState(page)).toEqual({ state: 'waiting' });
+});
+
+test('carry: a whole message sends ONE saveBtHours, shows Saving then Saved, and redraws the view', async ({ page }) => {
+  await stubOpen(page);
+  const state = world();
+  const calls = await open(page, state);
+  await page.click('#hrs_read');
+  const before = asks(calls).length;   // 1: the page's own first read
+  await post(page, DATA);
+  await expect(page.locator('#hrs_carry')).toHaveText('Saved BT hours.');
+  expect(await carryState(page)).toEqual({ state: 'saved' });
+  expect(btSaves(calls)).toEqual([{ action: 'saveBtHours', token: 'tok-matt', batch: 'BT-a1b2c3d4', text: DATA.text, check: 'a1b2c3d4' }]);
+  await expect.poll(() => asks(calls).length).toBe(before + 1);   // redrawn like Refresh: one more read of the week
+  await expect(page.locator('#hrs_carry')).toHaveText('Saved BT hours.');   // the line survives the redraw
+  // a second message, even identical and from the same window, is not listened for any more
+  await post(page, DATA);
+  await page.waitForTimeout(300);
+  expect(btSaves(calls).length).toBe(1);
+  // the state never holds the text or a name
+  expect(JSON.stringify(await carryState(page))).not.toMatch(/Ada|Week 1|a1b2c3d4/);
+});
+
+test('carry: the Saving line shows while the save is out; the same read read again (a second click) sends nothing more', async ({ page }) => {
+  await stubOpen(page);
+  const calls = [];
+  // hold the save: this test routes saveBtHours itself, ahead of open()'s route
+  let release; const held = new Promise((r) => { release = r; });
+  const state = world();
+  await open(page, state, { go: false });
+  await page.unroute(isSnow);
+  const fake = fakeSnow(state);
+  await page.route(isSnow, async (route) => {
+    const body = JSON.parse(route.request().postData() || '{}');
+    calls.push({ body });
+    if (body.action === 'saveBtHours') await held;
+    await route.fulfill({ contentType: 'application/json', body: JSON.stringify(fake(body)) });
+  });
+  await toScreen(page, 'hours');
+  await expect(page.locator('#hrs_read')).toBeVisible();
+  await page.click('#hrs_read');
+  await post(page, DATA);
+  await expect(page.locator('#hrs_carry')).toHaveText('Saving BT hours…');
+  expect(await carryState(page)).toEqual({ state: 'sending' });
+  await page.click('#hrs_read');   // armed again while the first is out
+  await post(page, DATA);          // the same check: the module sends nothing
+  await expect(page.locator('#hrs_carry')).toHaveText('Already saved.');
+  release();
+  await expect.poll(() => btSaves(calls).length).toBe(1);
+});
+
+test('carry: an "already" reply says Already saved and does not redraw; a refusal says why and may be tried again', async ({ page }) => {
+  await stubOpen(page);
+  const state = world();
+  const calls = await open(page, state);
+  const reads = () => asks(calls).length;
+  state.btReply = { ok: true, already: true };
+  await page.click('#hrs_read');
+  const r0 = reads();
+  await post(page, DATA);
+  await expect(page.locator('#hrs_carry')).toHaveText('Already saved.');
+  expect(await carryState(page)).toEqual({ state: 'already' });
+  await page.waitForTimeout(300);
+  expect(reads()).toBe(r0);
+  // a refusal (made-up check so the module's memory of the first save does not matter)
+  state.btReply = { ok: false, code: 'invalid', reason: 'The hours have no read time. Nothing saved.' };
+  await page.click('#hrs_read');
+  await post(page, { ...DATA, check: '00000001' });
+  await expect(page.locator('#hrs_carry')).toHaveText('Not saved: The hours have no read time. Nothing saved.');
+  expect(await carryState(page)).toEqual({ state: 'error', reason: 'The hours have no read time. Nothing saved.' });
+  // the same read again after the refusal goes out again (nothing was saved), and now lands
+  state.btReply = { ok: true };
+  await page.click('#hrs_read');
+  await post(page, { ...DATA, check: '00000001' });
+  await expect(page.locator('#hrs_carry')).toHaveText('Saved BT hours.');
+  expect(btSaves(calls).map((b) => b.batch)).toEqual(['BT-a1b2c3d4', 'BT-00000001', 'BT-00000001']);
+});
+
+test('carry in Spanish: the button and every status line read Spanish', async ({ page }) => {
+  await stubOpen(page);
+  const state = world();
+  await open(page, state, { lang: 'es' });
+  await expect(page.locator('#hrs_read')).toHaveText('Leer BT');
+  await page.click('#hrs_read');
+  await expect(page.locator('#hrs_carry')).toHaveText('Esperando a BT…');
+  await post(page, DATA);
+  await expect(page.locator('#hrs_carry')).toHaveText('Se guardaron las horas de BT.');
+  state.btReply = { ok: false, code: 'invalid', reason: 'The hours have no read time. Nothing saved.' };
+  await page.click('#hrs_read');
+  await post(page, { ...DATA, check: '00000002' });
+  await expect(page.locator('#hrs_carry')).toContainText('No se guardó:');
 });

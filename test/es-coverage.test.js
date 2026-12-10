@@ -345,6 +345,7 @@ const ONE_WORD_ENGLISH = {
   // initialisms, names and letters that read the same in Spanish
   PIN: 'the sign-in label: PIN is the word in Spanish too',
   PDF: 'the unit in the Titan copy lines (lib/titanline.js, 12/3/26): built with a count, and the whole line has its rule; PDF is the Spanish word too',
+  BT: 'the save name prefix BT-<check> in lib/btcarry.js (crew hours Task 10): sent to the server, never shown; BT is BuilderTrend, the same in Spanish',
   H2B: 'the visa tag on the Hours page and Add people (lib/hoursui.js, 12/8/26): an initialism, the same in Spanish',
   PDFs: 'the plural of the same unit; the whole line has its rule',
   Trello: 'the Trello block heading in the storm panel (12/1/26): a product name',

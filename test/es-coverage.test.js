@@ -634,7 +634,7 @@ const BUILT = {
 // missing-row check reports them: one worked example no longer vouches for every other line that holds the same words.
 const BUILT_SITES = {
   'Saving': ['lib/trainingui.js statusText'],
-  'answered (not finished)': ['lib/trainsheet.js dayQuizLine'],
+  'answered (not finished)': ['lib/trainsheet.js dayQuizLine', 'lib/trainingui.js summaryHtml', 'lib/trainingui.js detailHtml'],   // the trainers' screen (Task 10): the same tail as the record's
   'Translating': ['lib/shiftlogui.js printWait'],
   'lines will print in English.': ['lib/shiftlogui.js printWait'],
   'couldn\'t be made on this phone (no signal?). Their zone lists still print.': ['lib/app.js printRouteMaps'],

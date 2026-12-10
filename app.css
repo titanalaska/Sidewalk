@@ -644,5 +644,29 @@ header #who{flex:1 1 auto;min-width:0;text-align:left}
 .tq-a .tq-big{font-size:18px;margin-top:0}
 .tq-youl{margin:2px 0}
 .tq-fix{margin:6px 0 0}
+/* The trainers' Training screen (Task 10): chips wrap, never squeeze; every label reads in full at 320 px */
+.ta-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:4px}
+.ta-mark{display:flex;align-items:center;gap:6px;margin:0}
+.ta-mark input{width:76px;text-align:center;min-height:44px}
+.ta-printslot{margin-left:auto}
+.ta-printslot:empty{display:none}
+.ta-days{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.ta-days button,.ta-days select{min-height:44px;flex:1 1 90px;min-width:0}
+.ta-days button[aria-pressed=true]{background:var(--ok-bg);color:var(--ok);border:2px solid var(--ok);font-weight:700}
+#ta_search{min-height:44px}
+.ta-person{padding:10px 12px;margin-top:8px}
+.ta-name{display:block;width:100%;min-height:44px;text-align:left;font-size:18px;font-weight:700;white-space:normal;overflow-wrap:anywhere}
+.ta-chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.ta-chip{min-height:44px;padding:6px 10px;white-space:normal;overflow-wrap:anywhere;max-width:100%;text-align:left}
+.ta-chip[aria-pressed=true]{background:var(--ok-bg);color:var(--ok);border:2px solid var(--ok);font-weight:700}
+.ta-chip[aria-busy=true]{opacity:.6}
+.ta-sum{margin:4px 0 0;font-size:15px;overflow-wrap:anywhere}
+.ta-detail h2{margin:10px 0 6px;overflow-wrap:anywhere}
+.ta-q{padding:10px 12px;margin-top:8px}
+.ta-lv{padding:6px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.ta-lv .ta-try{margin:2px 0}
+.ta-lv ul{margin:2px 0 4px;padding-left:20px}
+.ta-lv li{margin:2px 0}
+.ta-lv .small{min-height:44px;margin-top:4px}
 
 @media (max-width:420px){.crewsw button{font-size:13px}}

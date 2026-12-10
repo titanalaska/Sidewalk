@@ -1,0 +1,396 @@
+// Crew training, the trainers' screen (Task 10, 12/9/26): Matt's and the dispatcher's Crew -> Training. The pass mark, the day picker
+// (Today | a day | Everyone), one line per person on the training list with five check-off chips and a summary, a person's detail
+// (every quiz and level, each try's score, the missed statements, Fresh try), Search crew.
+// The real page over file://, the fake backend of test/training-fake.js (made-up people only). Print is Task 11's: nothing here presses it.
+//
+// The fixture, worked on paper (bank: general L1 has 12 statements, answers 1:Y 2:N 3:N 4:Y 5:Y 6:N 7:Y 8:Y 9:Y 10:N 11:Y 12:N;
+// sc L1 has 5; the nine quizzes have 3+3+2+3+3+3+2+1+2 = 22 levels):
+//   the roster: C01 Abel Stone, C02 Bea Marsh, C03 Lena Cole (a lead), C04 Dana Park (the dispatcher card, STAFF), C23 Mira Holt
+//   (Matt's own card, STAFF), C30 Cass Reed (a card still waiting, never listed). The training list is C01, C02, C03, A-Z.
+//   Abel: general L1 all 12 answered 12/11, saying the OPPOSITE on 2 and 3 -> 10 right, missed 2 and 3 (try 1, finished).
+//   Bea:  sc L1, statements 1-3 answered right on 12/12 (today; the phone's clock is 12/12 10:00): 3 of 5, not finished.
+//   Dana: general L1 all 12 answered right on 12/12 (staff: she must show nowhere, not as a line, not as a training day).
+//   Training days with a listed person: 12/12 (Bea) and 12/11 (Abel); Dana's answers make no day by themselves.
+const { test, expect } = require('./no-real-weather.js');
+const { toScreen } = require('./crewtab.js');
+const path = require('path');
+const url = require('url');
+const fs = require('fs');
+const bank = require('../lib/trainbank.js');
+const CT = require('../lib/training.js');
+const { world, snowFake } = require('./training-fake.js');
+
+const PAGE = url.pathToFileURL(path.resolve(__dirname, '..', 'index.html')).href;
+const { isSnow } = require('./snow-url.js');
+const isInv = (u) => u.href.includes('AKfycbyudFaJ0dsSYMo');
+const CLOCK = '2026-12-12T10:00:00-09:00';
+const SHOTS = process.env.TRAIN_SHOTS || '';   // a folder: the look screenshots are taken only when it is set
+
+test.use({ timezoneId: 'America/Anchorage' });
+
+const quizOf = (id) => bank.QUIZZES.find((q) => q.id === id);
+let seq = 0;
+function row(crew, quiz, level, s, said, day, tryN = 1) {
+  seq++;
+  return { id: 'TR-S' + seq, seq, kind: 'answer', crew_id: crew, quiz, level, num: s.n, said, try: tryN, at: day + 'T09:00:00-09:00' };
+}
+function fixtureRows() {
+  seq = 0;
+  const rows = [];
+  quizOf('general').levels[1].forEach((s) => rows.push(row('C01', 'general', 1, s, s.n === 2 || s.n === 3 ? !s.yes : s.yes, '2026-12-11')));
+  quizOf('sc').levels[1].filter((s) => s.n <= 3).forEach((s) => rows.push(row('C02', 'sc', 1, s, s.yes, '2026-12-12')));
+  quizOf('general').levels[1].forEach((s) => rows.push(row('C04', 'general', 1, s, s.yes, '2026-12-12')));
+  return rows;
+}
+const flat = (s) => s.replace(/\s+/g, ' ').trim();
+const flatAll = (a) => a.map(flat);
+
+async function open(page, w, token, o = {}) {
+  await page.setViewportSize({ width: o.width || 375, height: o.height || 800 });
+  await page.clock.install({ time: new Date(CLOCK) });
+  const fake = snowFake(w);
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.route(isSnow, async (route) => {
+    const body = JSON.parse(route.request().postData() || '{}');
+    const out = await fake(body);
+    if (out === 'abort') return route.abort('failed');
+    return route.fulfill({ contentType: 'application/json', body: JSON.stringify(out) });
+  });
+  await page.route(isInv, (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ profiles: [] }) }));
+  await page.addInitScript(([t, es]) => {
+    if (!sessionStorage.getItem('seeded')) {
+      localStorage.setItem('titan-snow-token', t);
+      if (es) localStorage.setItem('snow-lang', 'es');
+      sessionStorage.setItem('seeded', '1');
+    }
+  }, [token, !!o.es]);
+  await page.goto(PAGE);
+  await page.locator('#tabs button').first().waitFor();
+  if (await page.locator('#tabs [data-tab="crew"]').count()) { await page.click('#tabs [data-tab="crew"]'); await page.click('#crewsw [data-tab="training"]'); }
+  else await toScreen(page, 'training');
+  if (o.wait !== false) await page.locator('.ta-person').first().waitFor();
+  return errors;
+}
+const ids = (page) => page.locator('[data-taperson]').evaluateAll((els) => els.map((e) => e.dataset.taperson));
+const chip = (page, id, item) => page.locator('[data-taperson="' + id + '"] [data-tac="' + item + '"]');
+const summary = async (page, id) => flat(await page.locator('[data-taperson="' + id + '"] .ta-sum').innerText());
+const sentOf = (w, action) => w.sent.filter((b) => b.action === action);
+const toast = (page) => page.locator('#toast');
+
+test('who is listed: Matt sees C01, C02, C03 and not the dispatcher, his own card or a waiting card, even after Dana answered a quiz', async ({ page }) => {
+  const w = world({ rows: fixtureRows() });
+  const errors = await open(page, w, 'tok-matt');
+  expect(await ids(page)).toEqual(['C01', 'C02', 'C03']);   // A-Z: Abel, Bea, Lena
+  expect(flatAll(await page.locator('.ta-name').allInnerTexts())).toEqual(['Abel Stone', 'Bea Marsh', 'Lena Cole']);
+  await expect(page.locator('[data-taperson="C04"], [data-taperson="C23"], [data-taperson="C30"]')).toHaveCount(0);
+  // 12/12 is a training day through Bea; Dana's answers alone would not make one (staff). "Pick a day" is the box's own first line.
+  expect(flatAll(await page.locator('#ta_day option[value^="20"]').allInnerTexts())).toEqual(['12/12', '12/11']);
+  await expect(page.locator('.tr-head h2')).toHaveText('Training');
+  expect(w.readCalls).toBeGreaterThanOrEqual(1);
+  expect(errors).toEqual([]);
+});
+
+test('the dispatcher and Matt on his own card get the same screen; a lead gets the crew screen, a crew member too', async ({ page, browser }) => {
+  const w = world({ rows: fixtureRows() });
+  await open(page, w, 'tok-disp');
+  expect(await ids(page)).toEqual(['C01', 'C02', 'C03']);
+  await expect(page.locator('#ta_mark')).toHaveCount(1);
+  const p2 = await (await browser.newContext({ timezoneId: 'America/Anchorage' })).newPage();
+  await open(p2, w, 'tok-mattcard');
+  expect(await ids(p2)).toEqual(['C01', 'C02', 'C03']);
+  const p3 = await (await browser.newContext({ timezoneId: 'America/Anchorage' })).newPage();
+  await open(p3, w, 'tok-lena', { wait: false });
+  await expect(p3.locator('.tr-head h2')).toHaveText('My training');
+  await expect(p3.locator('#ta_mark, .ta-person, #ta_search')).toHaveCount(0);
+  await expect(p3.locator('.tr-quiz')).toHaveCount(9);
+  const p4 = await (await browser.newContext({ timezoneId: 'America/Anchorage' })).newPage();
+  await open(p4, w, 'tok-abel', { wait: false });
+  await expect(p4.locator('.tr-head h2')).toHaveText('My training');
+  await expect(p4.locator('.ta-person')).toHaveCount(0);
+  expect(w.refused).toEqual([]);
+});
+
+test('a chip tap sends { crew_id, item, on: true }, the next one on: false; the chip shows the standing state', async ({ page }) => {
+  const w = world({ rows: fixtureRows() });
+  await open(page, w, 'tok-matt');
+  expect(await page.locator('[data-taperson="C01"] [data-tac]').count()).toBe(5);   // the five check-off items
+  expect(flatAll(await page.locator('[data-taperson="C01"] [data-tac]').allInnerTexts())).toEqual(bank.CHECKOFFS.map((c) => '○ ' + c.en));
+  await expect(chip(page, 'C01', 'here')).toHaveAttribute('aria-pressed', 'false');
+  await chip(page, 'C01', 'here').click();
+  await expect(chip(page, 'C01', 'here')).toHaveAttribute('aria-pressed', 'true');
+  await expect(chip(page, 'C01', 'here')).toHaveText('✓ Here');
+  expect(sentOf(w, 'trainCheck')).toEqual([{ action: 'trainCheck', crew_id: 'C01', item: 'here', on: true }]);
+  await chip(page, 'C01', 'here').click();
+  await expect(chip(page, 'C01', 'here')).toHaveAttribute('aria-pressed', 'false');
+  expect(sentOf(w, 'trainCheck')[1]).toEqual({ action: 'trainCheck', crew_id: 'C01', item: 'here', on: false });
+  // another person's chip and another item are their own
+  await chip(page, 'C02', 'trailer').click();
+  await expect(chip(page, 'C02', 'trailer')).toHaveAttribute('aria-pressed', 'true');
+  await expect(chip(page, 'C01', 'trailer')).toHaveAttribute('aria-pressed', 'false');
+  expect(sentOf(w, 'trainCheck')[2]).toEqual({ action: 'trainCheck', crew_id: 'C02', item: 'trailer', on: true });
+});
+
+test('a chip is busy until the reply, and a double tap sends ONE call', async ({ page }) => {
+  const w = world({ rows: fixtureRows(), extra: { holdAdminMs: 600 } });
+  await open(page, w, 'tok-matt');
+  await chip(page, 'C03', 'sc').dblclick();
+  await expect(chip(page, 'C03', 'sc')).toBeDisabled();            // busy while the call is out
+  await expect(chip(page, 'C03', 'sc')).toHaveAttribute('aria-busy', 'true');
+  await expect(chip(page, 'C03', 'sc')).toHaveAttribute('aria-pressed', 'true');   // the reply landed
+  await expect(chip(page, 'C03', 'sc')).toBeEnabled();
+  expect(sentOf(w, 'trainCheck')).toHaveLength(1);
+  // a different chip is not held by the first one's call
+  w.holdAdminMs = 600;
+  await chip(page, 'C03', 'trailer').click();
+  await chip(page, 'C03', 'snowblower').click();
+  await expect(chip(page, 'C03', 'snowblower')).toHaveAttribute('aria-pressed', 'true');
+  await expect(chip(page, 'C03', 'trailer')).toHaveAttribute('aria-pressed', 'true');
+  expect(sentOf(w, 'trainCheck')).toHaveLength(3);
+});
+
+test('a refused call puts the chip back and says so in a toast; written 0 with the standing row still lands', async ({ page }) => {
+  const w = world({ rows: fixtureRows() });
+  await open(page, w, 'tok-matt');
+  w.refuseNext = 'Not on the training list';
+  await chip(page, 'C01', 'btclock').click();
+  await expect(toast(page)).toContainText('Not saved: Not on the training list');
+  await expect(chip(page, 'C01', 'btclock')).toHaveAttribute('aria-pressed', 'false');
+  await expect(chip(page, 'C01', 'btclock')).toBeEnabled();
+  // Another phone ticked Here for Bea meanwhile: this phone still thinks it is off, sends on:true, and the server answers written 0
+  // with the standing row, which the screen then shows.
+  w.rows.push({ id: 'TR-X1', seq: 900, kind: 'check', crew_id: 'C02', item: 'here', on: true, at: '2026-12-12T09:40:00-09:00', by_name: 'Dana Park' });
+  w.seq = 900;
+  await expect(chip(page, 'C02', 'here')).toHaveAttribute('aria-pressed', 'false');
+  await chip(page, 'C02', 'here').click();
+  await expect(chip(page, 'C02', 'here')).toHaveAttribute('aria-pressed', 'true');
+  expect(sentOf(w, 'trainCheck').pop()).toEqual({ action: 'trainCheck', crew_id: 'C02', item: 'here', on: true });
+  expect(w.rows.filter((r) => r.kind === 'check' && r.crew_id === 'C02')).toHaveLength(1);   // nothing written twice
+});
+
+test('the pass mark: empty at first, 75 is sent as the number 75, blank as null, junk is not sent, a stored mark is kept', async ({ page }) => {
+  const w = world({ rows: fixtureRows() });
+  await open(page, w, 'tok-matt');
+  await expect(page.locator('#ta_mark')).toHaveValue('');
+  await page.fill('#ta_mark', '75'); await page.press('#ta_mark', 'Tab');
+  await expect.poll(() => sentOf(w, 'trainPassMark').length).toBe(1);
+  expect(sentOf(w, 'trainPassMark')[0]).toEqual({ action: 'trainPassMark', mark: 75 });
+  expect(typeof sentOf(w, 'trainPassMark')[0].mark).toBe('number');
+  await expect(page.locator('#ta_mark')).toHaveValue('75');
+  await page.fill('#ta_mark', 'abc'); await page.press('#ta_mark', 'Tab');
+  await expect(toast(page)).toContainText('The pass mark is a whole number from 1 to 100, or blank');
+  await expect(page.locator('#ta_mark')).toHaveValue('75');          // back to what is kept
+  await page.fill('#ta_mark', '0'); await page.press('#ta_mark', 'Tab');
+  await page.fill('#ta_mark', '101'); await page.press('#ta_mark', 'Tab');
+  expect(sentOf(w, 'trainPassMark')).toHaveLength(1);                // nothing junk was ever sent
+  await page.fill('#ta_mark', ''); await page.press('#ta_mark', 'Tab');
+  await expect.poll(() => sentOf(w, 'trainPassMark').length).toBe(2);
+  expect(sentOf(w, 'trainPassMark')[1]).toEqual({ action: 'trainPassMark', mark: null });
+  await expect(page.locator('#ta_mark')).toHaveValue('');
+  // a mark already on the server is on the box when the screen opens
+  const w2 = world({ rows: fixtureRows().concat([{ id: 'TR-P', seq: 500, kind: 'pass', mark: 80, at: '2026-12-11T08:00:00-09:00' }]) });
+  const p2 = await (await page.context().browser().newContext({ timezoneId: 'America/Anchorage' })).newPage();
+  await open(p2, w2, 'tok-matt');
+  await expect(p2.locator('#ta_mark')).toHaveValue('80');
+});
+
+test('a refused pass mark puts the old number back and says so', async ({ page }) => {
+  const w = world({ rows: fixtureRows() });
+  await open(page, w, 'tok-matt');
+  w.refuseNext = 'Only Matt can do that.';
+  await page.fill('#ta_mark', '60'); await page.press('#ta_mark', 'Tab');
+  await expect(toast(page)).toContainText('Not saved: Only Matt can do that.');
+  await expect(page.locator('#ta_mark')).toHaveValue('');
+});
+
+test('the day picker: Today is first, a day with training shows that day, Everyone shows the season', async ({ page }) => {
+  const w = world({ rows: fixtureRows() });
+  await open(page, w, 'tok-matt');
+  // Today (12/12): Bea answered 3 of the 5 of Shovel Command L1; Abel did nothing today; Dana is not listed.
+  await expect(page.locator('[data-tad="today"]')).toHaveAttribute('aria-pressed', 'true');
+  expect(await summary(page, 'C01')).toBe('Nothing this day');
+  expect(await summary(page, 'C02')).toBe('Shovel Command L1 3 of 5 answered (not finished)');
+  expect(await summary(page, 'C03')).toBe('Nothing this day');
+  // 12/11: Abel finished general L1, 10 right of 12.
+  await page.selectOption('#ta_day', '2026-12-11');
+  await expect(page.locator('[data-tad="today"]')).toHaveAttribute('aria-pressed', 'false');
+  expect(await summary(page, 'C01')).toBe('General quiz L1 10 of 12');
+  expect(await summary(page, 'C02')).toBe('Nothing this day');
+  // Everyone: the highest level finished per quiz as right/total, a dash where none is finished (Bea's 3 of 5 is not a finished try).
+  await page.click('[data-tad="all"]');
+  await expect(page.locator('[data-tad="all"]')).toHaveAttribute('aria-pressed', 'true');
+  expect(await summary(page, 'C01')).toBe(['General quiz L1 10/12'].concat(bank.QUIZZES.slice(1).map((q) => q.en + ' —')).join(' · '));
+  expect(await summary(page, 'C02')).toBe(bank.QUIZZES.map((q) => q.en + ' —').join(' · '));
+  // back to Today
+  await page.click('[data-tad="today"]');
+  expect(await summary(page, 'C02')).toBe('Shovel Command L1 3 of 5 answered (not finished)');
+});
+
+test('Search crew narrows by name', async ({ page }) => {
+  const w = world({ rows: fixtureRows() });
+  await open(page, w, 'tok-matt');
+  await page.fill('#ta_search', 'ab');
+  expect(await ids(page)).toEqual(['C01']);
+  await page.fill('#ta_search', 'LE');                  // not case-sensitive: "Lena Cole" has "le" in Lena; Abel Stone and Bea Marsh have none
+  expect(await ids(page)).toEqual(['C03']);
+  await page.fill('#ta_search', 'zzz');
+  expect(await ids(page)).toEqual([]);
+  await expect(page.locator('#ta_list')).toContainText('Nobody found.');
+  await page.fill('#ta_search', '');
+  expect(await ids(page)).toEqual(['C01', 'C02', 'C03']);
+  // typing in the box keeps the box (the list is redrawn, not the screen)
+  await page.fill('#ta_search', 'be');
+  await expect(page.locator('#ta_search')).toBeFocused();
+});
+
+test("a person's detail: every quiz and level, each try's score, the missed statements; it is a Back step of its own", async ({ page }) => {
+  const w = world({ rows: fixtureRows() });
+  await open(page, w, 'tok-matt');
+  await page.click('[data-taopen="C01"]');
+  await expect(page.locator('.ta-detail')).toBeVisible();
+  await expect(page.locator('#ta_mark')).toHaveCount(0);
+  expect(await page.evaluate(() => history.state && history.state.snow)).toEqual(['quiz']);
+  await expect(page.locator('.ta-q')).toHaveCount(9);
+  const levelCount = bank.QUIZZES.reduce((n, q) => n + CT.levels(bank, q.id).length, 0);
+  expect(levelCount).toBe(22);
+  await expect(page.locator('.ta-lv')).toHaveCount(levelCount);
+  await expect(page.locator('[data-talv="icemelt-1"]')).toHaveCount(1);
+  await expect(page.locator('[data-talv="icemelt-2"]')).toHaveCount(0);   // icemelt has ONE level
+  // general L1: try 1, 10 of 12, missed 2 and 3 with their texts in English
+  const g1 = flat(await page.locator('[data-talv="general-1"]').innerText());
+  expect(g1).toContain('L1 try 1 10 of 12');
+  const gs = quizOf('general').levels[1];
+  expect(g1).toContain('Missed: 2 ' + gs[1].en + ' 3 ' + gs[2].en);
+  // general L2 is open and not started; L3 is not open yet; Shovel Command L1 not started, L2 not open
+  expect(flat(await page.locator('[data-talv="general-2"]').innerText())).toContain('not started');
+  expect(flat(await page.locator('[data-talv="general-3"]').innerText())).toContain('not open yet');
+  expect(flat(await page.locator('[data-talv="sc-1"]').innerText())).toContain('not started');
+  expect(flat(await page.locator('[data-talv="sc-2"]').innerText())).toContain('not open yet');
+  // Back: the phone's own Back button returns to the list
+  await page.goBack();
+  await expect(page.locator('.ta-detail')).toHaveCount(0);
+  await expect(page.locator('#ta_mark')).toBeVisible();
+  expect(await ids(page)).toEqual(['C01', 'C02', 'C03']);
+  // and the on-screen Back does too
+  await page.click('[data-taopen="C02"]');
+  await expect(page.locator('.ta-detail')).toBeVisible();
+  await page.click('#ta_back');
+  await expect(page.locator('.ta-detail')).toHaveCount(0);
+  await expect(page.locator('#ta_mark')).toBeVisible();
+  expect(await page.evaluate(() => (history.state && history.state.snow) || [])).toEqual([]);
+});
+
+test('Fresh try shows only on a finished level; it sends trainFresh and the level then reads "not started"', async ({ page }) => {
+  const w = world({ rows: fixtureRows() });
+  await open(page, w, 'tok-matt');
+  // Bea: Shovel Command L1 is 3 of 5 answered, not finished: no Fresh try anywhere.
+  await page.click('[data-taopen="C02"]');
+  expect(flat(await page.locator('[data-talv="sc-1"]').innerText())).toContain('3 of 5 answered (not finished)');
+  await expect(page.locator('[data-taf]')).toHaveCount(0);
+  await page.click('#ta_back');
+  // Abel: only general L1 is finished.
+  await page.click('[data-taopen="C01"]');
+  await expect(page.locator('[data-taf]')).toHaveCount(1);
+  await expect(page.locator('[data-taf="general"][data-tal="1"]')).toHaveText('Fresh try');
+  await page.click('[data-taf="general"][data-tal="1"]');
+  await expect(page.locator('[data-taf]')).toHaveCount(0);
+  expect(sentOf(w, 'trainFresh')).toEqual([{ action: 'trainFresh', crew_id: 'C01', quiz: 'general', level: 1 }]);
+  const g1 = flat(await page.locator('[data-talv="general-1"]').innerText());
+  expect(g1).toContain('try 1 10 of 12');     // the old try stays in the record
+  expect(g1).toContain('not started');         // the new try has no answers
+  // a double tap would not have skipped a try: the server holds the line too
+  expect(CT.currentTry(w.rows, 'C01', 'general', 1)).toBe(2);
+});
+
+test('Fresh try: a double tap sends once', async ({ page }) => {
+  const w = world({ rows: fixtureRows(), extra: { holdAdminMs: 500 } });
+  await open(page, w, 'tok-matt');
+  await page.click('[data-taopen="C01"]');
+  await page.locator('[data-taf="general"]').dblclick();
+  await expect(page.locator('[data-taf]')).toHaveCount(0);
+  expect(sentOf(w, 'trainFresh')).toHaveLength(1);
+});
+
+test('Fresh try refused (another phone gave one first): the toast says so and the button stays honest', async ({ page }) => {
+  const w = world({ rows: fixtureRows() });
+  await open(page, w, 'tok-matt');
+  await page.click('[data-taopen="C01"]');
+  w.rows.push({ id: 'TR-X2', seq: 901, kind: 'fresh', crew_id: 'C01', quiz: 'general', level: 1, try: 2, at: '2026-12-12T09:00:00-09:00' });
+  w.seq = 901;
+  await page.click('[data-taf="general"]');
+  await expect(toast(page)).toContainText("Not saved: That try isn't finished yet.");
+  await expect(page.locator('[data-taf="general"]')).toBeEnabled();     // the phone's own record still shows a finished try
+  expect(w.rows.filter((r) => r.kind === 'fresh')).toHaveLength(1);
+});
+
+test('Spanish: the screen reads in Spanish and the statements come in Spanish', async ({ page }) => {
+  const w = world({ rows: fixtureRows() });
+  await open(page, w, 'tok-matt', { es: true });
+  await expect(page.locator('.tr-head h2')).toHaveText('Capacitación');
+  await expect(page.locator('.ta-mark > span').first()).toHaveText('Nota para aprobar');
+  await expect(page.locator('#ta_search')).toHaveAttribute('placeholder', 'Buscar en la cuadrilla');
+  await expect(page.locator('[data-tad="today"]')).toHaveText('Hoy');
+  await expect(page.locator('[data-tad="all"]')).toHaveText('Todos');
+  expect(await summary(page, 'C01')).toBe('Nada este día');
+  expect(await summary(page, 'C02')).toBe('Shovel Command N1 3 de 5 respondidas (sin terminar)');
+  expect(flatAll(await page.locator('[data-taperson="C01"] [data-tac]').allInnerTexts())).toEqual(bank.CHECKOFFS.map((c) => '○ ' + c.es));
+  await page.click('[data-taopen="C01"]');
+  const g1 = flat(await page.locator('[data-talv="general-1"]').innerText());
+  const gs = quizOf('general').levels[1];
+  expect(g1).toContain('N1 intento 1 10 de 12');
+  expect(g1).toContain('Incorrectas: 2 ' + gs[1].es + ' 3 ' + gs[2].es);
+  await expect(page.locator('[data-taf="general"]')).toHaveText('Intento nuevo');
+  expect(flat(await page.locator('[data-talv="general-3"]').innerText())).toContain('todavía no está abierto');
+});
+
+for (const lang of ['en', 'es']) {
+  for (const width of [320, 375]) {
+    test('width ' + width + ' ' + lang + ': the chips wrap and nothing is clipped, on the list and on the detail', async ({ page }) => {
+      const w = world({ rows: fixtureRows() });
+      await open(page, w, 'tok-matt', { es: lang === 'es', width });
+      const fits = () => page.evaluate(() => {
+        const bad = [];
+        document.querySelectorAll('main button, main input, main select, main .ta-sum, main .ta-name, main .ta-days, main .ta-bar, main .card, main .ta-lv').forEach((e) => {
+          if (e.scrollWidth > e.clientWidth + 0) bad.push((e.id || e.className || e.tagName) + ' ' + e.scrollWidth + '>' + e.clientWidth);
+        });
+        if (document.documentElement.scrollWidth > window.innerWidth) bad.push('page ' + document.documentElement.scrollWidth + '>' + window.innerWidth);
+        return bad;
+      });
+      expect(await fits()).toEqual([]);
+      await page.click('[data-tad="all"]');
+      expect(await fits()).toEqual([]);
+      await page.selectOption('#ta_day', '2026-12-11');
+      expect(await fits()).toEqual([]);
+      await page.click('[data-taopen="C01"]');
+      expect(await fits()).toEqual([]);
+      // every chip and button is at least 44 px tall (a thumb)
+      const small = await page.evaluate(() => [...document.querySelectorAll('main button')].filter((b) => b.getBoundingClientRect().height < 40).map((b) => b.textContent.trim()));
+      expect(small).toEqual([]);
+    });
+  }
+}
+
+test('the looks (only with TRAIN_SHOTS set): four views at 320 and 375, English and Spanish', async ({ page }) => {
+  test.skip(!SHOTS, 'screenshots are taken on request');
+  fs.mkdirSync(SHOTS, { recursive: true });
+  for (const lang of ['en', 'es']) {
+    for (const width of [320, 375]) {
+      const w = world({ rows: fixtureRows() });
+      const p = await (await page.context().browser().newContext({ timezoneId: 'America/Anchorage' })).newPage();
+      await open(p, w, 'tok-matt', { es: lang === 'es', width, height: 900 });
+      const tag = lang + '-' + width;
+      await p.click('[data-taperson="C01"] [data-tac="here"]');
+      await p.click('[data-taperson="C01"] [data-tac="sc"]');
+      await p.click('[data-taperson="C02"] [data-tac="trailer"]');
+      await p.waitForTimeout(300);
+      await p.screenshot({ path: path.join(SHOTS, tag + '-1-today.png'), fullPage: true });
+      await p.click('[data-tad="all"]'); await p.waitForTimeout(150);
+      await p.screenshot({ path: path.join(SHOTS, tag + '-2-everyone.png'), fullPage: true });
+      await p.click('[data-taopen="C01"]'); await p.waitForTimeout(250);
+      await p.screenshot({ path: path.join(SHOTS, tag + '-3-detail.png'), fullPage: true });
+      await p.click('#ta_back');
+      await p.fill('#ta_mark', '75'); await p.press('#ta_mark', 'Tab'); await p.waitForTimeout(300);
+      await p.screenshot({ path: path.join(SHOTS, tag + '-4-passmark.png'), fullPage: false });
+    }
+  }
+});

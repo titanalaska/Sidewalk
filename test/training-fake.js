@@ -17,11 +17,22 @@ const WHO = {
   'tok-lena': { name: 'Lena Cole', role: 'lead', crew_id: 'C03' },
   'tok-matt': { name: 'Matthew', role: 'admin', crew_id: null },
   'tok-disp': { name: 'Dana Park', role: 'admin', crew_id: 'C04' },
+  'tok-mattcard': { name: 'Mira Holt', role: 'admin', crew_id: 'C23' },
 };
+const ADMIN_PROFILES = ['P-admin'];   // the approved Inventory profile names Matt's own card signs in with (the server reads ADMIN_NAMES)
+
+// Code.js staffIds_: a card marked Dispatcher, or one whose sign-in is an approved admin profile. Sorted ids.
+function staffIds(crew) {
+  return crew.filter((c) => c.dispatch === true || (c.profile_id && ADMIN_PROFILES.includes(c.profile_id))).map((c) => c.id).sort();
+}
+const listedIds = (crew) => CrewTraining.listed(crew, staffIds(crew)).map((c) => c.id);
 
 function world(o = {}) {
   return {
-    crew: [person('C01', 'Abel Stone'), person('C02', 'Bea Marsh'), person('C03', 'Lena Cole', { is_lead: true }), person('C04', 'Dana Park')],
+    // C04 = the dispatcher (a card marked Dispatcher; it stands for the brief's C09). C23 = Matt's own card (its sign-in is an approved admin
+    // profile). C30 = a card still waiting for Add to crew. None of the three is on the training list.
+    crew: [person('C01', 'Abel Stone'), person('C02', 'Bea Marsh'), person('C03', 'Lena Cole', { is_lead: true }), person('C04', 'Dana Park', { dispatch: true }),
+      person('C23', 'Mira Holt', { profile_id: 'P-admin' }), person('C30', 'Cass Reed', { pending: true })],
     rows: o.rows || [],          // every Training row, newest last (kind answer / fresh / check / pass)
     seq: Math.max(0, ...(o.rows || []).map((r) => r.seq || 0)),   // new rows always come after the seeded ones, whatever numbers the seed used
     mark: null,                  // the pass mark (a 'pass' row is written for it, as the server does)
@@ -32,6 +43,9 @@ function world(o = {}) {
     holdAnswersMs: 0,            // the fake sits on trainAnswers this long before it answers
     networkAnswers: 0,           // the next N trainAnswers calls fail like no signal ('abort')
     networkReads: 0,             // the next N getTraining calls fail like no signal
+    sent: [],                    // every trainCheck / trainFresh / trainPassMark body an admin phone sent (token left out)
+    holdAdminMs: 0,              // the fake sits on those three this long before it answers
+    refuseNext: null,            // a reason: the next of those three answers invalid with it
     pending: {},                 // crew_id -> true: that card is not added yet (every call answers pending_card)
     ...o.extra,
   };
@@ -62,7 +76,7 @@ function snowFake(state) {
       state.readCalls++;
       if (state.networkReads > 0) { state.networkReads--; return 'abort'; }
       const mark = CrewTraining.passMark(state.rows);
-      if (admin) return { ok: true, rows: state.rows.slice(), mark, staff: [], ...v };
+      if (admin) return { ok: true, rows: state.rows.slice(), mark, staff: staffIds(state.crew), ...v };
       return { ok: true, rows: state.rows.filter((r) => (r.kind === 'answer' || r.kind === 'fresh' || r.kind === 'check') && r.crew_id === me.crew_id).map(pub), mark, ...v };
     }
     if (body.action === 'trainAnswers') {
@@ -88,19 +102,36 @@ function snowFake(state) {
       });
       return { ok: true, written: recs.length, ...v };
     }
-    // The trainer's actions: auth.js ADMIN lists them, so a crew or lead phone is refused before the action runs.
+    // The trainer's actions: auth.js ADMIN lists them, so a crew or lead phone is refused before the action runs. Replies as Code.js
+    // trainCheck_ / trainFresh_ / trainPassMark_ answer.
     if (['trainCheck', 'trainFresh', 'trainPassMark'].includes(body.action)) {
       if (!admin) { state.refused.push({ who: me.crew_id, action: body.action }); return { ok: false, code: 'forbidden', reason: 'Only Matt can do that.', ...v }; }
+      const { token, ...sent } = body;
+      state.sent.push(sent);
+      if (state.holdAdminMs) await new Promise((r) => setTimeout(r, state.holdAdminMs));
+      if (state.refuseNext) { const reason = state.refuseNext; state.refuseNext = null; return bad(reason, v); }
       if (body.action === 'trainPassMark') {
-        state.mark = body.mark;
-        state.rows.push({ id: 'TR-' + stamp(state), seq: state.seq, kind: 'pass', mark: body.mark, at: atNow() });
-        return { ok: true, written: 1, mark: body.mark, ...v };
+        const m = body.mark;
+        if (!(m === null || (typeof m === 'number' && m === Math.floor(m) && m >= 1 && m <= 100))) return bad('The pass mark is a whole number from 1 to 100, or blank', v);
+        if (CrewTraining.passMark(state.rows) === m) return { ok: true, written: 0, mark: m, ...v };
+        state.mark = m;
+        state.rows.push({ id: 'TR-' + stamp(state), seq: state.seq, kind: 'pass', mark: m, at: atNow(), by_name: me.name });
+        return { ok: true, written: 1, mark: m, ...v };
       }
       if (body.action === 'trainCheck') {
+        if (!bank.CHECKOFFS.some((c) => c.id === body.item)) return bad('Unknown check-off item', v);
+        if (typeof body.on !== 'boolean') return bad('On must be yes or no', v);
+        if (typeof body.crew_id !== 'string' || !listedIds(state.crew).includes(body.crew_id)) return bad('Not on the training list', v);
+        const standing = state.rows.filter((r) => r.kind === 'check' && r.crew_id === body.crew_id && r.item === body.item).sort((a, b) => a.seq - b.seq).pop() || null;
+        if ((standing ? standing.on === true : false) === body.on) return { ok: true, written: 0, record: standing ? pub(standing) : null, ...v };
         const row = { id: 'TR-' + stamp(state), seq: state.seq, kind: 'check', crew_id: body.crew_id, item: body.item, on: body.on, at: atNow(), by_name: me.name };
         state.rows.push(row);
         return { ok: true, written: 1, record: pub(row), ...v };
       }
+      const q = bank.QUIZZES.find((x) => x.id === body.quiz);
+      if (!q) return bad('Unknown quiz', v);
+      if (typeof body.level !== 'number' || !Object.prototype.hasOwnProperty.call(q.levels, body.level)) return bad('Unknown level', v);
+      if (typeof body.crew_id !== 'string' || !listedIds(state.crew).includes(body.crew_id)) return bad('Not on the training list', v);
       const ts = CrewTraining.tries(state.rows, body.crew_id, body.quiz, body.level, bank), cur = ts[ts.length - 1];
       if (!cur.finished) return bad("That try isn't finished yet.", v);
       const row = { id: 'TR-' + stamp(state), seq: state.seq, kind: 'fresh', crew_id: body.crew_id, quiz: body.quiz, level: body.level, try: cur.n + 1, at: atNow(), by_name: me.name };
@@ -111,4 +142,4 @@ function snowFake(state) {
   };
 }
 
-module.exports = { world, snowFake, WHO, person };
+module.exports = { world, snowFake, WHO, person, staffIds };

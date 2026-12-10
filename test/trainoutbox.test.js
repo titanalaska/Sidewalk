@@ -46,7 +46,7 @@ test('outbox: signin keeps everything and says signin', async () => {
 });
 test('outbox: a refusal (invalid) drops the 30 sent and keeps the 5', async () => {
   const box = Outbox.make(mem()); fill(box, 35);
-  assert.equal(await box.flush(recorder([{ ok: false, code: 'invalid', reason: 'Unknown quiz' }]), 'C1'), 'dropped');
+  assert.equal(await box.flush(async () => ({ ok: false, code: 'invalid', reason: 'Unknown quiz' }), 'C1'), 'dropped');   // every one refused alone
   const left = box.pending('C1');
   assert.equal(left.length, 5);
   assert.equal(left[0].num, 31);
@@ -116,4 +116,64 @@ test('outbox: the page default is bound to window.localStorage when there is one
   assert.equal(typeof Outbox.add, 'function');
   assert.equal(Outbox.KEY, 'snow-train-outbox');
   assert.equal(Outbox.pending('C1').length, 0);   // node has no localStorage: reads empty
+});
+
+// ---- fix round 1 (R31) ----
+test('outbox: a transient refusal keeps every entry (R31 table)', async () => {
+  const table = { pending_card: 'signin', not_on_roster: 'signin', forbidden: 'retry', moved: 'retry', weird_new_code: 'retry', signin: 'signin' };
+  for (const code of Object.keys(table)) {
+    const box = Outbox.make(mem()); fill(box, 3);
+    assert.equal(await box.flush(recorder([{ ok: false, code, reason: 'x' }]), 'C1'), table[code], code);
+    assert.equal(box.pending('C1').length, 3, code);
+  }
+});
+test('outbox: a reply with ok:false and no code is retry and keeps everything', async () => {
+  const box = Outbox.make(mem()); fill(box, 2);
+  assert.equal(await box.flush(recorder([{ ok: false }]), 'C1'), 'retry');
+  assert.equal(box.pending('C1').length, 2);
+});
+test('outbox: one bad answer among 30: the 29 are sent and removed, only the bad one is dropped, in 11 calls', async () => {
+  const box = Outbox.make(mem()); fill(box, 30);
+  const seen = [];
+  const call = async (action, body) => {
+    seen.push(body.answers.map((a) => a.num));
+    return body.answers.some((a) => a.num === 17) ? { ok: false, code: 'invalid', reason: 'Unknown statement' } : { ok: true };
+  };
+  assert.equal(await box.flush(call, 'C1'), 'sent');
+  assert.equal(box.pending('C1').length, 0);
+  // By paper (halves are floor(n/2) first): 30 bad; 15 (1-15) ok; 15 (16-30) bad; 7 (16-22) bad; 3 (16-18) bad; [16] ok;
+  // [17,18] bad; [17] bad, dropped; [18] ok; 4 (19-22) ok; 8 (23-30) ok. 11 calls.
+  assert.equal(seen.length, 11);
+  const sentOk = seen.filter((s) => !s.includes(17)).flat().sort((a, b) => a - b);
+  assert.deepEqual(sentOk, Array.from({ length: 30 }, (_, i) => i + 1).filter((n) => n !== 17));
+});
+test('outbox: every answer refused alone says dropped and empties the box; a single refused entry is not split further', async () => {
+  const box = Outbox.make(mem()); fill(box, 3);
+  // 3 -> [1] invalid, dropped; [2,3] invalid -> [2] invalid, [3] invalid: 5 calls in all.
+  const more = recorder([{ ok: false, code: 'invalid' }, { ok: false, code: 'invalid' }, { ok: false, code: 'invalid' }, { ok: false, code: 'invalid' }, { ok: false, code: 'invalid' }]);
+  assert.equal(await box.flush(more, 'C1'), 'dropped');
+  assert.equal(more.calls.length, 5);
+  assert.equal(box.pending('C1').length, 0);
+});
+test('outbox: halving stops at once when the signal goes (the rest stays)', async () => {
+  const box = Outbox.make(mem()); fill(box, 4);
+  const call = recorder([{ ok: false, code: 'invalid' }, { ok: true }, { ok: false, code: 'network' }]);
+  assert.equal(await box.flush(call, 'C1'), 'retry');
+  assert.deepEqual(box.pending('C1').map((e) => e.num), [3, 4]);
+});
+test('outbox: two flushes started together for one person call once and both get the same answer', async () => {
+  const box = Outbox.make(mem()); fill(box, 2);
+  let n = 0, release;
+  const gate = new Promise((r) => { release = r; });
+  const call = async () => { n++; await gate; return { ok: true }; };
+  const p1 = box.flush(call, 'C1'), p2 = box.flush(call, 'C1');
+  assert.equal(p1, p2);
+  release();
+  assert.deepEqual([await p1, await p2], ['sent', 'sent']);
+  assert.equal(n, 1);
+  assert.equal(await box.flush(call, 'C1'), 'idle');   // the guard let go
+  const other = Outbox.make(mem()); fill(other, 1, 'A'); fill(other, 1, 'B');
+  const q = recorder([{ ok: true }, { ok: true }]);
+  await Promise.all([other.flush(q, 'A'), other.flush(q, 'B')]);
+  assert.equal(q.calls.length, 2);   // two people do not share a guard
 });

@@ -43,3 +43,9 @@ test('speak: say cancels first, then speaks once at rate 0.8 with the chosen voi
   assert.equal(u.voice.lang, 'es-MX');
   assert.equal(u.lang, 'es-MX');
 });
+
+test('speak: cancel runs first even when there is no voice to speak with', () => {
+  const s = fake([v('en-US')]);
+  assert.equal(Speak.say('hi', 'es', s), 'no-voice');
+  assert.deepEqual(s.calls, ['cancel']);
+});

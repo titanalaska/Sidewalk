@@ -109,20 +109,23 @@ test('Español shows the Spanish statements and hides the English ones, English 
   const w = world({ rows: fixtureRows() });
   await open(page, w, 'tok-matt');
   await page.click('#ta_print');
-  const en0 = page.locator('#printsheets .trkey .tr-en').first(), es0 = page.locator('#printsheets .trkey .tr-es').first();
+  const en0 = page.locator('#printsheets .trkey p .tr-en').first(), es0 = page.locator('#printsheets .trkey p .tr-es').first();
   // an English phone opens English (R12: the scope attribute sits on #printsheets and the rule that shows it must match THAT element)
   await expect(page.locator('#printsheets')).toHaveAttribute('data-es-scope', 'en');
   await expect(en0).toBeVisible(); await expect(es0).toBeHidden();
   await expect(en0).toHaveText(GENERAL[0].en); await expect(es0).toHaveText(GENERAL[0].es);
   await toEs(page);
   await expect(es0).toBeVisible(); await expect(en0).toBeHidden();
-  expect(await page.locator('#printsheets .trkey .tr-es:visible').count()).toBe(GENERAL.length + SC.length);   // 12 + 5, and no English beside them
-  expect(await page.locator('#printsheets .trkey .tr-en:visible').count()).toBe(0);
+  expect(await page.locator('#printsheets .trkey p .tr-es:visible').count()).toBe(GENERAL.length + SC.length);   // 12 + 5, and no English beside them
+  expect(await page.locator('#printsheets .trkey p .tr-en:visible').count()).toBe(0);
   const t = await text(page);
   expect(t).toContain('Preparado por Matt Walsh');
   expect(t).toContain('Capacitación de la cuadrilla');
   expect(t).toContain('sábado, 12 de diciembre de 2026');     // R15: the written date in its own text node
-  expect(t).toContain('Abel Stone General quiz N1: 10 de 12 · incorrectas: 2, 3'.replace('General quiz', quizOf('general').en));
+  // R39: the quiz names turn Spanish too (the bank's own es): 'Examen general', and the English name is nowhere in the visible text.
+  expect(t).toContain('Abel Stone ' + quizOf('general').es + ' N1: 10 de 12 · incorrectas: 2, 3');
+  expect(t).toContain('Bea Marsh ' + quizOf('sc').es + ' N1: 3 de 5');
+  expect(t).not.toContain(quizOf('general').en);
   expect(t).toContain('3 de 5 respondidas (sin terminar)');
   expect(t).toContain('Respuestas');                          // the Key heading
   expect(t).toContain(GENERAL[0].es);
@@ -137,8 +140,8 @@ test('a Spanish phone opens the print in Spanish with Spanish bar words', async 
   await open(page, w, 'tok-matt', { es: true });
   await page.click('#ta_print');
   await expect(page.locator('#printsheets')).toHaveAttribute('data-es-scope', 'es');
-  await expect(page.locator('#printsheets .trkey .tr-es').first()).toBeVisible();
-  await expect(page.locator('#printsheets .trkey .tr-en').first()).toBeHidden();
+  await expect(page.locator('#printsheets .trkey p .tr-es').first()).toBeVisible();
+  await expect(page.locator('#printsheets .trkey p .tr-en').first()).toBeHidden();
   expect(await page.locator('#printbar .muted').innerText()).toBe('1 página');
   await expect(page.locator('#printview')).toHaveAttribute('aria-label', 'Imprimir capacitación');
 });
@@ -203,11 +206,31 @@ test('Back closes the print view and the phone\'s own Back does too, both land o
   await page.click('#printBack');
   await expect(page.locator('#printview')).toHaveCount(0);
   await expect(page.locator('body')).not.toHaveClass(/printing/);
-  await page.click('#ta_print');                       // the button works again, and the app's own Print button prints
-  // the view prints once by itself when it opens (an English print never waits); count only the tap
-  await page.evaluate(() => { window.__printed = 0; });
+  // So far the view has opened twice and printed once each time by itself (an English print never waits); Back and the phone's Back print nothing.
+  expect(await page.evaluate(() => window.__printed)).toBe(2);
+  await page.click('#ta_print');                       // the button works again: opening prints exactly once more, and the app's own Print button once more
+  await expect.poll(() => page.evaluate(() => window.__printed)).toBe(3);
   await page.click('#printNow');
-  expect(await page.evaluate(() => window.__printed)).toBe(1);
+  expect(await page.evaluate(() => window.__printed)).toBe(4);
+});
+
+test('R39: a check-off and a quiz are named in Spanish in the Spanish print, English in the English one', async ({ page }) => {
+  // Abel has a check-off Trailer (Tráiler) by the trainer on 12/12 plus the General quiz line; both names carry both languages.
+  const rows = fixtureRows().concat([{ id: 'TR-C1', seq: 900, kind: 'check', crew_id: 'C01', item: 'trailer', on: true, at: '2026-12-12T09:40:00-09:00', by_name: 'Dana Park' }]);
+  const w = world({ rows });
+  await open(page, w, 'tok-matt');
+  await page.click('#ta_print');
+  let t = await text(page);
+  expect(t).toContain('\u2713 Trailer \u00b7 Dana Park');
+  expect(t).toContain('General quiz L1: 10 of 12');
+  expect(t).not.toContain('Examen general');
+  await toEs(page);
+  t = await text(page);
+  expect(t).toContain('\u2713 Tr\u00e1iler \u00b7 Dana Park');         // the check-off in Spanish, the trainer's name as typed
+  expect(t).toContain('Examen general N1: 10 de 12');
+  expect(t).not.toContain('General quiz');
+  expect(t).not.toContain('\u2713 Trailer');
+  expect(t).toMatch(/Temas:? .*Tr\u00e1iler.*Examen general N1/);
 });
 
 test('a person\'s detail separates the try number from the score: "try 1: 10 of 12", in Spanish "intento 1: 10 de 12"', async ({ page }) => {

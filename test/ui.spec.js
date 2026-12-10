@@ -7348,6 +7348,10 @@ test('Print sheets shows one page per route and shift, with not-done sites', asy
   await expect.poll(() => page.evaluate(() => window.__printed)).toBe(2);
   // The sheet's own style does not leak into the app (its body rule would restyle the whole page).
   expect(await page.evaluate(() => getComputedStyle(document.querySelector('header h1')).fontFamily)).not.toMatch(/Arial/);
+  // Back closes the view (the handler now sits above the Storm-tab gate, for the Training tab too) and prints nothing: still the two asks.
+  await page.click('#printBack');
+  await expect(page.locator('#printview')).toHaveCount(0);
+  expect(await page.evaluate(() => window.__printed)).toBe(2);
 });
 
 test('print sheets: the walks are folded, a problem keeps its line, the walk record is not printed', async ({ page }) => {

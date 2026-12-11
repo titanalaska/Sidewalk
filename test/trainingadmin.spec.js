@@ -1,5 +1,5 @@
 // Crew training, the trainers' screen (Task 10, 12/9/26): Matt's and the dispatcher's Crew -> Training. The pass mark, the day picker
-// (Today | a day | Everyone), one line per person on the training list with five check-off chips and a summary, a person's detail
+// (Today | a day | Everyone), one line per person on the training list with seven check-off chips and a summary, a person's detail
 // (every quiz and level, each try's score, the missed statements, Fresh try), Search crew.
 // The real page over file://, the fake backend of test/training-fake.js (made-up people only). Print is Task 11's: nothing here presses it.
 //

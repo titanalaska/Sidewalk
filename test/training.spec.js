@@ -92,7 +92,7 @@ async function play(page, quiz, lv, says, from = 1) {
 const right = (s) => s.yes;
 const flat = (a) => a.map((s) => s.replace(/\s+/g, ' ').trim());
 
-test('crew: Crew has a Cards | Training switch; Training lists 5 check-offs "not yet" and 13 quizzes, each Begin', async ({ page }) => {
+test('crew: Crew has a Cards | Training switch; Training lists 7 check-offs "not yet" and 13 quizzes, each Begin', async ({ page }) => {
   const w = world();
   const errors = await open(page, w, 'tok-abel', { tab: false });
   await page.locator('#tabs button').first().waitFor();
@@ -102,7 +102,7 @@ test('crew: Crew has a Cards | Training switch; Training lists 5 check-offs "not
   await expect(page.locator('#crewsw [data-tab="training"]')).toHaveAttribute('aria-current', 'page');
   await expect(page.locator('#tabs [data-tab="crew"]')).toHaveAttribute('aria-current', 'page');   // the bar's Crew stays on for both screens
   await expect(page.locator('.tr-head h2')).toHaveText('My training');
-  await expect(page.locator('.tr-checks li')).toHaveCount(5);
+  await expect(page.locator('.tr-checks li')).toHaveCount(7);   // on paper: here, sc, btclock, trailer, snowblower = 5, plus Snowrator and Bobcat (R52) = 7
   expect(flat(await page.locator('.tr-checks li').allInnerTexts())).toEqual(['○ Here not yet', '○ Shovel Command not yet', '○ BT clock not yet', '○ Trailer not yet', '○ Snowblower not yet', '○ Snowrator not yet', '○ Bobcat not yet']);
   await expect(page.locator('.tr-quiz')).toHaveCount(13);   // thirteen quizzes, as the bank has them
   expect(await page.locator('.tr-qname').allInnerTexts()).toEqual(bank.QUIZZES.map((q) => q.en));

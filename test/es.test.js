@@ -987,3 +987,11 @@ test('crew training record: the written date and the labels (Task 7; the node-by
   assert.equal(Es.translateString('Not on the training list'), 'No está en la lista de capacitación');
   assert.equal(Es.translateString('Unknown check-off item'), 'Punto de revisión desconocido');
 });
+
+// F1 (review fix): the server's two refusal words carry their Spanish rows.
+// Worked on paper: 14 days x 24 h x 60 = 20160 minutes, so the limit reads 20160 (was 10080).
+test('crew hours: the server refusals for minutes over 20160 and a future read time have Spanish rows', () => {
+  assert.equal(Es.translateString('Minutes must be a whole number from 0 to 20160. Nothing saved.'), 'Los minutos deben ser un número entero de 0 a 20160. No se guardó nada.');
+  assert.equal(Es.translateString('The hours have a read time in the future. Nothing saved.'), 'Las horas tienen una hora de lectura en el futuro. No se guardó nada.');
+  assert.ok(!('Minutes must be a whole number from 0 to 10080. Nothing saved.' in Es.ES), 'the old limit row is gone');
+});

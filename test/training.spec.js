@@ -181,17 +181,21 @@ test('first answer wins: a statement the server already has is not changed by a 
   await expect(level(page, 'snowblower', 1)).toHaveText('L1 ✓ 2 of 4');
 });
 
-test('a full quiz (buttons L1): 8 taps each move on at once while the server sits on the answers for 5 s; 6 of 8 on paper', async ({ page }) => {
+test('a full quiz (buttons L1): 8 taps each move on while the first save is still out (gated, no stopwatch); 6 of 8 on paper', async ({ page }) => {
   // Taps: 1-6 the right answer, 7 and 8 the wrong one (7 is N, tap Yes; 8 is Y, tap No) -> 6 right, missed [7, 8] -> "6 of 8".
-  const w = world(); w.holdAnswersMs = 5000;
+  // No wall-clock bound: the fake HOLDS the first trainAnswers call on a gate the test opens (a safety release at 30 s only frees a
+  // hung test). All 16 taps (8 x Yes/No + Next) must land, and the score must show, while that save is still pending: a tap that
+  // waited for the save could never get past the first answer. A busy laptop cannot fail this, a fast one cannot hide a wait.
+  const w = world(); let release; w.gateAnswers = new Promise((r) => { release = r; setTimeout(r, 30000); });
   await open(page, w, 'tok-abel');
   await level(page, 'buttons', 1).click();
   await expect(page.locator('.tq-pos')).toHaveText('1 of 8');
-  const t0 = Date.now();
   await play(page, 'buttons', 1, (s) => (s.n <= 6 ? right(s) : !s.yes));
   await expect(page.locator('.tq-score')).toHaveText('✓ 6 of 8');
-  expect(Date.now() - t0).toBeLessThan(4500);   // the phone never waited on a save: the first call is still out (5 s)
+  expect(w.answerCalls).toBe(1);        // the first save is out ...
+  expect(w.received.length).toBe(0);    // ... and the server has not answered it (nothing stored yet)
   await expect(page.locator('#tr_status')).toHaveText(/^Saving \d+ answers?…$/);
+  release();
   await expect.poll(() => w.received.length, { timeout: 20000 }).toBe(8);
   await expect(page.locator('#tr_status')).toHaveText('', { timeout: 15000 });
   const keys = w.received.map((r) => r.quiz + '.' + r.level + '.' + r.num + '.' + r.try);

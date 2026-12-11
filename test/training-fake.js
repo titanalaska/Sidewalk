@@ -40,6 +40,7 @@ function world(o = {}) {
     answerCalls: 0,              // trainAnswers calls, answered or not
     readCalls: 0,                // getTraining calls
     refused: [],                 // { who, action } a crew phone asked for an admin action
+    gateAnswers: null,           // a promise the test resolves to let trainAnswers answer (held while pending)
     holdAnswersMs: 0,            // the fake sits on trainAnswers this long before it answers
     networkAnswers: 0,           // the next N trainAnswers calls fail like no signal ('abort')
     networkReads: 0,             // the next N getTraining calls fail like no signal
@@ -92,6 +93,7 @@ function snowFake(state) {
     if (body.action === 'trainAnswers') {
       state.answerCalls++;
       if (state.holdAnswersMs) await new Promise((r) => setTimeout(r, state.holdAnswersMs));
+      if (state.gateAnswers) await state.gateAnswers;   // held until the test releases it (no clock): the test says when the save may return
       if (state.networkAnswers > 0) { state.networkAnswers--; return 'abort'; }
       if (!me.crew_id) return bad('No crew card', v);
       const items = body.answers;

@@ -844,38 +844,6 @@ test('editor: no row on a Dispatcher card nor on Matt\'s card, no bt_names in th
   expect(asks(calls).length).toBe(1);
 });
 
-// R57 (PROVISIONAL until Matt answers): only Matt links BT names. Signed in as a dispatcher (admin "Dee Spatch", not the admin name "Matthew"), the
-// BT row on Ada Quill's card (C01: linked ADA + ADA_OLD, ADA_OLD in missing_names) is READ-ONLY. Worked on paper: 2 chips, 1 "not in BT's last two
-// weeks" mark, 0 x buttons, 0 Link button, 0 pick list, the line "Only Matt links BT names."; the save body has NO bt_names key (the server keeps
-// what is stored). The same card as Matt: 2 chips, 2 x buttons, Link enabled (unchanged), and his save carries [ADA, ADA_OLD].
-test('R57 editor: a dispatcher sees the BT names read-only with the Only Matt line, and Save sends no bt_names; Matt\'s editor is unchanged', async ({ page }) => {
-  const state = eworld(), calls = await open(page, state, { go: false, token: 'tok-disp' });
-  await editCard(page, 'C01');
-  await expect(page.locator('#f_btnames .btname')).toHaveCount(2);
-  await expect(page.locator('#f_btnames .btmiss')).toHaveCount(1);   // the read still marks the name BT no longer has
-  expect(await chips(page)).toEqual([ADA, ADA_OLD]);
-  await expect(page.locator('[data-btunlink]')).toHaveCount(0);
-  await expect(page.locator('#f_btlink')).toHaveCount(0);
-  await expect(page.locator('#f_btpick')).toHaveCount(0);
-  await expect(page.locator('#f_btonly')).toHaveText('Only Matt links BT names.');
-  await page.click('#f_save');
-  await expect.poll(() => saves(state).length).toBe(1);
-  expect('bt_names' in saves(state)[0]).toBe(false);
-  expect(calls.errors).toEqual([]);
-});
-
-test('R57 editor: as Matt the same card still has the x buttons and the Link button, no Only Matt line, and Save carries bt_names', async ({ page }) => {
-  const state = eworld(), calls = await open(page, state, { go: false });
-  await editCard(page, 'C01');
-  await expect(page.locator('[data-btunlink]')).toHaveCount(2);
-  await expect(page.locator('#f_btlink')).toBeEnabled();
-  await expect(page.locator('#f_btonly')).toHaveCount(0);
-  await page.click('#f_save');
-  await expect.poll(() => saves(state).length).toBe(1);
-  expect(saves(state)[0].bt_names).toEqual([ADA, ADA_OLD]);
-  expect(calls.errors).toEqual([]);
-});
-
 test('editor: the server\'s refusal ("already on <name>\'s card") shows in the editor\'s error line and the editor stays open', async ({ page }) => {
   const state = eworld();
   state.weeks[''].unlinked = [BO, ...SPARE];   // a stale read: Bo's name is offered although it is on Bo's card

@@ -29,6 +29,10 @@ function setup(who) {
 async function settle() { for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r)); }
 // A tap on the element `sel` (with its data-* values) inside main.
 const tap = (sel, dataset) => el.onclick({ target: { closest: (s) => (s === sel ? { dataset: dataset || {} } : null) } });
+// F2: Yes / No ignore a tap for 400 ms after a statement is drawn; the test's clock steps past that, as a person reading would.
+const realNow = Date.now; let skew = 0;
+Date.now = () => realNow() + skew;
+const read = () => { skew += 450; };
 // Timers held, not run: the test fires the 300 ms flush itself.
 function timers() {
   const real = { set: global.setTimeout, clear: global.clearTimeout }, armed = [];
@@ -45,6 +49,7 @@ test('I1: storage full: the tapped answer is still sent, and the line shows unti
     assert.equal(UI.state().loaded, true);
     tap('[data-trl]', { trq: 'sc', trl: '1' });          // Shovel Command L1: statement 1 first, try 1 (nothing answered yet)
     assert.equal(UI.state().view.n, 1);
+    read();
     tap('#tq_yes');
     assert.equal(UI.state().pending, 1, 'the answer waits (in memory: the storage refused it)');
     assert.ok(el.innerHTML.includes(LINE), 'the quiz screen says the storage is full');
@@ -52,9 +57,12 @@ test('I1: storage full: the tapped answer is still sent, and the line shows unti
     assert.ok(flush, 'the 300 ms flush is armed');
     flush.f(); await settle();
     assert.deepEqual(ctx.calls.map((c) => c.action), ['trainAnswers']);
-    assert.deepEqual(ctx.calls[0].body, { answers: [{ quiz: 'sc', level: 1, num: 1, said: true, try: 1 }] });
+    const sent = ctx.calls[0].body.answers;   // F1p: the tap time rides with the answer
+    assert.equal(typeof sent[0].tapped_at, 'number');
+    assert.deepEqual(ctx.calls[0].body, { answers: [{ quiz: 'sc', level: 1, num: 1, said: true, try: 1, tapped_at: sent[0].tapped_at }] });
     assert.equal(UI.state().pending, 0);
     assert.equal(status.textContent, '', 'saved: the line is gone');
+    read();
     tap('#tq_next');                                      // the next statement's screen: no line either
     assert.ok(!el.innerHTML.includes(LINE));
   } finally { t.restore(); }
@@ -68,6 +76,7 @@ test('I1: no signal and storage full: the storage line is the one shown (closing
   try {
     UI.render(ctx); await settle();
     tap('[data-trl]', { trq: 'sc', trl: '1' });
+    read();
     tap('#tq_yes');
     t.armed.filter((a) => a.ms === 300).pop().f(); await settle();
     assert.equal(ctx.calls.length, 1);

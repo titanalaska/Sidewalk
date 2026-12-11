@@ -35,7 +35,7 @@ function finished(crew, quiz, level) { return listOf(quiz, level).map((s) => ans
 
 async function open(page, w, token, o = {}) {
   await page.setViewportSize({ width: o.width || 375, height: o.height || 700 });
-  if (o.clock) await page.clock.install({ time: new Date(CLOCK) });
+  if (o.clock) await page.clock.install({ time: new Date(o.clockAt || CLOCK) });
   const fake = snowFake(w);
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -79,14 +79,21 @@ async function toTraining(page) {
 const level = (page, quiz, n) => page.locator('[data-trq="' + quiz + '"][data-trl="' + n + '"]');
 const speech = (page) => page.evaluate(() => window.__speech);
 const outbox = (page) => page.evaluate((k) => JSON.parse(localStorage.getItem(k) || '[]'), OUTBOX);
-const yesNo = (page, yes) => page.click(yes ? '#tq_yes' : '#tq_no');
+// F2: Yes / No and Next ignore a tap for 400 ms after the screen they sit on was drawn, so a helper waits that out before it taps.
+// On a paused page clock only the DATE moves (setSystemTime fires no timer), so the flush and retry timers stay where a test put them.
+const GUARD = 450;
+async function settle(page) {
+  if (page.__t) { page.__t += GUARD; await page.clock.setSystemTime(new Date(page.__t)); } else await page.waitForTimeout(GUARD);
+}
+async function yesNo(page, yes) { await settle(page); await page.click(yes ? '#tq_yes' : '#tq_no'); }
+async function nextTap(page) { await settle(page); await page.click('#tq_next'); }
 
 // Answers the statements of a level from the first one on screen, `says(s)` giving each tap, then Next after each.
 async function play(page, quiz, lv, says, from = 1) {
   for (const s of listOf(quiz, lv)) {
     if (s.n < from) continue;
     await yesNo(page, says(s));
-    await page.click('#tq_next');
+    await nextTap(page);
   }
 }
 const right = (s) => s.yes;
@@ -193,9 +200,9 @@ test('"Saving N answers…" is drawn from what the outbox holds: 3 taps while th
   await level(page, 'snowblower', 1).click();
   await yesNo(page, true);   // flushed 300 ms later and held 2.5 s by the fake; the answer is on screen now
   await expect(page.locator('#tr_status')).toHaveText('Saving 1 answer…');
-  await page.click('#tq_next');
+  await nextTap(page);
   await page.waitForTimeout(500);   // the first call is out; its answer is still in the outbox
-  await yesNo(page, false); await page.click('#tq_next');
+  await yesNo(page, false); await nextTap(page);
   await yesNo(page, true);
   await expect(page.locator('#tr_status')).toHaveText('Saving 3 answers…');   // the in-flight answer still counts: read from pending()
   await expect.poll(() => w.received.length, { timeout: 15000 }).toBe(3);
@@ -207,7 +214,7 @@ test("leaving mid-quiz at 5 and reopening starts at 6; the phone's Back leaves t
   await open(page, w, 'tok-abel');
   await level(page, 'buttons', 1).click();
   const first5 = listOf('buttons', 1).slice(0, 5);
-  for (const s of first5) { await yesNo(page, s.yes); if (s.n < 5) await page.click('#tq_next'); }   // the 5th is answered and its feedback shows, Next not tapped
+  for (const s of first5) { await yesNo(page, s.yes); if (s.n < 5) await nextTap(page); }   // the 5th is answered and its feedback shows, Next not tapped
   await page.click('#tq_back');
   await expect(page.locator('.tr-quiz')).toHaveCount(13);
   await expect(level(page, 'buttons', 1)).toHaveText('L1 Continue');
@@ -272,7 +279,7 @@ test('speech: an answer is spoken ("Right", or the answer and its fix) and the p
   const s2 = listOf('snowblower', 1)[1];
   await open(page, world(), 'tok-abel');
   await level(page, 'snowblower', 1).click();
-  await yesNo(page, true); await page.click('#tq_next');   // #1 is Y: right
+  await yesNo(page, true); await nextTap(page);   // #1 is Y: right
   expect((await speech(page)).filter((x) => x.op === 'speak').map((x) => x.text)).toEqual(['Right']);
   await yesNo(page, true);                                  // #2 is N: wrong
   const said = (await speech(page)).filter((x) => x.op === 'speak').map((x) => x.text);
@@ -312,6 +319,7 @@ test('offline: the quiz finishes with no signal; "No signal…" shows; when the 
   const w = world(); w.networkAnswers = 2;
   await open(page, w, 'tok-abel', { clock: true });
   await page.clock.pauseAt(new Date('2026-12-12T10:00:30-09:00'));   // the page's clock stands still: a slow machine cannot let a retry fire early
+  page.__t = Date.parse('2026-12-12T10:00:30-09:00');
   await level(page, 'snowblower', 1).click();
   await play(page, 'snowblower', 1, right);
   await expect(page.locator('.tq-score')).toHaveText('✓ 4 of 4');
@@ -424,7 +432,7 @@ test('Sign-out clears only the read copy; a second person on the phone never sen
   const w = world(); w.networkAnswers = 99;
   await open(page, w, 'tok-abel');
   await level(page, 'buttons', 1).click();
-  for (const s of listOf('buttons', 1).slice(0, 3)) { await yesNo(page, s.yes); await page.click('#tq_next'); }
+  for (const s of listOf('buttons', 1).slice(0, 3)) { await yesNo(page, s.yes); await nextTap(page); }
   await expect.poll(() => w.answerCalls).toBeGreaterThanOrEqual(1);
   await expect(page.locator('#tr_status')).toHaveText("No signal: they will be saved when it's back.");
   expect((await outbox(page)).length).toBe(3);
@@ -481,15 +489,90 @@ test('Spanish: the outbox line, the end and the answers read in Spanish', async 
   await yesNo(page, true);   // #1 is Y: right
   await expect(page.locator('.tq-fb')).toHaveText('Correcto');
   await expect(page.locator('#tr_status')).toHaveText('Guardando 1 respuesta…');
-  await page.click('#tq_next');
+  await nextTap(page);
   await yesNo(page, true);   // #2 is N: wrong
   await expect(page.locator('.tq-fb b')).toHaveText('La respuesta es No');
   await expect(page.locator('#tq_next')).toHaveText('Siguiente');
-  await page.click('#tq_next');
-  await yesNo(page, true); await page.click('#tq_next');
-  await yesNo(page, true); await page.click('#tq_next');
+  await nextTap(page);
+  await yesNo(page, true); await nextTap(page);
+  await yesNo(page, true); await nextTap(page);
   await expect(page.locator('.tq-score')).toHaveText('✓ 2 de 4');
   await page.click('#tq_answers');
   await expect(page.locator('[data-trs="2"] .tq-youl').first()).toHaveText('Tú dijiste Sí');
   await expect(page.locator('#tq_answers, #tq_endback')).toHaveText('Atrás');
+});
+
+// ---------- review fixes F1p, F2, F3 (12/10/26) ----------
+
+test('F1p: answers tapped offline on 12/10 reach the server on 12/12 each with its own tap time, and are filed under 12/10', async ({ page }) => {
+  // The phone is offline from 12/10 6:30 PM (Anchorage). Two answers are tapped, the person goes to the Storm tab, and two days later the page
+  // clock reads 12/12 9:00 AM and Training opens. The fake files each answer by CrewTraining.filedAt (a tap time inside the last 14 days
+  // stands) and writes got_at as its own arrival time; a fake that dated by arrival would put every row on 12/12.
+  const w = world(); w.networkAnswers = 1000;
+  await open(page, w, 'tok-abel', { clock: true, clockAt: '2026-12-10T18:30:00-09:00' });
+  await page.clock.pauseAt(new Date('2026-12-10T18:30:30-09:00'));
+  page.__t = Date.parse('2026-12-10T18:30:30-09:00');
+  await level(page, 'snowblower', 1).click();
+  await yesNo(page, true); await nextTap(page);
+  await yesNo(page, false);
+  const held = await outbox(page);
+  expect(held.length).toBe(2);
+  expect(held.every((e) => typeof e.tapped_at === 'number' && e.tapped_at > Date.parse('2026-12-10T18:30:30-09:00') && e.tapped_at < Date.parse('2026-12-10T18:32:00-09:00'))).toBe(true);
+  expect(held[1].tapped_at).toBeGreaterThan(held[0].tapped_at);
+  await page.click('#tabs [data-tab="storm"]');
+  w.networkAnswers = 0;
+  page.__t = Date.parse('2026-12-12T09:00:00-09:00');
+  await page.clock.setSystemTime(new Date(page.__t));
+  await toTraining(page);
+  await expect.poll(() => w.received.length).toBe(2);
+  expect(w.received.map((r) => r.tapped_at)).toEqual(held.map((e) => e.tapped_at));
+  expect(w.received.every((r) => r.at.startsWith('2026-12-10T18:3'))).toBe(true);   // filed under the tap, not the arrival
+  expect(w.rows.filter((r) => r.kind === 'answer').every((r) => r.at.startsWith('2026-12-10') && r.got_at.startsWith('2026-12-12'))).toBe(true);
+  expect(await outbox(page)).toEqual([]);
+});
+
+test('F2: a quick second tap never answers a statement nobody has read, and a quick Next never skips the result', async ({ page }) => {
+  const w = world();
+  await open(page, w, 'tok-abel', { clock: true });
+  await page.clock.pauseAt(new Date('2026-12-12T10:00:30-09:00'));   // Date.now stands still: "at once" is 0 ms
+  page.__t = Date.parse('2026-12-12T10:00:30-09:00');
+  await level(page, 'snowblower', 1).click();
+  await yesNo(page, true);   // #1 answered
+  expect((await outbox(page)).length).toBe(1);
+  await page.click('#tq_next');   // at once: the result stays
+  await expect(page.locator('.tq-fb')).toHaveCount(1);
+  await expect(page.locator('.tq-pos')).toHaveText('1 of 4');
+  await settle(page);
+  await page.click('#tq_next');   // 450 ms later: on to #2
+  await expect(page.locator('.tq-pos')).toHaveText('2 of 4');
+  await page.click('#tq_yes');    // at once: statement #2 is not answered
+  await expect(page.locator('#tq_yes')).toHaveCount(1);
+  await expect(page.locator('.tq-fb')).toHaveCount(0);
+  expect((await outbox(page)).length).toBe(1);
+  await settle(page);
+  await page.click('#tq_yes');
+  await expect(page.locator('.tq-fb')).toHaveCount(1);
+  expect((await outbox(page)).length).toBe(2);
+});
+
+test('F3: the header EN / ES switch redraws the quiz list and a statement at once, and speaks nothing', async ({ page }) => {
+  const w = world();
+  await open(page, w, 'tok-abel');
+  const q = bank.QUIZZES.find((x) => x.id === 'snowblower');
+  const s = listOf('snowblower', 1)[0];
+  await expect(page.locator('[data-trquiz="snowblower"] .tr-qname')).toHaveText(q.en);
+  await page.click('#langWrap [data-lang="es"]');
+  await expect(page.locator('[data-trquiz="snowblower"] .tr-qname')).toHaveText(q.es);
+  await page.click('#langWrap [data-lang="en"]');
+  await expect(page.locator('[data-trquiz="snowblower"] .tr-qname')).toHaveText(q.en);
+  await level(page, 'snowblower', 1).click();
+  await expect(page.locator('.tq-big')).toHaveText(s.en);
+  const before = (await speech(page)).length;
+  await page.click('#langWrap [data-lang="es"]');
+  await expect(page.locator('.tq-big')).toHaveText(s.es);
+  await expect(page.locator('.tq-small')).toHaveText(s.en);
+  await page.click('#langWrap [data-lang="en"]');
+  await expect(page.locator('.tq-big')).toHaveText(s.en);
+  await expect(page.locator('.tq-small')).toHaveText(s.es);
+  expect((await speech(page)).length).toBe(before);   // a redraw never speaks
 });

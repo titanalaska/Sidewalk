@@ -55,6 +55,10 @@ function world(o = {}) {
 
 function stamp(state) { state.seq++; return state.seq; }
 const atNow = () => '2026-12-12T09:40:00-09:00';
+// The fake's server clock stands at atNow(). F1: an answer is filed under its tap time when CrewTraining.filedAt finds it believable
+// (a dating-by-arrival fake would hide the bug); every answer row also says when it arrived (got_at), as the server does.
+const NOW_MS = Date.parse('2026-12-12T09:40:00-09:00');
+const isoAK = (ms) => new Date(ms - 9 * 3600 * 1000).toISOString().slice(0, 19) + '-09:00';
 const bad = (reason, v) => ({ ok: false, code: 'invalid', reason, ...v });
 
 function snowFake(state) {
@@ -100,11 +104,11 @@ function snowFake(state) {
         if (typeof it.num !== 'number' || !q.levels[it.level].some((s) => s.n === it.num)) return bad('Unknown statement', v);
         if (typeof it.said !== 'boolean') return bad('Said must be yes or no', v);
         if (typeof it.try !== 'number' || it.try !== Math.floor(it.try) || it.try < 1 || it.try > 50) return bad('Try must be a whole number from 1 to 50', v);
-        recs.push({ kind: 'answer', crew_id: me.crew_id, quiz: it.quiz, level: it.level, num: it.num, said: it.said, try: it.try, at: atNow() });
+        recs.push({ kind: 'answer', crew_id: me.crew_id, quiz: it.quiz, level: it.level, num: it.num, said: it.said, try: it.try, at: isoAK(CrewTraining.filedAt(it.tapped_at, NOW_MS)), got_at: atNow() });
       }
-      recs.forEach((r) => {
+      recs.forEach((r, i) => {
         state.rows.push({ id: 'TR-' + stamp(state), seq: state.seq, ...r });
-        state.received.push({ who: me.crew_id, quiz: r.quiz, level: r.level, num: r.num, said: r.said, try: r.try });
+        state.received.push({ who: me.crew_id, quiz: r.quiz, level: r.level, num: r.num, said: r.said, try: r.try, tapped_at: items[i].tapped_at, at: r.at });
       });
       return { ok: true, written: recs.length, ...v };
     }

@@ -236,3 +236,29 @@ test('outbox I1: a storage that fills up: the stored answers first, then the one
   assert.deepEqual(box.pending('C1'), []);
   assert.equal(store.m['snow-train-outbox'], '[]');
 });
+
+// F1p (review 12/10/26): the tap time rides with each answer, so a phone that was offline for a day files its answers under the day
+// they were tapped. The tap time is not part of an answer's identity (the duplicate check ignores it).
+test('outbox F1p: an added entry keeps tapped_at and the sent item carries it; an entry without one sends none', async () => {
+  const box = Outbox.make(mem());
+  box.add(ans(1, 'C1', { tapped_at: 1765416600000 }));
+  box.add(ans(2));
+  box.add(ans(3, 'C1', { tapped_at: 'yesterday' }));   // not a number: dropped, never sent
+  assert.equal(box.pending('C1')[0].tapped_at, 1765416600000);
+  assert.equal('tapped_at' in box.pending('C1')[1], false);
+  assert.equal('tapped_at' in box.pending('C1')[2], false);
+  const call = recorder([{ ok: true }]);
+  await box.flush(call, 'C1');
+  assert.deepEqual(call.calls[0].body.answers, [
+    { quiz: 'sc', level: 1, num: 1, said: true, try: 1, tapped_at: 1765416600000 },
+    { quiz: 'sc', level: 1, num: 2, said: true, try: 1 },
+    { quiz: 'sc', level: 1, num: 3, said: true, try: 1 },
+  ]);
+});
+test('outbox F1p: the same answer tapped at another time is still a duplicate in memory', () => {
+  const full = { getItem: () => null, setItem: () => { throw new Error('full'); }, removeItem() {} };
+  const box = Outbox.make(full);
+  box.add(ans(1, 'C1', { tapped_at: 1000 }));
+  box.add(ans(1, 'C1', { tapped_at: 2000 }));
+  assert.equal(box.pending('C1').length, 1);
+});

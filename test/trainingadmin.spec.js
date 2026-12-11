@@ -529,3 +529,14 @@ test('I4: typing in Search crew builds no model, no day list and no check-off ma
   await page.fill('#ta_search', 'a'); await page.fill('#ta_search', '');
   expect(await built()).toEqual(after);
 });
+
+test('F3: the header EN / ES switch redraws a check-off chip on the trainers\' screen at once', async ({ page }) => {
+  const w = world({ rows: fixtureRows() });
+  await open(page, w, 'tok-matt');
+  const here = bank.CHECKOFFS.find((c) => c.id === 'here');
+  await expect(chip(page, 'C01', 'here')).toContainText(here.en);
+  await page.click('#langWrap [data-lang="es"]');
+  await expect(chip(page, 'C01', 'here')).toContainText(here.es);
+  await page.click('#langWrap [data-lang="en"]');
+  await expect(chip(page, 'C01', 'here')).toContainText(here.en);
+});

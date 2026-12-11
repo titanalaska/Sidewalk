@@ -7,8 +7,8 @@
 //
 // The world, worked on paper (made-up names only). This week = Sun 12/6 - Sat 12/12 2026 (12/6/2026 is a Sunday); read Tue 12/8 4:03 PM.
 //   C01 Ada Quill   H2B, 600 min  = 10 h        (600 / 60 = 10)
-//   C02 Bo Marlow   H2B, 1900 min = 31.7 h      (1900 / 60 = 31.67 -> 31.7), under 32 h = 1920 min
-//   C03 Cy Teller   not H2B, 2500 min = 41.7 h  (2500 / 60 = 41.67 -> 41.7), 40+ (>= 2400), on the clock since 12/8 3:00 PM
+//   C02 Bo Marlow   H2B, 1900 min = 31.6 h      (1900 / 6 = 316.67 tenths, CUT DOWN -> 316 -> 31.6), under 32 h = 1920 min
+//   C03 Cy Teller   not H2B, 2500 min = 41.6 h  (2500 / 6 = 416.67 tenths, cut down -> 416 -> 41.6), 40+ (>= 2400), on the clock since 12/8 3:00 PM
 //   C04 Di Foster   H2B, 2000 min = 33.3 h      (2000 / 60 = 33.33), not under (>= 1920)
 //   C05 Eli Nash    no BT match: a card with no hours
 //   unlinked (BT names with no card): "H2B - Test Only Person" (never drawn, never kept)
@@ -53,9 +53,9 @@ const lastWeek = () => ({
 // The season view (Task 13). Task 12's season world, "now" Tue 12/22/2026: finished weeks Sun 11/29, 12/6, 12/13 (3; 12/13 + 6 = Sat 12/19),
 // read Mon 12/21 6:00 AM, one week read early. Averages worked on paper (minutes / weeks, then / 6 for tenths of an hour):
 //   Cris Crew  H2B      4800 / 3 weeks = 1600 min = 26.7 h; under 32 in 2 weeks; season 4800 / 6 = 800 -> 80 h
-//   Lee Lead   not H2B  6400 / 3 = 2133.3 min = 35.6 h; season 1066.7 -> 106.7 h
+//   Lee Lead   not H2B  6400 / 3 = 2133.3 min = 35.6 h; season 6400 / 6 = 1066.67 tenths, cut down -> 1066 -> 106.6 h (the average keeps the nearest tenth: 2133.3 / 6 = 355.56 -> 356)
 //   Pat Plain  not H2B   600 / 1 =  600 min = 10 h;     season 10 h
-//   Una Tied   H2B      1000 / 1 = 1000 min = 16.7 h; under 32 in 1 week ("of 1 week"); season 16.7 h
+//   Una Tied   H2B      1000 / 1 = 1000 min = 16.7 h; under 32 in 1 week ("of 1 week"); season 1000 / 6 = 166.67 -> 166 -> 16.6 h (the average 166.67 -> 167 = 16.7 h)
 //   Eli Nash   no BT match: the fold
 // Groups, lowest average first: H2B = Una (1000), Cris (1600); everyone else = Pat (600), Lee (2133).
 const SP = (id, name, minutes, weeks, o = {}) => ({ crew_id: id, name, linked: true, h2b: false, minutes, weeks, under32: null, ...o });
@@ -198,9 +198,9 @@ test('a made-up week: the head line, the label, the groups in order, each row\'s
   await expect(row('C01')).toContainText('Ada Quill');
   await expect(row('C01')).toContainText('H2B');
   await expect(row('C01')).toContainText('10.0 h');
-  await expect(row('C02')).toContainText('31.7 h');
+  await expect(row('C02')).toContainText('31.6 h');
   await expect(row('C04')).toContainText('33.3 h');
-  await expect(row('C03')).toContainText('41.7 h');
+  await expect(row('C03')).toContainText('41.6 h');
   await expect(row('C03')).toContainText('40+');
   await expect(row('C03')).toContainText('on the clock');
   await expect(row('C03')).not.toContainText('H2B');
@@ -433,12 +433,12 @@ test('Spanish: the switch, the lines and the buttons read in Spanish; names stay
 // The Board: five unassigned people C01-C05 (the hours world's names), two empty routes R1 "Night 1" and R2 "Night 2", no moves. pickGroups puts
 // them all under "New: never on a route", A-Z: Ada, Bo, Cy, Di, Eli. The hours order (fewest minutes first) would be Ada 600, Bo 1900, Di 2000, Cy 2500,
 // so Cy and Di would swap: a list that stayed A-Z was not re-sorted by hours. The lines (addLine, worked on paper, minutes / 6 = tenths of an hour):
-//   Ada "H2B · 10 h" (600/6 = 100 -> 10)   Bo "H2B · 31.7 h" (1900/6 = 316.7 -> 317)   Cy "41.7 h · 40+" (2500/6 = 416.7 -> 417, not H2B, >= 2400)
+//   Ada "H2B · 10 h" (600/6 = 100 -> 10)   Bo "H2B · 31.6 h" (1900/6 = 316.7 -> cut down 316)   Cy "41.6 h · 40+" (2500/6 = 416.7 -> cut down 416, not H2B, >= 2400)
 //   Di "H2B · 33.3 h" (2000/6 = 333.3)     Eli: no BT match -> no span text at all.
 // The as-of line: read_at 12/8 16:03 = Tue 4:03 PM -> "BT hours as of Tue 4:03 PM".
 const PNAMES = { C01: 'Ada Quill', C02: 'Bo Marlow', C03: 'Cy Teller', C04: 'Di Foster', C05: 'Eli Nash' };
 const AZ = ['C01', 'C02', 'C03', 'C04', 'C05'];
-const LINES = { C01: 'H2B · 10.0 h', C02: 'H2B · 31.7 h', C03: '41.7 h · 40+', C04: 'H2B · 33.3 h', C05: '' };
+const LINES = { C01: 'H2B · 10.0 h', C02: 'H2B · 31.6 h', C03: '41.6 h · 40+', C04: 'H2B · 33.3 h', C05: '' };
 const pworld = () => ({ ...world(),
   crew: AZ.map((id) => ({ id, name: PNAMES[id], rev: 1, pending: false, archived: false, on_call: true })),
   routes: [1, 2].map((n) => ({ id: 'R' + n, name: 'Night ' + n, rev: 1, site_ids: [] })), moves: [] });
@@ -463,8 +463,8 @@ test('Add people: the list draws at once with no numbers while the read is held,
   await page.check('#ppl_list [data-person="C01"] input');
   await page.click('#ppl_list [data-person="C01"] [data-leadpick]');
   release();
-  await expect(page.locator('#ppl_list [data-person="C03"] .ppl-hours')).toHaveText('41.7 h · 40+');
-  expect(await pplHours(page)).toEqual(['H2B · 10.0 h', 'H2B · 31.7 h', '41.7 h · 40+', 'H2B · 33.3 h', null]);
+  await expect(page.locator('#ppl_list [data-person="C03"] .ppl-hours')).toHaveText('41.6 h · 40+');
+  expect(await pplHours(page)).toEqual(['H2B · 10.0 h', 'H2B · 31.6 h', '41.6 h · 40+', 'H2B · 33.3 h', null]);
   expect(await pplIds(page)).toEqual(AZ);   // numbers never reorder the list
   await expect(page.locator('#ppl_hoursline')).toHaveText('BT hours as of Tue 4:03 PM');
   await expect(page.locator('#ppl_hoursline')).not.toHaveClass(/amber/);
@@ -565,7 +565,7 @@ test('Add people: one read serves a second route within 5 minutes (nothing asked
   await page.clock.fastForward(299 * 1000);       // 4 min 59 s: still the same read
   await page.click('[data-addpeople="R2"]');
   expect(await page.locator('#ppl_list [data-person]').evaluateAll((els) => els.length)).toBe(5);
-  expect(await pplHours(page)).toEqual(['H2B · 10.0 h', 'H2B · 31.7 h', '41.7 h · 40+', 'H2B · 33.3 h', null]);   // drawn with the list, no wait
+  expect(await pplHours(page)).toEqual(['H2B · 10.0 h', 'H2B · 31.6 h', '41.6 h · 40+', 'H2B · 33.3 h', null]);   // drawn with the list, no wait
   await expect(page.locator('#ppl_hoursline')).toHaveText('BT hours as of Tue 4:03 PM');
   expect(asks(calls).length).toBe(1);
   await page.click('#ppl_back');
@@ -598,17 +598,17 @@ test('Add people: signing out drops the read: after signing in again the same Ad
   await expect.poll(() => asks(calls).length).toBe(2);
 });
 
-test('Add people at 320 px: a long name with "H2B · 31.7 h · 40+" has no sideways scroll, the hours never wrap, light and dark', async ({ page, browser }) => {
+test('Add people at 320 px: a long name with "H2B · 41.6 h · 40+" has no sideways scroll, the hours never wrap, light and dark', async ({ page, browser }) => {
   for (const dark of [false, true]) {
     const p = dark ? await (await browser.newContext()).newPage() : page;
     const state = pworld();
     state.crew[1].name = 'Bartholomew Featherstonehaugh-Marlowe';   // a long single-word-ish name
     state.weeks[''].people[4].name = state.crew[1].name;
-    state.weeks[''].people[4].minutes = 2500;                       // Bo: H2B and 40+ -> "H2B · 41.7 h · 40+" (the widest line)
+    state.weeks[''].people[4].minutes = 2500;                       // Bo: H2B and 40+ -> "H2B · 41.6 h · 40+" (2500 / 6 = 416.7, cut down 416; the widest line)
     await open(p, state, { go: false, width: 320, dark });
     await toBoard(p);
     await openPpl(p, 'R1');
-    await expect(p.locator('#ppl_list [data-person="C02"] .ppl-hours')).toHaveText('H2B · 41.7 h · 40+');
+    await expect(p.locator('#ppl_list [data-person="C02"] .ppl-hours')).toHaveText('H2B · 41.6 h · 40+');
     const m = await p.evaluate(() => {
       const row = document.querySelector('#ppl_list [data-person="C02"]'), h = row.querySelector('.ppl-hours'), sc = document.getElementById('ppl_scroll');
       const rr = row.getBoundingClientRect(), hr = h.getBoundingClientRect();
@@ -661,8 +661,8 @@ test('Add people in Spanish: the as-of line reads Spanish, the numbers and the n
   await toBoard(page);
   await openPpl(page, 'R1');
   await expect(page.locator('#ppl_hoursline')).toHaveText('Horas de BT al mar a las 4:03 PM');
-  await expect(page.locator('#ppl_list [data-person="C02"] .ppl-hours')).toHaveText('H2B · 31.7 h');
-  await expect(page.locator('#ppl_list [data-person="C02"] .grp-name')).toHaveText('Bo MarlowH2B · 31.7 h');   // F3: the name, then the hours as its second line
+  await expect(page.locator('#ppl_list [data-person="C02"] .ppl-hours')).toHaveText('H2B · 31.6 h');
+  await expect(page.locator('#ppl_list [data-person="C02"] .grp-name')).toHaveText('Bo MarlowH2B · 31.6 h');   // F3: the name, then the hours as its second line
 });
 
 // ---------------------------------------------------------------------------------------------------------------------------------
@@ -1016,7 +1016,7 @@ test('Season: the button opens the season view, the fake saw getSeasonHours, the
   await expect(row('C03')).toContainText('season 80.0 h');
   await expect(row('C08')).toContainText('under 32: 1 of 1 week');
   await expect(row('C02')).toContainText('avg 35.6 h');
-  await expect(row('C02')).toContainText('season 106.7 h');
+  await expect(row('C02')).toContainText('season 106.6 h');
   await expect(row('C02')).not.toContainText('under 32');
   await expect(row('C07')).toContainText('avg 10.0 h');
   const fold = page.locator('details[data-hgrp="unlinked"]');

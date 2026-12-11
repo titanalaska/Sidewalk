@@ -9,16 +9,17 @@ const P = (o) => Object.assign({ crew_id: 'C01', name: 'Casey Lyman', linked: tr
 const reply = (o) => Object.assign({ ok: true, week: '2026-12-06', week_end: '2026-12-12', read_at: '2026-12-08T16:03', stale: false, signin_ends: null, people: [], unlinked: [] }, o);
 const names = (a) => a.map((p) => p.name);
 
-test('hoursText: 869 min = 14.48 h, rounds to tenths = 14.5 h; always one decimal: 0.0, 1.0, 40.0', () => {
-  // 869 / 6 = 144.83 -> round 145 -> 14.5
-  assert.equal(H.hoursText(869), '14.5 h');
+test('hoursText: 869 min = 14.48 h, CUT DOWN to the tenth = 14.4 h (never rounded up); always one decimal: 0.0, 1.0, 40.0', () => {
+  // 869 / 6 = 144.83 -> floor 144 -> 14.4 (the rounded rule read 14.5)
+  assert.equal(H.hoursText(869), '14.4 h');
   assert.equal(H.hoursText(0), '0.0 h');        // 0 / 6 = 0 -> 0 -> "0.0"
   assert.equal(H.hoursText(60), '1.0 h');       // 10 -> 1 -> "1.0"
   assert.equal(H.hoursText(1320), '22.0 h');    // 1320 / 6 = 220 -> 22 -> "22.0" (the design's own example)
   assert.equal(H.hoursText(2400), '40.0 h');    // 400 -> 40 -> "40.0"
-  assert.equal(H.hoursText(1919), '32.0 h');    // 319.83 -> 320 -> 32 -> "32.0"
+  assert.equal(H.hoursText(1919), '31.9 h');    // 319.83 -> floor 319 -> 31.9: one minute short of the 32 h line never reads 32.0
   assert.equal(H.hoursText(2), '0.0 h');        // 0.33 -> 0
-  assert.equal(H.hoursText(3), '0.1 h');        // 0.5 -> 1 (Math.round) -> 0.1
+  assert.equal(H.hoursText(3), '0.0 h');        // 0.5 -> floor 0 -> 0.0 (the rounded rule read 0.1)
+  assert.equal(H.hoursText(6), '0.1 h');        // 1 -> 0.1
 });
 
 test('groups: 1919 is under, 1920 is not; a non-H2B at 1000 and an unlinked card are not under', () => {
@@ -91,7 +92,7 @@ test('rowHtml: 40+ at 2400, not at 2399; H2B tag; on the clock; marks at 32 and 
   assert.match(H.rowHtml(P({ minutes: 2400 }), 2880, esc), /40\+/);
   const h = H.rowHtml(P({ minutes: 869 }), 2880, esc);
   assert.match(h, />H2B</);
-  assert.match(h, />14\.5 h</);
+  assert.match(h, />14\.4 h</);   // 869 / 6 = 144.83 -> floor 144
   assert.doesNotMatch(h, /on the clock/);
   assert.match(H.rowHtml(P({ on_clock_since: '2026-12-08T15:00' }), 2880, esc), />on the clock</);
   assert.doesNotMatch(H.rowHtml(P({ h2b: false }), 2880, esc), />H2B</);
@@ -112,10 +113,10 @@ test('rowHtml: the name is in a data-no-es span, escaped, and nowhere else', () 
 });
 
 test('addLine: H2B, hours and 40+ for a linked person; empty when not linked', () => {
-  assert.equal(H.addLine(P({ minutes: 869 })), 'H2B · 14.5 h');
+  assert.equal(H.addLine(P({ minutes: 869 })), 'H2B · 14.4 h');   // 869 / 6 = 144.83 -> floor 144
   assert.equal(H.addLine(P({ minutes: 2400 })), 'H2B · 40.0 h · 40+');
-  assert.equal(H.addLine(P({ minutes: 2399, h2b: false })), '40.0 h');   // 399.83 -> 400 -> 40.0 h, but under 2400 min: no 40+
-  assert.equal(H.addLine(P({ minutes: 2399 })), 'H2B · 40.0 h');
+  assert.equal(H.addLine(P({ minutes: 2399, h2b: false })), '39.9 h');   // 399.83 -> floor 399 -> 39.9 h, under 2400 min: no 40+ (it no longer reads 40.0)
+  assert.equal(H.addLine(P({ minutes: 2399 })), 'H2B · 39.9 h');
   assert.equal(H.addLine(P({ linked: false, minutes: 900 })), '');
 });
 
@@ -152,7 +153,7 @@ test('asOfLine: Spanish (tú draft), the weekday and time kept', () => {
 // Task 12's season world (made-up names), "now" Tue 12/22/2026: finished weeks Sun 11/29, 12/6, 12/13 (3 weeks, 12/13 + 6 = Sat 12/19);
 // one week was last read before it ended (early 1); read_at 12/21 6:00 AM (12/21/2026 is a Monday: 12/6 is a Sunday, +15 days).
 //   Cris Crew  H2B      4800 min over 3 weeks, under 32 in 2 of them: avg 4800 / 3 = 1600 min = 26.7 h (1600 / 6 = 266.7 -> 267); season 4800 / 6 = 800 -> 80 h
-//   Lee Lead   not H2B  6400 min over 3 weeks: avg 6400 / 3 = 2133.3 min = 35.6 h (2133.3 / 6 = 355.6 -> 356); season 6400 / 6 = 1066.7 -> 1067 = 106.7 h
+//   Lee Lead   not H2B  6400 min over 3 weeks: avg 6400 / 3 = 2133.3 min = 35.6 h (2133.3 / 6 = 355.6 -> 356); season 6400 / 6 = 1066.7 -> floor 1066 = 106.6 h (the season total is cut down; the AVERAGE keeps the nearest tenth)
 //   Pat Plain  not H2B   600 min over 1 week:  avg 600 min = 10 h
 const SP = (o) => Object.assign({ crew_id: 'C1', name: 'Cris Crew', linked: true, h2b: false, minutes: 0, weeks: 3, under32: null }, o);
 const CRIS = SP({ crew_id: 'C03', name: 'Cris Crew', h2b: true, minutes: 4800, weeks: 3, under32: 2 });
@@ -185,7 +186,7 @@ test('seasonRowHtml: Cris reads avg 26.7 h, under 32: 2 of 3 weeks, season 80 h;
   assert.match(c, />season 80\.0 h</);
   const l = H.seasonRowHtml(LEE, esc);
   assert.match(l, />avg 35\.6 h</);
-  assert.match(l, />season 106\.7 h</);
+  assert.match(l, />season 106\.6 h</);   // 6400 / 6 = 1066.67 -> floor 1066; avg 35.6 stays rounded (355.56 -> 356)
   assert.doesNotMatch(l, /under 32/);
   assert.doesNotMatch(l, />H2B</);
 });
@@ -232,4 +233,21 @@ test('SCOPE_LINE: the Hours page says it counts open jobs only (Matt 12/10/26), 
   assert.equal(H.SCOPE_LINE, 'Counts BuilderTrend shifts on open jobs only.');
   const t = require('../lib/es.js').translateString;
   assert.equal(t(H.SCOPE_LINE), 'Cuenta solo los turnos de BuilderTrend en trabajos abiertos.');
+});
+
+// Review fix #10 (ruling): the hours words are cut DOWN to the tenth, never rounded up, so a number never reads past a line the person has not reached.
+// Worked on paper (minutes / 6 = tenths of an hour, then floor):
+//   1,917 / 6 = 319.5 -> 319 -> 31.9 h     1,919 / 6 = 319.83 -> 319 -> 31.9 h     1,920 / 6 = 320 -> 32.0 h (the 32 h line, reached)
+//   2,399 / 6 = 399.83 -> 399 -> 39.9 h    2,400 / 6 = 400 -> 40.0 h (the 40 h line, reached)
+//   870 / 6 = 145 -> 14.5 h    1,900 / 6 = 316.67 -> 316 -> 31.6 h    2,500 / 6 = 416.67 -> 416 -> 41.6 h
+test('hoursText cuts down to the tenth: 1917 and 1919 read 31.9, 1920 reads 32.0, 2399 reads 39.9, 2400 reads 40.0', () => {
+  const cases = [[1917, '31.9 h'], [1919, '31.9 h'], [1920, '32.0 h'], [2399, '39.9 h'], [2400, '40.0 h'], [870, '14.5 h'], [1900, '31.6 h'], [2500, '41.6 h']];
+  for (const [m, want] of cases) assert.equal(H.hoursText(m), want, String(m));
+});
+
+// The season page's weekly average is a mean and is never compared with a line, so it keeps the nearest tenth: 2,133.33 min = 355.56 tenths -> 356 -> 35.6 h
+// (cut down it would read 35.5).
+test('avgText rounds to the nearest tenth (a mean): 2133.33 min reads 35.6, hoursText of the same reads 35.5', () => {
+  assert.equal(H.avgText(6400 / 3), '35.6 h');
+  assert.equal(H.hoursText(6400 / 3), '35.5 h');
 });

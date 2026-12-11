@@ -379,6 +379,12 @@ body.has-ref.ref-min #mapbox{height:62vh}
 .snowmapfoot{margin-top:8px;display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 .snowmapfoot i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:4px;vertical-align:-1px;border:1px solid #777}
 #snowmapinfo{margin-top:8px;min-height:1.4em}
+/* 12/10/26: "Loading the map…" over the top of the box until the map is in it (the box is the same tan in dark mode, so dark
+   ink), and a map that could not open says so where the box would be, with Try again */
+#snowmapslot{position:relative}
+#snowmapload{position:absolute;left:0;right:0;top:0;z-index:1;margin:0;padding:16px;text-align:center;color:#1d1d1b;font-size:16px;pointer-events:none}
+#snowmapfail{margin-top:10px;border-radius:8px;border:1px solid var(--warn)}
+#snowmapfail p{margin:0 0 6px}
 .snowdot{display:flex;flex-direction:column;align-items:center;cursor:pointer;font:600 12px/1.2 system-ui,sans-serif;color:#1d1d1b;--dot:#bbb}
 .snowdot-pin{width:16px;height:16px;border-radius:50%;background:var(--dot);border:2px solid #fff;box-shadow:0 0 3px rgba(0,0,0,.6)}
 .snowdot-label{margin-top:2px;padding:1px 5px;border-radius:6px;background:rgba(255,255,255,.92);white-space:nowrap}

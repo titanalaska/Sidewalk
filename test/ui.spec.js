@@ -8739,7 +8739,7 @@ test('snow map: Matt opens it from the live view; one dot per mapped site, colou
   const seen = await nws(page, { grid: GRID_6H });
   await openStorm(page, snowWorld(), { token: 'tok-matt' });
   await expect(page.locator('#snowmapcard')).toBeVisible();
-  await expect(page.locator('#snowmaptoggle')).toHaveText('Snow map');   // closed on a phone
+  await expect(page.locator('#snowmaptoggle')).toHaveText('Show map');   // closed on a phone (12/10/26: the button was "Snow map", like the heading)
   await expect(page.locator('#snowmapslot')).toHaveCount(0);
   await page.click('#snowmaptoggle');
   await expect(page.locator('#snowmapbox')).toBeVisible();
@@ -8756,7 +8756,7 @@ test('snow map: Matt opens it from the live view; one dot per mapped site, colou
   expect(gridHits(seen)).toBe(1);   // inside the 30-minute gate: not asked again
   await page.click('#snowmaptoggle');
   await expect(page.locator('#snowmapslot')).toHaveCount(0);
-  await expect(page.locator('#snowmaptoggle')).toHaveText('Snow map');
+  await expect(page.locator('#snowmaptoggle')).toHaveText('Show map');
 });
 
 // The dots stay on their sites (Matt, 11/10/26: "the dots are in a straight line and trail off down into the Kenai").
@@ -8838,6 +8838,233 @@ test('snow map: crew get no map card', async ({ page }) => {
   await openStorm(page, snowWorld());
   await expect(page.locator('h2.shift-route')).toHaveCount(1);
   await expect(page.locator('#snowmapcard')).toHaveCount(0);
+});
+
+// ---------- Snow map fixes (Matt, 12/10/26: the dispatcher's iPhone showed no weather map on the Storm tab) ----------
+// Fix 1: the card started closed on every phone and forgot a Show at every reload. A phone now keeps its own choice
+// (localStorage titan-snow-snowmap; Edit map's flag is the pattern), sign-out forgets it, and with no choice kept the old
+// rule stands (open at 1000 px or wider). The closed card says what it is. Never open by default on a phone: that would
+// fetch the ~900 KB map file and the forecasts on every Storm-tab open, and a weak signal must never slow the tab.
+// Fix 2: a map that cannot open says so in the card, with the reason in plain words and Try again; never a silent box.
+// Every line is checked with toBeVisible(): toHaveText / toContainText alone pass on a hidden element.
+const mapFile = (u) => u.pathname.endsWith('/vendor/maplibre-gl.js');   // a second ask carries ?try=N (lib/mapview.js)
+const snowCard = (page, text) => page.locator('#snowmapcard').getByText(text, { exact: true });
+const MAP_FAILED = "The map couldn't load on this phone.";   // the site maps' own words (lib/app.js), less "Use the site notes."
+// The page's clock a second at a time, so the fake's replies to the 20 s polls land between the steps (one long jump would
+// fire every timer before any reply could arrive, and the polls would look swallowed).
+async function stepClock(page, ms) {
+  for (let t = 0; t < ms; t += 1000) { await page.clock.runFor(Math.min(1000, ms - t)); await page.waitForTimeout(10); }
+}
+
+test('snow map fix 1: the dispatcher (a card marked Dispatcher) gets the card, closed, saying what it is, and opens it', async ({ page }) => {
+  await noTiles(page);
+  await nws(page, { grid: GRID_6H });
+  const w = snowWorld();
+  w.crew = w.crew.map((c) => (c.id === 'C03' ? { ...c, dispatch: true } : c));   // Jordan: an admin WITH a crew id (Matt's has none)
+  await openStorm(page, w);
+  await expect(page.locator('#snowmapcard')).toBeVisible();
+  await expect(snowCard(page, 'Forecast snow at every site, on a map.')).toBeVisible();
+  await expect(page.locator('#snowmaptoggle')).toBeVisible();
+  await expect(page.locator('#snowmaptoggle')).toHaveText('Show map');
+  await page.click('#snowmaptoggle');
+  await expect(page.locator('#snowmapbox .maplibregl-canvas')).toBeVisible();
+  await expect(page.locator('.snowdot[data-site="S1"]')).toBeVisible();
+});
+
+test('snow map fix 1: a phone that showed the map opens it again after a reload, with no tap', async ({ page }) => {
+  await noTiles(page);
+  await nws(page, { grid: GRID_6H });
+  await openStorm(page, snowWorld(), { token: 'tok-matt' });
+  await expect(page.locator('#snowmaptoggle')).toHaveText('Show map');   // 390 px and nothing chosen yet: closed
+  await page.click('#snowmaptoggle');
+  await expect(page.locator('#snowmapbox .maplibregl-canvas')).toBeVisible();
+  await page.reload();                                                    // iOS reloads a home-screen app far more than Android does
+  await page.click('nav [data-tab="storm"]');
+  await expect(page.locator('#snowmaptoggle')).toBeVisible();
+  await expect(page.locator('#snowmaptoggle')).toHaveText('Hide map');
+  await expect(page.locator('#snowmapbox .maplibregl-canvas')).toBeVisible();
+  await expect(page.locator('.snowdot[data-site="S1"]')).toBeVisible();
+});
+
+// At 1280 px the old rule opens it, so only a KEPT Hide can keep it shut after a reload (on a phone a lost choice and a
+// kept Hide both read closed).
+test('snow map fix 1: a laptop that hid the map keeps it hidden after a reload, over the wide-screen rule', async ({ page }) => {
+  await noTiles(page);
+  await nws(page, { grid: GRID_6H });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openStorm(page, snowWorld(), { token: 'tok-matt' });
+  await expect(page.locator('#snowmaptoggle')).toHaveText('Hide map');   // nothing chosen yet: open on a wide screen
+  await page.click('#snowmaptoggle');
+  await expect(page.locator('#snowmapslot')).toHaveCount(0);
+  await page.reload();
+  await page.click('nav [data-tab="storm"]');
+  await expect(page.locator('#snowmaptoggle')).toBeVisible();
+  await expect(page.locator('#snowmaptoggle')).toHaveText('Show map');
+  await expect(snowCard(page, 'Forecast snow at every site, on a map.')).toBeVisible();
+  await expect(page.locator('#snowmapslot')).toHaveCount(0);
+});
+
+test('snow map fix 1: signing out forgets the choice; signed in again, the card is closed', async ({ page }) => {
+  await noTiles(page);
+  await nws(page, { grid: GRID_6H });
+  const inv = (p) => (p.action === 'getProfiles' ? { profiles: PROFILES }
+    : p.action === 'verifyPin' && p.id === '1' && p.pin === '1111' ? { valid: true, success: true, id: 1, name: 'Matthew', status: 'approved', token: 'tok-matt' } : { valid: false, attemptsLeft: 4 });
+  await open(page, { token: 'tok-matt', snow: fakeSnow(snowWorld()), clockAt: STORM_CLOCK, inv });
+  await page.click('nav [data-tab="storm"]');
+  await page.click('#snowmaptoggle');
+  await expect(page.locator('#snowmapbox .maplibregl-canvas')).toBeVisible();
+  const kept = () => page.evaluate(() => localStorage.getItem('titan-snow-snowmap'));
+  expect(await kept()).not.toBeNull();                                  // the Show was kept on this phone...
+  await page.click('#signout');
+  await expect(page.locator('#signin')).toBeVisible();
+  expect(await kept()).toBeNull();                                      // ...and the sign-out let it go
+  await page.selectOption('#si_who', '1');
+  await page.fill('#si_pin', '1111');
+  await page.click('#si_go');
+  await page.click('nav [data-tab="storm"]');
+  await expect(page.locator('#snowmaptoggle')).toBeVisible();
+  await expect(page.locator('#snowmaptoggle')).toHaveText('Show map');
+  await expect(page.locator('#snowmapslot')).toHaveCount(0);
+  expect(await kept()).toBeNull();
+});
+
+test('snow map fix 2: the map file does not download: the card says so and why, and Try again opens the map', async ({ page }) => {
+  await noTiles(page);
+  await nws(page, { grid: GRID_6H });
+  await page.route(mapFile, (route) => route.abort());
+  await openStorm(page, snowWorld(), { token: 'tok-matt' });
+  await page.click('#snowmaptoggle');
+  await expect(snowCard(page, MAP_FAILED)).toBeVisible();
+  await expect(snowCard(page, "The map file didn't download.")).toBeVisible();
+  await expect(page.locator('#snowmapretry')).toBeVisible();
+  await expect(page.locator('#snowmapretry')).toHaveText('Try again');
+  await page.unroute(mapFile);                                            // the signal is back
+  await page.click('#snowmapretry');
+  await expect(page.locator('#snowmapbox .maplibregl-canvas')).toBeVisible();
+  await expect(page.locator('.snowdot[data-site="S1"]')).toBeVisible();
+  await expect(snowCard(page, MAP_FAILED)).toHaveCount(0);
+});
+
+// A wifi sign-in page answers in the map file's place: the file "loads" but is not the map library. Until 12/10/26 that
+// promise stayed resolved, so every later open (Try again too) failed the same way until the app was closed.
+test('snow map fix 2: something that is not the map file arrives: it says the file did not download, and Try again opens the map', async ({ page }) => {
+  await noTiles(page);
+  await nws(page, { grid: GRID_6H });
+  await page.route(mapFile, (route) => route.fulfill({ contentType: 'application/javascript', body: '/* a wifi sign-in page, not the map library */' }));
+  await openStorm(page, snowWorld(), { token: 'tok-matt' });
+  await page.click('#snowmaptoggle');
+  await expect(snowCard(page, MAP_FAILED)).toBeVisible();
+  await expect(snowCard(page, "The map file didn't download.")).toBeVisible();
+  await page.unroute(mapFile);
+  await page.click('#snowmapretry');
+  await expect(page.locator('#snowmapbox .maplibregl-canvas')).toBeVisible();
+  await expect(snowCard(page, MAP_FAILED)).toHaveCount(0);
+});
+
+// The limit is the page's own (lib/mapview.js), so its clock is held still and moved by hand. On paper: the file is asked
+// for at the Show tap, T; at T + 44 s it is still being waited for; at T + 46 s (past T + 45 s) the card has given up.
+// Try again is a fresh ask (the second: a new tag for the same address rode on the stuck ask and asked nothing, found
+// 12/10/26), and the stuck tag is gone: one script tag for the map file, not two.
+test('snow map fix 2: a map file that never arrives: "Loading the map…", then at 45 s the card gives up and says why; Try again asks afresh', async ({ page }) => {
+  await noTiles(page);
+  await nws(page, { grid: GRID_6H });
+  const src = require('fs').readFileSync(path.resolve(__dirname, '..', 'vendor', 'maplibre-gl.js'), 'utf8');
+  let asks = 0;
+  await page.route(mapFile, async (route) => {
+    asks++;
+    if (asks === 1) return;                                               // the first ask is never answered (a dead spot that never errors)
+    await route.fulfill({ contentType: 'application/javascript', body: src });
+  });
+  await openStorm(page, snowWorld(), { token: 'tok-matt' });
+  await expect(page.locator('#snowmaptoggle')).toBeVisible();
+  await page.clock.pauseAt(new Date('2026-10-03T07:32:00-08:00'));
+  await page.click('#snowmaptoggle');
+  await expect(snowCard(page, 'Loading the map…')).toBeVisible();
+  await stepClock(page, 44000);                                           // T + 44 s: still waiting
+  await expect(snowCard(page, 'Loading the map…')).toBeVisible();
+  await expect(snowCard(page, MAP_FAILED)).toHaveCount(0);
+  await stepClock(page, 2000);                                            // T + 46 s: past the limit
+  await expect(snowCard(page, MAP_FAILED)).toBeVisible();
+  await expect(snowCard(page, 'The map file took too long to download.')).toBeVisible();
+  await expect(snowCard(page, 'Loading the map…')).toHaveCount(0);
+  await page.clock.resume();
+  await page.click('#snowmapretry');
+  await expect(page.locator('#snowmapbox .maplibregl-canvas')).toBeVisible();
+  expect(asks).toBe(2);
+  expect(await page.locator('script[src^="vendor/maplibre-gl.js"]').count()).toBe(1);
+});
+
+// No WebGL (an iPhone's Lockdown Mode was reported in 2022 to turn it off; a browser can block it too): MapLibre throws
+// "Failed to initialize WebGL" (vendor/maplibre-gl.js), and the card names the graphics, not an empty box. The failed
+// map leaves its dead canvas in its box, so Try again, with the graphics back, builds in a new box: ONE canvas, not two.
+test("snow map fix 2: a phone whose map graphics (WebGL) are off says so, with Try again", async ({ page }) => {
+  await page.addInitScript(() => {
+    window.__noGL = true;
+    const real = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (kind, ...rest) { return window.__noGL && /webgl/i.test(String(kind)) ? null : real.call(this, kind, ...rest); };
+  });
+  await noTiles(page);
+  await nws(page, { grid: GRID_6H });
+  await openStorm(page, snowWorld(), { token: 'tok-matt' });
+  await page.click('#snowmaptoggle');
+  await expect(snowCard(page, MAP_FAILED)).toBeVisible();
+  await expect(snowCard(page, "This phone's map graphics (WebGL) are off.")).toBeVisible();
+  await expect(page.locator('#snowmapretry')).toBeVisible();
+  await page.evaluate(() => { window.__noGL = false; });                // the graphics are back
+  await page.click('#snowmapretry');
+  await expect(page.locator('.snowdot[data-site="S1"]')).toBeVisible();
+  await expect(page.locator('#snowmapbox .maplibregl-canvas')).toHaveCount(1);
+  await expect(page.locator('#snowmapbox .maplibregl-canvas')).toBeVisible();
+  await expect(snowCard(page, MAP_FAILED)).toHaveCount(0);
+});
+
+// A failed map is one sign-in's (12/10/26): sign-out clears a failure on screen, and a failure that lands after the sign-out
+// is dropped (the success path's own rule in mountSnowMap), so the next person's Show asks afresh. Asks, on paper: 1 at the
+// first Show, failed at once; 2 at the next sign-in's Show, held, then failed with nobody signed in; 3 at the third
+// sign-in's Show, with the signal back. The live code shows no failure at all, so this passes there too: its red is the
+// two hand mutations that drop these rules.
+test("snow map fix 2: a failed map is one sign-in's; whoever signs in next gets a fresh try", async ({ page }) => {
+  await noTiles(page);
+  await nws(page, { grid: GRID_6H });
+  const inv = (p) => (p.action === 'getProfiles' ? { profiles: PROFILES }
+    : p.action === 'verifyPin' && p.id === '1' && p.pin === '1111' ? { valid: true, success: true, id: 1, name: 'Matthew', status: 'approved', token: 'tok-matt' } : { valid: false, attemptsLeft: 4 });
+  const signIn = async () => {
+    await page.selectOption('#si_who', '1');
+    await page.fill('#si_pin', '1111');
+    await page.click('#si_go');
+    await page.click('nav [data-tab="storm"]');
+  };
+  let asks = 0, letGo;
+  const gate = new Promise((go) => { letGo = go; });
+  await page.route(mapFile, async (route) => {
+    asks++;
+    if (asks === 2) await gate;                                          // the second ask is held until the test lets it fail
+    await route.abort();
+  });
+  await open(page, { token: 'tok-matt', snow: fakeSnow(snowWorld()), clockAt: STORM_CLOCK, inv });
+  await page.click('nav [data-tab="storm"]');
+  // 1. A failure on screen at sign-out: the next sign-in's Show asks again (ask 2); it does not bring the old failure back.
+  await page.click('#snowmaptoggle');
+  await expect(snowCard(page, MAP_FAILED)).toBeVisible();
+  await page.click('#signout');
+  await expect(page.locator('#signin')).toBeVisible();
+  await signIn();
+  await page.click('#snowmaptoggle');
+  await expect(snowCard(page, 'Loading the map…')).toBeVisible();
+  await expect(snowCard(page, MAP_FAILED)).toHaveCount(0);
+  await expect.poll(() => asks).toBe(2);
+  // 2. Ask 2 fails with nobody signed in: dropped. The sign-in screen stays, and the next Show asks afresh (ask 3).
+  await page.click('#signout');
+  await expect(page.locator('#signin')).toBeVisible();
+  letGo();
+  await expect.poll(() => page.locator('script[src^="vendor/maplibre-gl.js"]').count()).toBe(0);   // ask 2 has failed
+  await expect(page.locator('#signin')).toBeVisible();
+  await page.unroute(mapFile);                                           // the signal is back
+  await signIn();
+  await page.click('#snowmaptoggle');
+  await expect(page.locator('.snowdot[data-site="S1"]')).toBeVisible();
+  await expect(page.locator('#snowmapbox .maplibregl-canvas')).toBeVisible();
+  await expect(snowCard(page, MAP_FAILED)).toHaveCount(0);
 });
 
 // ---------- The bars fit a phone (Matt, 10/6/26 evening) ----------

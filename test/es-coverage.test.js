@@ -968,6 +968,7 @@ const KEEP_EN = new Set(['Shovel', 'Command', 'Titan', 'Inventory', 'Bobcat', 'S
   'Time', 'Out', 'Daily', 'Log', 'Blower', 'IceMelt', 'Bootprint', 'bootprint', 'export', 'html',
   'night', 'day', 'MM', 'DD', 'DDTHH',
   'iPhone',   // Apple's phone: a product name (snow alerts, the add-to-home-screen line)
+  'WebGL',    // the phone's map graphics, named in brackets so a helper can look it up (the snow map's failure line, 12/10/26)
   'Trello',   // the board the route sheets go to (12/1/26): a product name, "Enviar a Trello"
   'fieldops', 'Todd', 'token', 'Operations',   // the Titan account on the Trello board, the person who adds members, and Trello's own word
   // for the token Matt makes: the server's Trello sentences keep them as written (12/1/26); Operations, the word the app looks

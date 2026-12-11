@@ -40,7 +40,8 @@ function world(o = {}) {
     answerCalls: 0,              // trainAnswers calls, answered or not
     readCalls: 0,                // getTraining calls
     refused: [],                 // { who, action } a crew phone asked for an admin action
-    gateAnswers: null,           // a promise the test resolves to let trainAnswers answer (held while pending)
+    gateAnswers: null,           // a promise that holds trainAnswers (see holdAnswers / releaseAnswers); null = not held
+    releaseAnswers: null,        // opens the gate and clears its 30 s safety timer
     holdAnswersMs: 0,            // the fake sits on trainAnswers this long before it answers
     networkAnswers: 0,           // the next N trainAnswers calls fail like no signal ('abort')
     networkReads: 0,             // the next N getTraining calls fail like no signal
@@ -154,4 +155,9 @@ function snowFake(state) {
   };
 }
 
-module.exports = { world, snowFake, WHO, person, staffIds };
+// Holds every trainAnswers call until releaseAnswers(); a 30 s safety timer frees a hung test and is cleared on release.
+function holdAnswers(w) {
+  let timer; w.gateAnswers = new Promise((r) => { w.releaseAnswers = () => { clearTimeout(timer); r(); }; timer = setTimeout(r, 30000); });
+}
+
+module.exports = { world, snowFake, WHO, person, staffIds, holdAnswers };

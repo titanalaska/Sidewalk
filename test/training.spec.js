@@ -12,7 +12,7 @@ const { toScreen } = require('./crewtab.js');
 const path = require('path');
 const url = require('url');
 const bank = require('../lib/trainbank.js');
-const { world, snowFake } = require('./training-fake.js');
+const { world, snowFake, holdAnswers } = require('./training-fake.js');
 
 const PAGE = url.pathToFileURL(path.resolve(__dirname, '..', 'index.html')).href;
 const { isSnow } = require('./snow-url.js');
@@ -181,21 +181,27 @@ test('first answer wins: a statement the server already has is not changed by a 
   await expect(level(page, 'snowblower', 1)).toHaveText('L1 ✓ 2 of 4');
 });
 
-test('a full quiz (buttons L1): 8 taps each move on while the first save is still out (gated, no stopwatch); 6 of 8 on paper', async ({ page }) => {
+test('a full quiz (buttons L1): 8 taps each move on while the first save is held out (gated, no stopwatch); 6 of 8 on paper', async ({ page }) => {
   // Taps: 1-6 the right answer, 7 and 8 the wrong one (7 is N, tap Yes; 8 is Y, tap No) -> 6 right, missed [7, 8] -> "6 of 8".
-  // No wall-clock bound: the fake HOLDS the first trainAnswers call on a gate the test opens (a safety release at 30 s only frees a
-  // hung test). All 16 taps (8 x Yes/No + Next) must land, and the score must show, while that save is still pending: a tap that
-  // waited for the save could never get past the first answer. A busy laptop cannot fail this, a fast one cannot hide a wait.
-  const w = world(); let release; w.gateAnswers = new Promise((r) => { release = r; setTimeout(r, 30000); });
+  // No wall-clock bound. The fake HOLDS the first trainAnswers call on a gate the test opens. The save is debounced 300 ms after the
+  // last tap, so the order is made deterministic: answer 1, wait until the fake is HOLDING that save, and only then play the other
+  // 15 taps. Every one of them (7 more answers, 8 Nexts, the end screen with "6 of 8") must land while that save is still out:
+  // a tap or the end screen that waited on it could never get past statement 2. A busy laptop cannot fail this, a fast one cannot hide a wait.
+  const w = world(); holdAnswers(w);
   await open(page, w, 'tok-abel');
   await level(page, 'buttons', 1).click();
   await expect(page.locator('.tq-pos')).toHaveText('1 of 8');
-  await play(page, 'buttons', 1, (s) => (s.n <= 6 ? right(s) : !s.yes));
-  await expect(page.locator('.tq-score')).toHaveText('✓ 6 of 8');
-  await expect.poll(() => w.answerCalls).toBe(1);   // the save leaves 300 ms after the last tap (debounced) and the gate holds it ...
-  expect(w.received.length).toBe(0);    // ... so the server has not answered it (nothing stored yet) while the screen shows the score
+  const first = listOf('buttons', 1)[0];
+  await yesNo(page, right(first));
+  await expect.poll(() => w.answerCalls).toBe(1);   // the first save has left and the fake holds it at the gate
+  await nextTap(page);
+  await expect(page.locator('.tq-pos')).toHaveText('2 of 8');
+  await play(page, 'buttons', 1, (s) => (s.n <= 6 ? right(s) : !s.yes), 2);
+  await expect(page.locator('.tq-score')).toHaveText('✓ 6 of 8');   // the end screen, drawn with the first save still held
+  expect(w.answerCalls).toBe(1);        // still the one held call: nothing else was sent while it was out
+  expect(w.received.length).toBe(0);    // and the server has answered nothing
   await expect(page.locator('#tr_status')).toHaveText(/^Saving \d+ answers?…$/);
-  release();
+  w.releaseAnswers();
   await expect.poll(() => w.received.length, { timeout: 20000 }).toBe(8);
   await expect(page.locator('#tr_status')).toHaveText('', { timeout: 15000 });
   const keys = w.received.map((r) => r.quiz + '.' + r.level + '.' + r.num + '.' + r.try);

@@ -54,3 +54,25 @@ test('Fp-clock: the clock stepped back a minute after a statement is drawn: Yes 
   } finally { t.restore(); }
   Outbox.forget(); UI.forget();
 });
+
+// Fp review, Minor 1 (fix round 1): the guard's own purpose still holds. A tap 100 ms after the statement is drawn is the accidental
+// second half of a double tap: d = +100, 0 <= 100 && 100 < 400 -> dropped (outbox 0). Then a real tap at +450 answers (d = 450, past it);
+// a Next 100 ms after that answer is dropped (the view stays on 1), a Next at +450 moves on.
+test('Fp-clock: inside 0 <= d < 400 a tap is still dropped, past 400 it is taken', async () => {
+  const ctx = setup('C01');
+  Outbox.forget(); UI.forget(); const t = timers();
+  try {
+    UI.render(ctx); await settle();
+    clock += 1000;
+    tap('[data-trl]', { trq: 'sc', trl: '1' });
+    clock += 100; tap('#tq_yes');
+    assert.equal(UI.state().pending, 0, 'Yes 100 ms after the draw is dropped');
+    clock += 350; tap('#tq_yes');                 // 450 ms after the draw
+    assert.equal(UI.state().pending, 1, 'Yes 450 ms after the draw is taken');
+    clock += 100; tap('#tq_next');
+    assert.equal(UI.state().view.n, 1, 'Next 100 ms after the answer is dropped');
+    clock += 350; tap('#tq_next');
+    assert.equal(UI.state().view.n, 2, 'Next 450 ms after the answer moves on');
+  } finally { t.restore(); }
+  Outbox.forget(); UI.forget();
+});

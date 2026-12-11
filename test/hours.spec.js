@@ -1479,6 +1479,7 @@ test('never link at 320 px: the pick list with the buttons and an open fold has 
   const LONG = ['H2B - Maximiliana Longname-Spare Person', 'H2B - Bartholomew Longname-Spare Person', 'H2B - Zed Spare'];
   for (const dark of [false, true]) {
     const p = dark ? await browser.newPage() : page;
+    try {
     const state = eworld(); state.weeks[''].unlinked = LONG; state.never = ['H2B - Wolfeschlegelstein Longname Ghost Person'];
     await open(p, state, { go: false, width: 320, dark });
     await editCard(p, 'C05');
@@ -1493,7 +1494,22 @@ test('never link at 320 px: the pick list with the buttons and an open fold has 
     expect(m.docOver).toBeLessThanOrEqual(0);
     expect(m.names.length).toBe(3);
     for (const x of m.names.concat(m.takes)) expect(x).toBeGreaterThanOrEqual(80);
+    } finally { if (dark) await p.close(); }
   }
+});
+
+test('never link: a name Matt removed from this card (not yet saved) has no Never link; another pulled name still has one', async ({ page }) => {
+  const state = eworld();   // C01 Ada Quill holds ADA and ADA_OLD; SPARE names are unlinked
+  state.weeks[''].unlinked = [...SPARE];
+  await open(page, state, { go: false });
+  await editCard(page, 'C01');
+  await expect(page.locator('#f_btlink')).toBeEnabled();
+  await page.click('#f_btnames [data-btunlink="0"]');             // removes ADA: it is in the pick list now, still on the stored card
+  await page.click('#f_btlink');
+  expect(await pickNames(page)).toEqual([ADA, AMY, CAT, ZED].sort());
+  await expect(page.locator('#f_btpick .btpickrow:has([data-btpick]:has-text("Ada Quill")) [data-btnever]')).toHaveCount(0);
+  await expect(page.locator('#f_btpick .btpickrow:has([data-btpick]:has-text("Cat")) [data-btnever]')).toHaveCount(1);
+  await expect(page.locator('#f_btpick [data-btnever]')).toHaveCount(3);   // paper: four names, minus the removed one
 });
 
 test('never link in Spanish: the buttons, the fold and the refusals read Spanish; the names stay as they are', async ({ page }) => {

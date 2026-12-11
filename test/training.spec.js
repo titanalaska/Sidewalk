@@ -3,9 +3,10 @@
 // made-up people only (C01 Abel Stone, C02 Bea Marsh, C03 Lena Cole a lead, Dana Park the dispatcher, Matthew = Matt).
 //
 // The bank (lib/trainbank.js), read here so every expected score is worked from the taps the test makes. Y = the statement is true (Yes is right).
-//   general L1 (12):  1:Y 2:N 3:N 4:Y 5:Y 6:N 7:Y 8:Y 9:Y 10:N 11:Y 12:N
-//   sc L1 (5):        1:Y 2:Y 3:N 4:N 5:Y          sc L3 #1 carries the picture 'zone_hand'
-//   snowblower L1 (4): 1:Y 2:N 3:Y 4:N             icemelt has ONE level (4 statements)
+// Re-cut 12/10/26: 13 how-to quizzes (no more 'general'); the generic tests below use buttons L1.
+//   buttons L1 (8):   1:Y 2:Y 3:N 4:N 5:Y 6:N 7:N 8:Y
+//   sc L1 (6):        1:Y 2:Y 3:N 4:N 5:Y 6:Y      sc L3 #1 carries the picture 'zone_hand'
+//   snowblower L1 (4): 1:Y 2:N 3:Y 4:N             icemelt has ONE level (8 statements)
 const { test, expect } = require('./no-real-weather.js');
 const { toScreen } = require('./crewtab.js');
 const path = require('path');
@@ -91,7 +92,7 @@ async function play(page, quiz, lv, says, from = 1) {
 const right = (s) => s.yes;
 const flat = (a) => a.map((s) => s.replace(/\s+/g, ' ').trim());
 
-test('crew: Crew has a Cards | Training switch; Training lists 5 check-offs "not yet" and 9 quizzes, each Begin', async ({ page }) => {
+test('crew: Crew has a Cards | Training switch; Training lists 5 check-offs "not yet" and 13 quizzes, each Begin', async ({ page }) => {
   const w = world();
   const errors = await open(page, w, 'tok-abel', { tab: false });
   await page.locator('#tabs button').first().waitFor();
@@ -103,7 +104,7 @@ test('crew: Crew has a Cards | Training switch; Training lists 5 check-offs "not
   await expect(page.locator('.tr-head h2')).toHaveText('My training');
   await expect(page.locator('.tr-checks li')).toHaveCount(5);
   expect(flat(await page.locator('.tr-checks li').allInnerTexts())).toEqual(['○ Here not yet', '○ Shovel Command not yet', '○ BT clock not yet', '○ Trailer not yet', '○ Snowblower not yet']);
-  await expect(page.locator('.tr-quiz')).toHaveCount(9);   // nine quizzes, as the bank has them
+  await expect(page.locator('.tr-quiz')).toHaveCount(13);   // thirteen quizzes, as the bank has them
   expect(await page.locator('.tr-qname').allInnerTexts()).toEqual(bank.QUIZZES.map((q) => q.en));
   for (const q of bank.QUIZZES) {
     await expect(page.locator('[data-trquiz="' + q.id + '"] .tr-lv')).toHaveCount(1);   // level 1 only: nothing is finished
@@ -119,7 +120,7 @@ test('lead: the same switch and screen', async ({ page }) => {
   await page.click('#tabs [data-tab="crew"]');
   expect(await page.locator('#crewsw [data-tab]').allInnerTexts()).toEqual(['Cards', 'Training']);
   await page.click('#crewsw [data-tab="training"]');
-  await expect(page.locator('.tr-quiz')).toHaveCount(9);
+  await expect(page.locator('.tr-quiz')).toHaveCount(13);
 });
 
 test("Matt's Crew switch gets Training after Log (his own screen is trainingadmin.spec.js)", async ({ page }) => {
@@ -138,16 +139,16 @@ test('check-offs: a crew phone shows its own with who and when, never another pe
     { id: 'TR-2', seq: 2, kind: 'check', crew_id: 'C01', item: 'sc', on: true, at: '2026-12-12T09:50:00-09:00', by_name: 'Dana Park' },
     { id: 'TR-3', seq: 3, kind: 'check', crew_id: 'C01', item: 'sc', on: false, at: '2026-12-12T09:55:00-09:00', by_name: 'Dana Park' },
     { id: 'TR-4', seq: 4, kind: 'check', crew_id: 'C02', item: 'trailer', on: true, at: '2026-12-12T09:41:00-09:00', by_name: 'Dana Park' },
-    ...finished('C02', 'general', 1),
+    ...finished('C02', 'buttons', 1),
   ];
   const w = world({ rows });
   await open(page, w, 'tok-abel');
   expect(flat(await page.locator('.tr-checks li').allInnerTexts())).toEqual(['✓ Here Dana Park · 12/12 9:40 AM', '○ Shovel Command not yet', '○ BT clock not yet', '○ Trailer not yet', '○ Snowblower not yet']);
   await expect(page.locator('body')).not.toContainText('Bea');
-  await expect(level(page, 'general', 2)).toHaveCount(0);   // Bea's finished level 1 is not Abel's
-  await expect(level(page, 'general', 1)).toHaveText('L1 Begin');
+  await expect(level(page, 'buttons', 2)).toHaveCount(0);   // Bea's finished level 1 is not Abel's
+  await expect(level(page, 'buttons', 1)).toHaveText('L1 Begin');
   await page.reload(); await toTraining(page);
-  await expect(page.locator('.tr-quiz')).toHaveCount(9);
+  await expect(page.locator('.tr-quiz')).toHaveCount(13);
   expect(w.actions.filter((a) => /^train(Check|Fresh|PassMark)$/.test(a))).toEqual([]);   // a crew phone never asks them
   expect(w.refused).toEqual([]);
 });
@@ -167,21 +168,21 @@ test('first answer wins: a statement the server already has is not changed by a 
   await expect(level(page, 'snowblower', 1)).toHaveText('L1 ✓ 2 of 4');
 });
 
-test('a full General quiz: 12 taps each move on at once while the server sits on the answers for 5 s; 10 of 12 on paper', async ({ page }) => {
-  // Taps: 1-10 the right answer, 11 and 12 the wrong one (11 is Y, tap No; 12 is N, tap Yes) -> 10 right, missed [11, 12] -> "10 of 12".
+test('a full quiz (buttons L1): 8 taps each move on at once while the server sits on the answers for 5 s; 6 of 8 on paper', async ({ page }) => {
+  // Taps: 1-6 the right answer, 7 and 8 the wrong one (7 is N, tap Yes; 8 is Y, tap No) -> 6 right, missed [7, 8] -> "6 of 8".
   const w = world(); w.holdAnswersMs = 5000;
   await open(page, w, 'tok-abel');
-  await level(page, 'general', 1).click();
-  await expect(page.locator('.tq-pos')).toHaveText('1 of 12');
+  await level(page, 'buttons', 1).click();
+  await expect(page.locator('.tq-pos')).toHaveText('1 of 8');
   const t0 = Date.now();
-  await play(page, 'general', 1, (s) => (s.n <= 10 ? right(s) : !s.yes));
-  await expect(page.locator('.tq-score')).toHaveText('✓ 10 of 12');
+  await play(page, 'buttons', 1, (s) => (s.n <= 6 ? right(s) : !s.yes));
+  await expect(page.locator('.tq-score')).toHaveText('✓ 6 of 8');
   expect(Date.now() - t0).toBeLessThan(4500);   // the phone never waited on a save: the first call is still out (5 s)
   await expect(page.locator('#tr_status')).toHaveText(/^Saving \d+ answers?…$/);
-  await expect.poll(() => w.received.length, { timeout: 20000 }).toBe(12);
+  await expect.poll(() => w.received.length, { timeout: 20000 }).toBe(8);
   await expect(page.locator('#tr_status')).toHaveText('', { timeout: 15000 });
   const keys = w.received.map((r) => r.quiz + '.' + r.level + '.' + r.num + '.' + r.try);
-  expect(new Set(keys).size).toBe(12);   // none twice
+  expect(new Set(keys).size).toBe(8);   // none twice
   expect(w.received.every((r) => r.who === 'C01' && r.try === 1)).toBe(true);
   expect(await outbox(page)).toEqual([]);
 });
@@ -204,56 +205,56 @@ test('"Saving N answers…" is drawn from what the outbox holds: 3 taps while th
 test("leaving mid-quiz at 5 and reopening starts at 6; the phone's Back leaves the quiz for the list", async ({ page }) => {
   const w = world();
   await open(page, w, 'tok-abel');
-  await level(page, 'general', 1).click();
-  const first5 = listOf('general', 1).slice(0, 5);
+  await level(page, 'buttons', 1).click();
+  const first5 = listOf('buttons', 1).slice(0, 5);
   for (const s of first5) { await yesNo(page, s.yes); if (s.n < 5) await page.click('#tq_next'); }   // the 5th is answered and its feedback shows, Next not tapped
   await page.click('#tq_back');
-  await expect(page.locator('.tr-quiz')).toHaveCount(9);
-  await expect(level(page, 'general', 1)).toHaveText('L1 Continue');
-  await level(page, 'general', 1).click();
-  await expect(page.locator('.tq-pos')).toHaveText('6 of 12');
+  await expect(page.locator('.tr-quiz')).toHaveCount(13);
+  await expect(level(page, 'buttons', 1)).toHaveText('L1 Continue');
+  await level(page, 'buttons', 1).click();
+  await expect(page.locator('.tq-pos')).toHaveText('6 of 8');
   await page.goBack();   // the phone's Back: the quiz is its own step
   await expect(page.locator('#tr_refresh')).toBeVisible();
   await expect(page.locator('.tq')).toHaveCount(0);
-  await expect(page.locator('.tr-quiz')).toHaveCount(9);
+  await expect(page.locator('.tr-quiz')).toHaveCount(13);
   await expect.poll(() => w.received.length, { timeout: 8000 }).toBe(5);
-  await level(page, 'general', 1).click();
-  await expect(page.locator('.tq-pos')).toHaveText('6 of 12');
+  await level(page, 'buttons', 1).click();
+  await expect(page.locator('.tq-pos')).toHaveText('6 of 8');
 });
 
 test('Spanish phone: the Spanish statement big, the English small, Sí / No, the tabs in Spanish', async ({ page, browser }) => {
-  const s = listOf('general', 1)[0];
+  const s = listOf('buttons', 1)[0];
   await open(page, world(), 'tok-abel', { es: true });
   await expect(page.locator('#crewsw [data-tab="training"]')).toHaveText('Capacitación');
   await expect(page.locator('.tr-head h2')).toHaveText('Mi capacitación');
   await expect(page.locator('.tr-checks li').first()).toContainText('todavía no');
-  await expect(level(page, 'general', 1)).toHaveText('N1 Empezar');
-  await level(page, 'general', 1).click();
+  await expect(level(page, 'buttons', 1)).toHaveText('N1 Empezar');
+  await level(page, 'buttons', 1).click();
   await expect(page.locator('.tq-big')).toHaveText(s.es);
   await expect(page.locator('.tq-small')).toHaveText(s.en);
   await expect(page.locator('#tq_yes')).toHaveText('✓ Sí');
   await expect(page.locator('#tq_no')).toHaveText('✗ No');
-  await expect(page.locator('.tq-pos')).toHaveText('1 de 12');
+  await expect(page.locator('.tq-pos')).toHaveText('1 de 8');
   // English phone: the other way round
   const page2 = await newPhone(browser);
   await open(page2, world(), 'tok-abel');
-  await level(page2, 'general', 1).click();
+  await level(page2, 'buttons', 1).click();
   await expect(page2.locator('.tq-big')).toHaveText(s.en);
   await expect(page2.locator('.tq-small')).toHaveText(s.es);
   await expect(page2.locator('#tq_yes')).toHaveText('✓ Yes');
 });
 
 test('speech: the sound button speaks the statement in the phone\'s language with es-MX; no Spanish voice says so and the text stays', async ({ page, browser }) => {
-  const s = listOf('general', 1)[0];
+  const s = listOf('buttons', 1)[0];
   await open(page, world(), 'tok-abel', { es: true, voices: ['en-US', 'es-US', 'es-MX'] });
-  await level(page, 'general', 1).click();
+  await level(page, 'buttons', 1).click();
   await page.click('#tq_say');
   expect(await speech(page)).toEqual([{ op: 'cancel' }, { op: 'speak', text: s.es, lang: 'es-MX', voice: 'es-MX' }]);   // cancel first, then the es-MX voice (not es-US)
   await expect(page.locator('#tq_voice')).toHaveText('');
   // a Spanish phone with no Spanish voice
   const p2 = await newPhone(browser);
   await open(p2, world(), 'tok-abel', { es: true, voices: ['en-US'] });
-  await level(p2, 'general', 1).click();
+  await level(p2, 'buttons', 1).click();
   await p2.click('#tq_say');
   await expect(p2.locator('#tq_voice')).toHaveText('Este teléfono no tiene voz en español.');
   await expect(p2.locator('.tq-big')).toHaveText(s.es);
@@ -261,7 +262,7 @@ test('speech: the sound button speaks the statement in the phone\'s language wit
   // an English phone with no Spanish voice reads English and is not troubled; with no English voice it says so in English
   const p3 = await newPhone(browser);
   await open(p3, world(), 'tok-abel', { voices: ['es-MX'] });
-  await level(p3, 'general', 1).click();
+  await level(p3, 'buttons', 1).click();
   await p3.click('#tq_say');
   await expect(p3.locator('#tq_voice')).toHaveText('This phone has no English voice.');
 });
@@ -329,11 +330,11 @@ test('offline: the quiz finishes with no signal; "No signal…" shows; when the 
 });
 
 test('levels: level 2 shows only once level 1 is finished (no pass mark: any score); a one-level quiz never shows a second', async ({ page }) => {
-  // icemelt has ONE level: even finished it lists L1 only. snowblower L1: 4 wrong taps = 0 of 4, which opens L2 with no pass mark.
+  // icemelt has ONE level (8 statements): even finished it lists L1 only. snowblower L1: 4 wrong taps = 0 of 4, which opens L2 with no pass mark.
   const w = world({ rows: finished('C01', 'icemelt', 1) });
   await open(page, w, 'tok-abel');
   await expect(level(page, 'snowblower', 2)).toHaveCount(0);
-  await expect(level(page, 'icemelt', 1)).toHaveText(/^L1 ✓ 4 of 4$/);
+  await expect(level(page, 'icemelt', 1)).toHaveText(/^L1 ✓ 8 of 8$/);
   await expect(page.locator('[data-trquiz="icemelt"] .tr-lv')).toHaveCount(1);
   await level(page, 'snowblower', 1).click();
   await play(page, 'snowblower', 1, (s) => !s.yes);   // every tap the wrong one
@@ -344,35 +345,36 @@ test('levels: level 2 shows only once level 1 is finished (no pass mark: any sco
   await expect(level(page, 'snowblower', 3)).toHaveCount(0);   // snowblower has two levels
 });
 
-test('levels: with a pass mark of 75, 2 of 5 on sc L1 keeps L2 closed until a fresh try reaches 4 (75% of 5 = 3.75, so 4)', async ({ page }) => {
-  // sc L1: 1:Y 2:Y 3:N 4:N 5:Y. First try taps: 1 Yes (right), 2 Yes (right), 3 Yes (wrong), 4 Yes (wrong), 5 No (wrong) -> 2 of 5; 2 < 4: closed.
-  // Fresh try (Matt gives it): 1 Yes, 2 Yes, 3 No, 4 No right; 5 No wrong -> 4 of 5; 4 >= 4: L2 opens.
+test('levels: with a pass mark of 75, 2 of 6 on sc L1 keeps L2 closed until a fresh try reaches 5 (75% of 6 = 4.5, so 5)', async ({ page }) => {
+  // sc L1: 1:Y 2:Y 3:N 4:N 5:Y 6:Y. First try taps: 1 Yes (right), 2 Yes (right), 3 Yes (wrong), 4 Yes (wrong), 5 No (wrong), 6 No (wrong)
+  // -> 2 of 6; 2 < 5: closed.
+  // Fresh try (Matt gives it): 1 Yes, 2 Yes, 3 No, 4 No right; 5 No wrong; 6 Yes right -> 5 of 6; 5 >= 5 (passNeeds(75, 6) = 5): L2 opens.
   const w = world({ rows: [{ id: 'TR-P', seq: 1, kind: 'pass', mark: 75, at: '2026-12-11T08:00:00-09:00' }] });
   const fake = snowFake(w);
   await open(page, w, 'tok-abel');
   await level(page, 'sc', 1).click();
-  const first = { 1: true, 2: true, 3: true, 4: true, 5: false };
+  const first = { 1: true, 2: true, 3: true, 4: true, 5: false, 6: false };
   await play(page, 'sc', 1, (s) => first[s.n]);
-  await expect(page.locator('.tq-score')).toHaveText('✓ 2 of 5');
-  await expect.poll(() => w.received.length).toBe(5);
+  await expect(page.locator('.tq-score')).toHaveText('✓ 2 of 6');
+  await expect.poll(() => w.received.length).toBe(6);
   await page.click('#tq_back2');
-  await expect(level(page, 'sc', 1)).toHaveText('L1 ✓ 2 of 5');
+  await expect(level(page, 'sc', 1)).toHaveText('L1 ✓ 2 of 6');
   await expect(level(page, 'sc', 2)).toHaveCount(0);
   // Matt gives a fresh try; the crew phone reads it on Refresh
   const r = await fake({ action: 'trainFresh', token: 'tok-matt', crew_id: 'C01', quiz: 'sc', level: 1 });
   expect(r.ok).toBe(true);
   await page.click('#tr_refresh');
-  await expect(level(page, 'sc', 1)).toHaveText('L1 ✓ 2 of 5 Begin');   // the old score stays until the new try is finished
+  await expect(level(page, 'sc', 1)).toHaveText('L1 ✓ 2 of 6 Begin');   // the old score stays until the new try is finished
   await expect(level(page, 'sc', 2)).toHaveCount(0);
   await level(page, 'sc', 1).click();
-  await expect(page.locator('.tq-pos')).toHaveText('1 of 5');
-  const second = { 1: true, 2: true, 3: false, 4: false, 5: false };
+  await expect(page.locator('.tq-pos')).toHaveText('1 of 6');
+  const second = { 1: true, 2: true, 3: false, 4: false, 5: false, 6: true };
   await play(page, 'sc', 1, (s) => second[s.n]);
-  await expect(page.locator('.tq-score')).toHaveText('✓ 4 of 5');
+  await expect(page.locator('.tq-score')).toHaveText('✓ 5 of 6');
   await page.click('#tq_back2');
-  await expect(level(page, 'sc', 1)).toHaveText('L1 ✓ 4 of 5');
+  await expect(level(page, 'sc', 1)).toHaveText('L1 ✓ 5 of 6');
   await expect(level(page, 'sc', 2)).toHaveText('L2 Begin');
-  await expect.poll(() => w.received.filter((x) => x.try === 2).length).toBe(5);   // the second try went out as try 2
+  await expect.poll(() => w.received.filter((x) => x.try === 2).length).toBe(6);   // the second try went out as try 2
 });
 
 test('the picture: sc L3 #1 shows it above the statement, hidden from a screen reader, and never spoken', async ({ page, browser }) => {
@@ -391,7 +393,7 @@ test('the picture: sc L3 #1 shows it above the statement, hidden from a screen r
   // a statement with no picture draws none
   const p2 = await newPhone(browser);
   await open(p2, world(), 'tok-abel');
-  await level(p2, 'general', 1).click();
+  await level(p2, 'buttons', 1).click();
   await expect(p2.locator('.tq-pic')).toHaveCount(0);
 });
 
@@ -417,12 +419,12 @@ test('the end: "See answers" lists the missed statements first, with what was sa
 });
 
 test('Sign-out clears only the read copy; a second person on the phone never sends or sees the first one\'s answers; the first sends them next time', async ({ page }) => {
-  // Abel answers general #1 Y, #2 N, #3 N rightly with no signal: 3 entries wait. He signs out. Bea signs in on the same phone: nothing goes out
+  // Abel answers buttons #1 Y, #2 Y, #3 N rightly with no signal: 3 entries wait. He signs out. Bea signs in on the same phone: nothing goes out
   // and none of Abel's progress shows. Abel signs in again: his 3 go out as C01's and his progress is on screen.
   const w = world(); w.networkAnswers = 99;
   await open(page, w, 'tok-abel');
-  await level(page, 'general', 1).click();
-  for (const s of listOf('general', 1).slice(0, 3)) { await yesNo(page, s.yes); await page.click('#tq_next'); }
+  await level(page, 'buttons', 1).click();
+  for (const s of listOf('buttons', 1).slice(0, 3)) { await yesNo(page, s.yes); await page.click('#tq_next'); }
   await expect.poll(() => w.answerCalls).toBeGreaterThanOrEqual(1);
   await expect(page.locator('#tr_status')).toHaveText("No signal: they will be saved when it's back.");
   expect((await outbox(page)).length).toBe(3);
@@ -438,20 +440,20 @@ test('Sign-out clears only the read copy; a second person on the phone never sen
   const calls = w.answerCalls;
   await page.evaluate(() => localStorage.setItem('titan-snow-token', 'tok-bea'));
   await page.reload(); await toTraining(page);
-  await expect(page.locator('.tr-quiz')).toHaveCount(9);
+  await expect(page.locator('.tr-quiz')).toHaveCount(13);
   await page.waitForTimeout(1500);
   expect(w.answerCalls).toBe(calls);                                                            // nothing of Abel's was sent
   expect(w.received).toEqual([]);
-  await expect(level(page, 'general', 1)).toHaveText('L1 Begin');                               // none of Abel's progress is on her screen
+  await expect(level(page, 'buttons', 1)).toHaveText('L1 Begin');                               // none of Abel's progress is on her screen
   await expect(page.locator('#tr_status')).toHaveText('');
   expect((await outbox(page)).length).toBe(3);
   // Abel again
   await page.evaluate(() => localStorage.setItem('titan-snow-token', 'tok-abel'));
   await page.reload(); await toTraining(page);
   await expect.poll(() => w.received.length).toBe(3);
-  expect(w.received.every((r) => r.who === 'C01' && r.quiz === 'general' && r.level === 1 && r.try === 1)).toBe(true);
+  expect(w.received.every((r) => r.who === 'C01' && r.quiz === 'buttons' && r.level === 1 && r.try === 1)).toBe(true);
   expect(w.received.map((r) => r.num)).toEqual([1, 2, 3]);
-  await expect(level(page, 'general', 1)).toHaveText('L1 Continue');                            // his three answers count
+  await expect(level(page, 'buttons', 1)).toHaveText('L1 Continue');                            // his three answers count
   await expect.poll(async () => (await outbox(page)).length).toBe(0);
 });
 

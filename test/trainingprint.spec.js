@@ -4,13 +4,13 @@
 //
 // The fixture, worked on paper (the phone's clock is 12/12/2026 10:00 Anchorage; 12/12/2026 is a Saturday):
 //   the roster: C01 Abel Stone, C02 Bea Marsh, C03 Lena Cole (a lead), C04 Dana Park (the dispatcher card, STAFF), C23 Mira Holt (Matt's
-//   own card, STAFF), C30 Cass Reed (waiting, never listed). The bank: general L1 has 12 statements (answers 1:Y 2:N 3:N 4:Y 5:Y 6:N
-//   7:Y 8:Y 9:Y 10:N 11:Y 12:N), sc L1 has 5.
-//   Abel: general L1, all 12 on 12/12, saying the OPPOSITE on 2 and 3 -> 10 right of 12, missed 2, 3 (finished, try 1).
-//   Bea:  sc L1, statements 1-3 right on 12/12 -> "3 of 5 answered (not finished)".
-//   Dana (C04) and Mira (C23): general L1 all 12 right on 12/12 (STAFF: neither name may be printed, as a person or anywhere).
+//   own card, STAFF), C30 Cass Reed (waiting, never listed). The bank (re-cut 12/10/26): btposts L1 has 7 statements (answers 1:Y 2:N 3:N
+//   4:Y 5:Y 6:N 7:Y), sc L1 has 6.
+//   Abel: btposts L1, all 7 on 12/12, saying the OPPOSITE on 2 and 3 -> 5 right of 7, missed 2, 3 (finished, try 1).
+//   Bea:  sc L1, statements 1-3 right on 12/12 -> "3 of 6 answered (not finished)".
+//   Dana (C04) and Mira (C23): btposts L1 all 7 right on 12/12 (STAFF: neither name may be printed, as a person or anywhere).
 //   Lena: nothing on 12/12; on 12/11 sc L1 statements 1-2 (her only rows, so 12/11 is a day with one person, and Today has Abel + Bea).
-//   So the day sheet for Today: Abel, Bea (A-Z); topics: General quiz L1, Shovel Command L1; the key has those two topics.
+//   So the day sheet for Today: Abel, Bea (A-Z); topics: Posting to BT L1, Shovel Command L1; the key has those two topics.
 //   The season sheet (Everyone): the three listed people A-Z, Abel, Bea, Lena.
 const { test, expect } = require('./no-real-weather.js');
 const { toScreen } = require('./crewtab.js');
@@ -38,9 +38,9 @@ function row(crew, quiz, level, s, said, day, tryN = 1) {
 function fixtureRows() {
   seq = 0;
   const rows = [];
-  quizOf('general').levels[1].forEach((s) => rows.push(row('C01', 'general', 1, s, s.n === 2 || s.n === 3 ? !s.yes : s.yes, '2026-12-12')));
+  quizOf('btposts').levels[1].forEach((s) => rows.push(row('C01', 'btposts', 1, s, s.n === 2 || s.n === 3 ? !s.yes : s.yes, '2026-12-12')));
   quizOf('sc').levels[1].filter((s) => s.n <= 3).forEach((s) => rows.push(row('C02', 'sc', 1, s, s.yes, '2026-12-12')));
-  [['C04'], ['C23']].forEach(([id]) => quizOf('general').levels[1].forEach((s) => rows.push(row(id, 'general', 1, s, s.yes, '2026-12-12'))));
+  [['C04'], ['C23']].forEach(([id]) => quizOf('btposts').levels[1].forEach((s) => rows.push(row(id, 'btposts', 1, s, s.yes, '2026-12-12'))));
   quizOf('sc').levels[1].filter((s) => s.n <= 2).forEach((s) => rows.push(row('C03', 'sc', 1, s, s.yes, '2026-12-11')));
   return rows;
 }
@@ -78,7 +78,7 @@ const sheets = (page) => page.locator('#printsheets');
 const text = async (page) => flat(await sheets(page).innerText());
 const names = (page) => page.locator('#printsheets .trperson h3').allInnerTexts().then((a) => a.map(flat));
 const toEs = async (page) => { await page.click('#printbar [data-printlang="es"]'); await expect(page.locator('#printsheets')).toHaveAttribute('data-es-scope', 'es'); };
-const GENERAL = quizOf('general').levels[1], SC = quizOf('sc').levels[1];
+const BTP = quizOf('btposts').levels[1], SC = quizOf('sc').levels[1];
 
 test('Print on Today opens the shared print view with the day: prepared by Matt Walsh, the date, people A-Z, the key', async ({ page }) => {
   const w = world({ rows: fixtureRows() });
@@ -91,16 +91,21 @@ test('Print on Today opens the shared print view with the day: prepared by Matt 
   expect(t).toContain('Saturday, December 12, 2026');
   expect(await names(page)).toEqual(['Abel Stone', 'Bea Marsh']);          // A-Z, the two listed people with a line today, nobody else
   const abel = flat(await page.locator('#printsheets .trperson').nth(0).innerText());
-  expect(abel).toBe('Abel Stone General quiz L1: 10 of 12 · missed 2, 3');   // 12 answers, the opposite on 2 and 3
+  expect(abel).toBe('Abel Stone Posting to BT L1: 5 of 7 · missed 2, 3');   // 7 answers, the opposite on 2 and 3
   const bea = flat(await page.locator('#printsheets .trperson').nth(1).innerText());
-  expect(bea).toBe('Bea Marsh Shovel Command L1: 3 of 5 answered (not finished)');
-  // the key: one block per topic (General quiz L1, Shovel Command L1), every statement numbered, with its Yes or No
+  expect(bea).toBe('Bea Marsh Shovel Command L1: 3 of 6 answered (not finished)');
+  // the key: one block per topic (Posting to BT L1, Shovel Command L1), every statement numbered, with its Yes or No
   await expect(page.locator('#printsheets .trkey')).toHaveCount(2);
   await expect(page.locator('#printsheets h2', { hasText: 'Key' })).toHaveCount(1);
+  // the key follows the bank's order (sc comes before btposts): block 0 = Shovel Command L1 (answers Y Y), block 1 = Posting to BT L1 (Y N)
   const key0 = flat(await page.locator('#printsheets .trkey').nth(0).innerText());
-  expect(key0).toContain('General quiz L1');
-  expect(key0).toContain('1. ' + GENERAL[0].en + ' — Yes');
-  expect(key0).toContain('2. ' + GENERAL[1].en + ' — No');
+  expect(key0).toContain('Shovel Command L1');
+  expect(key0).toContain('1. ' + SC[0].en + ' — Yes');
+  expect(key0).toContain('2. ' + SC[1].en + ' — Yes');
+  const key1 = flat(await page.locator('#printsheets .trkey').nth(1).innerText());
+  expect(key1).toContain('Posting to BT L1');
+  expect(key1).toContain('1. ' + BTP[0].en + ' — Yes');
+  expect(key1).toContain('2. ' + BTP[1].en + ' — No');
   expect(await page.locator('#printbar .muted').innerText()).toBe('1 page');
   expect(errors).toEqual([]);
 });
@@ -113,23 +118,23 @@ test('Español shows the Spanish statements and hides the English ones, English 
   // an English phone opens English (R12: the scope attribute sits on #printsheets and the rule that shows it must match THAT element)
   await expect(page.locator('#printsheets')).toHaveAttribute('data-es-scope', 'en');
   await expect(en0).toBeVisible(); await expect(es0).toBeHidden();
-  await expect(en0).toHaveText(GENERAL[0].en); await expect(es0).toHaveText(GENERAL[0].es);
+  await expect(en0).toHaveText(SC[0].en); await expect(es0).toHaveText(SC[0].es);   // the first key block is sc
   await toEs(page);
   await expect(es0).toBeVisible(); await expect(en0).toBeHidden();
-  expect(await page.locator('#printsheets .trkey p .tr-es:visible').count()).toBe(GENERAL.length + SC.length);   // 12 + 5, and no English beside them
+  expect(await page.locator('#printsheets .trkey p .tr-es:visible').count()).toBe(BTP.length + SC.length);   // 7 + 6, and no English beside them
   expect(await page.locator('#printsheets .trkey p .tr-en:visible').count()).toBe(0);
   const t = await text(page);
   expect(t).toContain('Preparado por Matt Walsh');
   expect(t).toContain('Capacitación de la cuadrilla');
   expect(t).toContain('sábado, 12 de diciembre de 2026');     // R15: the written date in its own text node
-  // R39: the quiz names turn Spanish too (the bank's own es): 'Examen general', and the English name is nowhere in the visible text.
-  expect(t).toContain('Abel Stone ' + quizOf('general').es + ' N1: 10 de 12 · incorrectas: 2, 3');
-  expect(t).toContain('Bea Marsh ' + quizOf('sc').es + ' N1: 3 de 5');
-  expect(t).not.toContain(quizOf('general').en);
-  expect(t).toContain('3 de 5 respondidas (sin terminar)');
+  // R39: the quiz names turn Spanish too (the bank's own es): 'Publicar en BT', and the English name is nowhere in the visible text.
+  expect(t).toContain('Abel Stone ' + quizOf('btposts').es + ' N1: 5 de 7 · incorrectas: 2, 3');
+  expect(t).toContain('Bea Marsh ' + quizOf('sc').es + ' N1: 3 de 6');
+  expect(t).not.toContain(quizOf('btposts').en);
+  expect(t).toContain('3 de 6 respondidas (sin terminar)');
   expect(t).toContain('Respuestas');                          // the Key heading
-  expect(t).toContain(GENERAL[0].es);
-  expect(t).not.toContain(GENERAL[0].en);
+  expect(t).toContain(BTP[0].es);
+  expect(t).not.toContain(BTP[0].en);
   await page.click('#printbar [data-printlang="en"]');
   await expect(en0).toBeVisible(); await expect(es0).toBeHidden();
   expect(await text(page)).toContain('Prepared by Matt Walsh');
@@ -215,39 +220,39 @@ test('Back closes the print view and the phone\'s own Back does too, both land o
 });
 
 test('R39: a check-off and a quiz are named in Spanish in the Spanish print, English in the English one', async ({ page }) => {
-  // Abel has a check-off Trailer (Tráiler) by the trainer on 12/12 plus the General quiz line; both names carry both languages.
+  // Abel has a check-off Trailer (Tráiler) by the trainer on 12/12 plus the Posting to BT line; both names carry both languages.
   const rows = fixtureRows().concat([{ id: 'TR-C1', seq: 900, kind: 'check', crew_id: 'C01', item: 'trailer', on: true, at: '2026-12-12T09:40:00-09:00', by_name: 'Dana Park' }]);
   const w = world({ rows });
   await open(page, w, 'tok-matt');
   await page.click('#ta_print');
   let t = await text(page);
   expect(t).toContain('\u2713 Trailer \u00b7 Dana Park');
-  expect(t).toContain('General quiz L1: 10 of 12');
-  expect(t).not.toContain('Examen general');
+  expect(t).toContain('Posting to BT L1: 5 of 7');
+  expect(t).not.toContain('Publicar en BT');
   await toEs(page);
   t = await text(page);
   expect(t).toContain('\u2713 Tr\u00e1iler \u00b7 Dana Park');         // the check-off in Spanish, the trainer's name as typed
-  expect(t).toContain('Examen general N1: 10 de 12');
-  expect(t).not.toContain('General quiz');
+  expect(t).toContain('Publicar en BT N1: 5 de 7');
+  expect(t).not.toContain('Posting to BT');
   expect(t).not.toContain('\u2713 Trailer');
-  expect(t).toMatch(/Temas:? .*Tr\u00e1iler.*Examen general N1/);
+  expect(t).toMatch(/Temas:? .*Tr\u00e1iler.*Publicar en BT N1/);
 });
 
-test('a person\'s detail separates the try number from the score: "try 1: 10 of 12", in Spanish "intento 1: 10 de 12"', async ({ page }) => {
+test('a person\'s detail separates the try number from the score: "try 1: 5 of 7", in Spanish "intento 1: 5 de 7"', async ({ page }) => {
   const w = world({ rows: fixtureRows() });
   await open(page, w, 'tok-matt');
   await page.click('[data-taopen="C01"]');
-  const first = page.locator('[data-talv="general-1"] .ta-try').first();
-  expect(flat(await first.innerText())).toBe('try 1: 10 of 12');
+  const first = page.locator('[data-talv="btposts-1"] .ta-try').first();
+  expect(flat(await first.innerText())).toBe('try 1: 5 of 7');
   const p2 = await (await page.context().browser().newContext({ timezoneId: 'America/Anchorage' })).newPage();
   await open(p2, w, 'tok-matt', { es: true });
   await p2.click('[data-taopen="C01"]');
-  expect(flat(await p2.locator('[data-talv="general-1"] .ta-try').first().innerText())).toBe('intento 1: 10 de 12');
+  expect(flat(await p2.locator('[data-talv="btposts-1"] .ta-try').first().innerText())).toBe('intento 1: 5 de 7');
 });
 
 // ---- a 20-person day through the real print view to a PDF ----
-// The names are made up. Each person has General quiz L1 (12 answers, a different pair missed so the lines differ); the first ten also
-// have Shovel Command L1 (3 of 5 answered, not finished), so ten blocks have two lines and ten have one.
+// The names are made up. Each person has Posting to BT L1 (7 answers, one missed, rotating through the 7 so neighbours differ); the first ten also
+// have Shovel Command L1 (3 of 6 answered, not finished), so ten blocks have two lines and ten have one.
 const FIRST = ['Orla', 'Pell', 'Quint', 'Rue', 'Sable', 'Tamsin', 'Ulla', 'Vesper', 'Wren', 'Xanthe'], LAST = ['Ashby', 'Brook'];
 function bigWorld() {
   const w = world({ rows: [] });
@@ -256,7 +261,7 @@ function bigWorld() {
   for (let i = 0; i < 20; i++) {
     const id = 'C1' + String(i).padStart(2, '0');
     crew.push({ id, name: FIRST[i % 10] + ' ' + LAST[Math.floor(i / 10)], rev: 1, phone: '', is_lead: false, photo_thumb: null });
-    GENERAL.forEach((s) => w.rows.push(row(id, 'general', 1, s, s.n === 1 + (i % 12) ? !s.yes : s.yes, '2026-12-12')));
+    BTP.forEach((s) => w.rows.push(row(id, 'btposts', 1, s, s.n === 1 + (i % 7) ? !s.yes : s.yes, '2026-12-12')));
     if (i < 10) SC.filter((s) => s.n <= 3).forEach((s) => w.rows.push(row(id, 'sc', 1, s, s.yes, '2026-12-12')));
   }
   w.seq = seq;
@@ -267,8 +272,8 @@ function bigWorld() {
 //   the page body is 11 in - 1 in = 10 in = 960 px = 720 pt tall; the PDF's page is 612 x 792 pt, the text box runs from y = 36 pt to 756 pt.
 //   The header (h1 18pt, the date, "Prepared by", Topics, Trainers) is about 140 pt. A person's block: border + 6 pt padding + the name
 //   (12pt, ~16 pt line + 3) + one line (~15 pt) + the 6 pt padding + the 8 pt margin = ~55 pt with one line, ~70 pt with two.
-//   20 people: 10 x 55 + 10 x 70 = 1250 pt. The key: two topic blocks (h3 + 12 and 5 lines of ~15 pt, a statement may wrap to two) =
-//   ~ 18 + 12 x 18 + 18 + 5 x 18 + heading 30 = ~370 pt. Total ~ 140 + 1250 + 370 = 1760 pt over 720 pt per page = 2.4 -> THREE pages
+//   20 people: 10 x 55 + 10 x 70 = 1250 pt. The key: two topic blocks (h3 + 7 and 6 lines of ~15 pt, a statement may wrap to two) =
+//   ~ 18 + 7 x 18 + 18 + 6 x 18 + heading 30 = ~300 pt. Total ~ 140 + 1250 + 300 = 1690 pt over 720 pt per page = 2.35 -> THREE pages
 //   (a block never splits, so a page carries a little less than 720 pt: still three, 4 would need more than 2880 pt).
 test('a 20-person day prints through the real view: three Letter pages, and no person\'s block is split across two', async ({ page }) => {
   const w = bigWorld();
@@ -297,10 +302,10 @@ test('a 20-person day prints through the real view: three Letter pages, and no p
     return { n, page: pi, top: nameLine.y, bottom: Math.max(...own.map((l) => l.y)) };
   });
   for (const f of found) { expect(f.top).toBeGreaterThanOrEqual(36); expect(f.bottom).toBeLessThanOrEqual(756); }   // inside the page's text box
-  // the count of quiz lines over the whole PDF: 20 General quiz lines + 10 Shovel Command lines, none lost and none doubled by a split
+  // the count of quiz lines over the whole PDF: 20 Posting to BT lines + 10 Shovel Command lines, none lost and none doubled by a split
   const allLines = pages.flatMap((p) => p.lines.map((l) => l.text));
-  expect(allLines.filter((l) => /^General quiz L1: \d+ of 12/.test(l)).length).toBe(20);
-  expect(allLines.filter((l) => /^Shovel Command L1: 3 of 5 answered/.test(l)).length).toBe(10);
+  expect(allLines.filter((l) => /^Posting to BT L1: \d+ of 7/.test(l)).length).toBe(20);
+  expect(allLines.filter((l) => /^Shovel Command L1: 3 of 6 answered/.test(l)).length).toBe(10);
   // people are in A-Z order down the pages: page then y never goes backwards
   const order = found.map((f) => f.page * 1000 + f.top);
   expect(order).toEqual(order.slice().sort((a, b) => a - b));

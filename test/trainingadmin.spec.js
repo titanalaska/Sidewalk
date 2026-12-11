@@ -3,13 +3,13 @@
 // (every quiz and level, each try's score, the missed statements, Fresh try), Search crew.
 // The real page over file://, the fake backend of test/training-fake.js (made-up people only). Print is Task 11's: nothing here presses it.
 //
-// The fixture, worked on paper (bank: general L1 has 12 statements, answers 1:Y 2:N 3:N 4:Y 5:Y 6:N 7:Y 8:Y 9:Y 10:N 11:Y 12:N;
-// sc L1 has 5; the nine quizzes have 3+3+2+3+3+3+2+1+2 = 22 levels):
+// The fixture, worked on paper (bank, re-cut 12/10/26: btposts L1 has 7 statements, answers 1:Y 2:N 3:N 4:Y 5:Y 6:N 7:Y;
+// sc L1 has 6; the thirteen quizzes have 1+1+2+3+3+2+1+2+1+2+3+1+1 = 23 levels):
 //   the roster: C01 Abel Stone, C02 Bea Marsh, C03 Lena Cole (a lead), C04 Dana Park (the dispatcher card, STAFF), C23 Mira Holt
 //   (Matt's own card, STAFF), C30 Cass Reed (a card still waiting, never listed). The training list is C01, C02, C03, A-Z.
-//   Abel: general L1 all 12 answered 12/11, saying the OPPOSITE on 2 and 3 -> 10 right, missed 2 and 3 (try 1, finished).
-//   Bea:  sc L1, statements 1-3 answered right on 12/12 (today; the phone's clock is 12/12 10:00): 3 of 5, not finished.
-//   Dana: general L1 all 12 answered right on 12/12 (staff: she must show nowhere, not as a line, not as a training day).
+//   Abel: btposts L1 all 7 answered 12/11, saying the OPPOSITE on 2 and 3 -> 5 right, missed 2 and 3 (try 1, finished).
+//   Bea:  sc L1, statements 1-3 answered right on 12/12 (today; the phone's clock is 12/12 10:00): 3 of 6, not finished.
+//   Dana: btposts L1 all 7 answered right on 12/12 (staff: she must show nowhere, not as a line, not as a training day).
 //   Training days with a listed person: 12/12 (Bea) and 12/11 (Abel); Dana's answers make no day by themselves.
 const { test, expect } = require('./no-real-weather.js');
 const { toScreen } = require('./crewtab.js');
@@ -37,9 +37,9 @@ function row(crew, quiz, level, s, said, day, tryN = 1) {
 function fixtureRows() {
   seq = 0;
   const rows = [];
-  quizOf('general').levels[1].forEach((s) => rows.push(row('C01', 'general', 1, s, s.n === 2 || s.n === 3 ? !s.yes : s.yes, '2026-12-11')));
+  quizOf('btposts').levels[1].forEach((s) => rows.push(row('C01', 'btposts', 1, s, s.n === 2 || s.n === 3 ? !s.yes : s.yes, '2026-12-11')));
   quizOf('sc').levels[1].filter((s) => s.n <= 3).forEach((s) => rows.push(row('C02', 'sc', 1, s, s.yes, '2026-12-12')));
-  quizOf('general').levels[1].forEach((s) => rows.push(row('C04', 'general', 1, s, s.yes, '2026-12-12')));
+  quizOf('btposts').levels[1].forEach((s) => rows.push(row('C04', 'btposts', 1, s, s.yes, '2026-12-12')));
   return rows;
 }
 const flat = (s) => s.replace(/\s+/g, ' ').trim();
@@ -103,7 +103,7 @@ test('the dispatcher and Matt on his own card get the same screen; a lead gets t
   await open(p3, w, 'tok-lena', { wait: false });
   await expect(p3.locator('.tr-head h2')).toHaveText('My training');
   await expect(p3.locator('#ta_mark, .ta-person, #ta_search')).toHaveCount(0);
-  await expect(p3.locator('.tr-quiz')).toHaveCount(9);
+  await expect(p3.locator('.tr-quiz')).toHaveCount(13);
   const p4 = await (await browser.newContext({ timezoneId: 'America/Anchorage' })).newPage();
   await open(p4, w, 'tok-abel', { wait: false });
   await expect(p4.locator('.tr-head h2')).toHaveText('My training');
@@ -206,24 +206,24 @@ test('a refused pass mark puts the old number back and says so', async ({ page }
 test('the day picker: Today is first, a day with training shows that day, Everyone shows the season', async ({ page }) => {
   const w = world({ rows: fixtureRows() });
   await open(page, w, 'tok-matt');
-  // Today (12/12): Bea answered 3 of the 5 of Shovel Command L1; Abel did nothing today; Dana is not listed.
+  // Today (12/12): Bea answered 3 of the 6 of Shovel Command L1; Abel did nothing today; Dana is not listed.
   await expect(page.locator('[data-tad="today"]')).toHaveAttribute('aria-pressed', 'true');
   expect(await summary(page, 'C01')).toBe('Nothing this day');
-  expect(await summary(page, 'C02')).toBe('Shovel Command L1 3 of 5 answered (not finished)');
+  expect(await summary(page, 'C02')).toBe('Shovel Command L1 3 of 6 answered (not finished)');
   expect(await summary(page, 'C03')).toBe('Nothing this day');
-  // 12/11: Abel finished general L1, 10 right of 12.
+  // 12/11: Abel finished btposts L1, 5 right of 7.
   await page.selectOption('#ta_day', '2026-12-11');
   await expect(page.locator('[data-tad="today"]')).toHaveAttribute('aria-pressed', 'false');
-  expect(await summary(page, 'C01')).toBe('General quiz L1 10 of 12');
+  expect(await summary(page, 'C01')).toBe('Posting to BT L1 5 of 7');
   expect(await summary(page, 'C02')).toBe('Nothing this day');
-  // Everyone: the highest level finished per quiz as right/total, a dash where none is finished (Bea's 3 of 5 is not a finished try).
+  // Everyone: the highest level finished per quiz as right/total, a dash where none is finished (Bea's 3 of 6 is not a finished try).
   await page.click('[data-tad="all"]');
   await expect(page.locator('[data-tad="all"]')).toHaveAttribute('aria-pressed', 'true');
-  expect(await summary(page, 'C01')).toBe(['General quiz L1 10/12'].concat(bank.QUIZZES.slice(1).map((q) => q.en + ' —')).join(' · '));
+  expect(await summary(page, 'C01')).toBe(bank.QUIZZES.map((q) => (q.id === 'btposts' ? 'Posting to BT L1 5/7' : q.en + ' —')).join(' · '));
   expect(await summary(page, 'C02')).toBe(bank.QUIZZES.map((q) => q.en + ' —').join(' · '));
   // back to Today
   await page.click('[data-tad="today"]');
-  expect(await summary(page, 'C02')).toBe('Shovel Command L1 3 of 5 answered (not finished)');
+  expect(await summary(page, 'C02')).toBe('Shovel Command L1 3 of 6 answered (not finished)');
 });
 
 test('Search crew narrows by name', async ({ page }) => {
@@ -250,20 +250,20 @@ test("a person's detail: every quiz and level, each try's score, the missed stat
   await expect(page.locator('.ta-detail')).toBeVisible();
   await expect(page.locator('#ta_mark')).toHaveCount(0);
   expect(await page.evaluate(() => history.state && history.state.snow)).toEqual(['quiz']);
-  await expect(page.locator('.ta-q')).toHaveCount(9);
+  await expect(page.locator('.ta-q')).toHaveCount(13);
   const levelCount = bank.QUIZZES.reduce((n, q) => n + CT.levels(bank, q.id).length, 0);
-  expect(levelCount).toBe(22);
+  expect(levelCount).toBe(23);
   await expect(page.locator('.ta-lv')).toHaveCount(levelCount);
   await expect(page.locator('[data-talv="icemelt-1"]')).toHaveCount(1);
   await expect(page.locator('[data-talv="icemelt-2"]')).toHaveCount(0);   // icemelt has ONE level
-  // general L1: try 1, 10 of 12, missed 2 and 3 with their texts in English
-  const g1 = flat(await page.locator('[data-talv="general-1"]').innerText());
-  expect(g1).toContain('L1 try 1: 10 of 12');
-  const gs = quizOf('general').levels[1];
+  // btposts L1: try 1, 5 of 7, missed 2 and 3 with their texts in English
+  const g1 = flat(await page.locator('[data-talv="btposts-1"]').innerText());
+  expect(g1).toContain('L1 try 1: 5 of 7');
+  const gs = quizOf('btposts').levels[1];
   expect(g1).toContain('Missed: 2 ' + gs[1].en + ' 3 ' + gs[2].en);
-  // general L2 is open and not started; L3 is not open yet; Shovel Command L1 not started, L2 not open
-  expect(flat(await page.locator('[data-talv="general-2"]').innerText())).toContain('not started');
-  expect(flat(await page.locator('[data-talv="general-3"]').innerText())).toContain('not open yet');
+  // btposts L2 is open and not started; L3 is not open yet; Shovel Command L1 not started, L2 not open
+  expect(flat(await page.locator('[data-talv="btposts-2"]').innerText())).toContain('not started');
+  expect(flat(await page.locator('[data-talv="btposts-3"]').innerText())).toContain('not open yet');
   expect(flat(await page.locator('[data-talv="sc-1"]').innerText())).toContain('not started');
   expect(flat(await page.locator('[data-talv="sc-2"]').innerText())).toContain('not open yet');
   // Back: the phone's own Back button returns to the list
@@ -283,30 +283,30 @@ test("a person's detail: every quiz and level, each try's score, the missed stat
 test('Fresh try shows only on a finished level; it sends trainFresh and the level then reads "not started"', async ({ page }) => {
   const w = world({ rows: fixtureRows() });
   await open(page, w, 'tok-matt');
-  // Bea: Shovel Command L1 is 3 of 5 answered, not finished: no Fresh try anywhere.
+  // Bea: Shovel Command L1 is 3 of 6 answered, not finished: no Fresh try anywhere.
   await page.click('[data-taopen="C02"]');
-  expect(flat(await page.locator('[data-talv="sc-1"]').innerText())).toContain('3 of 5 answered (not finished)');
+  expect(flat(await page.locator('[data-talv="sc-1"]').innerText())).toContain('3 of 6 answered (not finished)');
   await expect(page.locator('[data-taf]')).toHaveCount(0);
   await page.click('#ta_back');
-  // Abel: only general L1 is finished.
+  // Abel: only btposts L1 is finished.
   await page.click('[data-taopen="C01"]');
   await expect(page.locator('[data-taf]')).toHaveCount(1);
-  await expect(page.locator('[data-taf="general"][data-tal="1"]')).toHaveText('Fresh try');
-  await page.click('[data-taf="general"][data-tal="1"]');
+  await expect(page.locator('[data-taf="btposts"][data-tal="1"]')).toHaveText('Fresh try');
+  await page.click('[data-taf="btposts"][data-tal="1"]');
   await expect(page.locator('[data-taf]')).toHaveCount(0);
-  expect(sentOf(w, 'trainFresh')).toEqual([{ action: 'trainFresh', crew_id: 'C01', quiz: 'general', level: 1 }]);
-  const g1 = flat(await page.locator('[data-talv="general-1"]').innerText());
-  expect(g1).toContain('try 1: 10 of 12');     // the old try stays in the record
+  expect(sentOf(w, 'trainFresh')).toEqual([{ action: 'trainFresh', crew_id: 'C01', quiz: 'btposts', level: 1 }]);
+  const g1 = flat(await page.locator('[data-talv="btposts-1"]').innerText());
+  expect(g1).toContain('try 1: 5 of 7');     // the old try stays in the record
   expect(g1).toContain('not started');         // the new try has no answers
   // a double tap would not have skipped a try: the server holds the line too
-  expect(CT.currentTry(w.rows, 'C01', 'general', 1)).toBe(2);
+  expect(CT.currentTry(w.rows, 'C01', 'btposts', 1)).toBe(2);
 });
 
 test('Fresh try: a double tap sends once', async ({ page }) => {
   const w = world({ rows: fixtureRows(), extra: { holdAdminMs: 500 } });
   await open(page, w, 'tok-matt');
   await page.click('[data-taopen="C01"]');
-  await page.locator('[data-taf="general"]').dblclick();
+  await page.locator('[data-taf="btposts"]').dblclick();
   await expect(page.locator('[data-taf]')).toHaveCount(0);
   expect(sentOf(w, 'trainFresh')).toHaveLength(1);
 });
@@ -315,11 +315,11 @@ test('Fresh try refused (another phone gave one first): the toast says so and th
   const w = world({ rows: fixtureRows() });
   await open(page, w, 'tok-matt');
   await page.click('[data-taopen="C01"]');
-  w.rows.push({ id: 'TR-X2', seq: 901, kind: 'fresh', crew_id: 'C01', quiz: 'general', level: 1, try: 2, at: '2026-12-12T09:00:00-09:00' });
+  w.rows.push({ id: 'TR-X2', seq: 901, kind: 'fresh', crew_id: 'C01', quiz: 'btposts', level: 1, try: 2, at: '2026-12-12T09:00:00-09:00' });
   w.seq = 901;
-  await page.click('[data-taf="general"]');
+  await page.click('[data-taf="btposts"]');
   await expect(toast(page)).toContainText("Not saved: That try isn't finished yet.");
-  await expect(page.locator('[data-taf="general"]')).toBeEnabled();     // the phone's own record still shows a finished try
+  await expect(page.locator('[data-taf="btposts"]')).toBeEnabled();     // the phone's own record still shows a finished try
   expect(w.rows.filter((r) => r.kind === 'fresh')).toHaveLength(1);
 });
 
@@ -332,15 +332,15 @@ test('Spanish: the screen reads in Spanish and the statements come in Spanish', 
   await expect(page.locator('[data-tad="today"]')).toHaveText('Hoy');
   await expect(page.locator('[data-tad="all"]')).toHaveText('Todos');
   expect(await summary(page, 'C01')).toBe('Nada este día');
-  expect(await summary(page, 'C02')).toBe('Shovel Command N1 3 de 5 respondidas (sin terminar)');
+  expect(await summary(page, 'C02')).toBe('Shovel Command N1 3 de 6 respondidas (sin terminar)');
   expect(flatAll(await page.locator('[data-taperson="C01"] [data-tac]').allInnerTexts())).toEqual(bank.CHECKOFFS.map((c) => '○ ' + c.es));
   await page.click('[data-taopen="C01"]');
-  const g1 = flat(await page.locator('[data-talv="general-1"]').innerText());
-  const gs = quizOf('general').levels[1];
-  expect(g1).toContain('N1 intento 1: 10 de 12');
+  const g1 = flat(await page.locator('[data-talv="btposts-1"]').innerText());
+  const gs = quizOf('btposts').levels[1];
+  expect(g1).toContain('N1 intento 1: 5 de 7');
   expect(g1).toContain('Incorrectas: 2 ' + gs[1].es + ' 3 ' + gs[2].es);
-  await expect(page.locator('[data-taf="general"]')).toHaveText('Intento nuevo');
-  expect(flat(await page.locator('[data-talv="general-3"]').innerText())).toContain('todavía no está abierto');
+  await expect(page.locator('[data-taf="btposts"]')).toHaveText('Intento nuevo');
+  expect(flat(await page.locator('[data-talv="btposts-3"]').innerText())).toContain('todavía no está abierto');
 });
 
 for (const lang of ['en', 'es']) {
@@ -464,7 +464,7 @@ test('M2: a good read with a new training day adds it to the day box', async ({ 
   const again = readDone(page);
   await page.click('#ta_refresh'); await again;
   await expect(page.locator('#ta_day')).toHaveValue('2026-12-11');
-  expect(await summary(page, 'C01')).toBe('General quiz L1 10 of 12');
+  expect(await summary(page, 'C01')).toBe('Posting to BT L1 5 of 7');
 });
 
 // M3: the server names the days whose PDF is still owed after a failed attempt (sheets_failed); the screen shows one line per day, only

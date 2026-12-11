@@ -91,6 +91,7 @@ function fakeSnow(state) {
         const clash = state.crew.find((c) => c.id !== rec.id && !c.archived && (c.bt_names || []).some((n) => rec.bt_names.includes(n)));
         if (clash) return { ok: false, code: 'invalid', reason: 'That BT name is already on ' + clash.name + "'s card", ...v };
         if (rec.dispatch === true || rec.profile_id === 1) return { ok: false, code: 'invalid', reason: 'Only crew and lead cards link to BT', ...v };
+        if (rec.bt_names.some((n) => (state.never || []).includes(n))) return { ok: false, code: 'invalid', reason: 'That BT name is on the never-link list.', ...v };
       }
       const out = { ...rec, rev: (rec.rev || 0) + 1 };
       state.crew = state.crew.map((c) => (c.id === out.id ? out : c));
@@ -101,7 +102,20 @@ function fakeSnow(state) {
       if (state.refuse) return { ok: false, code: 'invalid', reason: 'Pick a week', ...v };
       const r = state.weeks[body.week || ''];
       if (!r) return { ok: false, code: 'invalid', reason: 'Pick a week', ...v };
-      return { ...JSON.parse(JSON.stringify(r)), ...v };
+      // The never-link list (12/11/26), as the server answers it: `never` sorted, and a listed name is not in `unlinked`.
+      const never = [...(state.never || [])].sort();
+      const out = JSON.parse(JSON.stringify(r));
+      if (out.unlinked) out.unlinked = out.unlinked.filter((n) => !never.includes(n));
+      return { ...out, never, ...v };
+    }
+    if (body.action === 'setBtNever') {   // owner only (Matt by name), the server's checks on paper
+      if (!(me.role === 'admin' && me.name === 'Matthew')) return { ok: false, code: 'forbidden', reason: 'Only Matt can do that.', ...v };
+      const name = String(body.name || '').trim(), list = state.never = state.never || [];
+      if (typeof body.never !== 'boolean') return { ok: false, code: 'invalid', reason: 'Never must be yes or no', ...v };
+      if (body.never === list.includes(name)) return { ok: true, never: [...list].sort(), already: true, ...v };
+      if (body.never && state.crew.some((c) => !c.archived && (c.bt_names || []).includes(name))) return { ok: false, code: 'invalid', reason: 'That BT name is linked to a card. Unlink it first.', ...v };
+      state.never = body.never ? [...list, name] : list.filter((n) => n !== name);
+      return { ok: true, never: [...state.never].sort(), ...v };
     }
     if (body.action === 'saveBtHours') {   // Task 4's save: admin only; the test sets state.btReply for a refusal or an "already"
       if (me.role !== 'admin') return { ok: false, code: 'forbidden', reason: 'Only Matt or the dispatcher can do that.', ...v };
@@ -131,6 +145,7 @@ async function open(page, state, o = {}) {
     if (state.down && body.action === 'getWeekHours') return route.abort();
     if (state.hold && body.action === 'getWeekHours') await state.hold;   // a read held until the test lets it go
     if (state.holdNext && body.action === 'getWeekHours') { const h = state.holdNext; state.holdNext = null; await h; }   // only the NEXT week read is held
+    if (state.holdNever && body.action === 'setBtNever') await state.holdNever;   // a Never link / Take back held until the test lets it go
     if (state.downSeason && body.action === 'getSeasonHours') return route.abort();
     await route.fulfill({ contentType: 'application/json', body: JSON.stringify(fake(body)) });
   });
@@ -1359,4 +1374,144 @@ test('Scope line: a Spanish phone reads it in Spanish on both views', async ({ p
   await page.click('#hrs_season');
   await expect(page.locator('#hrs_scope')).toBeVisible();
   await expect(page.locator('#hrs_scope')).toHaveText(SCOPE_ES);
+});
+
+
+// ---------- the never-link list in the editor (Matt 12/11/26: "Me + dispatchers"; R59) ----------
+// Matt, and only Matt (an admin by his own name: the Hub keys test), sees a small "Never link" button on each name in the pick list, and a closed
+// fold "Never linked (N)" with a "Take back" on each name. A tap sends ONE setBtNever at once (not part of Save). A dispatcher sees neither.
+// World: eworld (SPARE = Zed, Amy, Cat unlinked; the pick list A-Z: Amy, Cat, Zed). C05 Eli Nash has no links. Bo Marlow's card holds BO.
+const CAT = 'H2B - Cat Spare', AMY = 'H2B - Amy Spare', ZED = 'H2B - Zed Spare', GHOST = 'H2B - Old Ghost';
+const nevers = (calls) => calls.filter((c) => c.body.action === 'setBtNever').map((c) => c.body);
+const openPick = async (page) => { await expect(page.locator('#f_btlink')).toBeEnabled(); await page.click('#f_btlink'); await expect(page.locator('#f_btpick')).toBeVisible(); };
+
+test('never link: Matt sees Never link on each name in the pick list, and no fold while the list is empty', async ({ page }) => {
+  const state = eworld(), calls = await open(page, state, { go: false });
+  await editCard(page, 'C05');
+  await openPick(page);
+  expect(await pickNames(page)).toEqual([AMY, CAT, ZED]);
+  await expect(page.locator('#f_btpick [data-btnever]')).toHaveCount(3);               // paper: one button per name, three names
+  await expect(page.locator('#f_btpick [data-btnever]').first()).toHaveText('Never link');
+  await expect(page.locator('#f_btnever')).toHaveCount(0);                              // nothing listed: no fold
+  expect(nevers(calls)).toEqual([]);
+});
+
+test('never link: the fold is closed, reads Never linked (N) from the reply, lists the names and offers Take back', async ({ page }) => {
+  const state = eworld(); state.never = [GHOST, ZED];
+  await open(page, state, { go: false });
+  await editCard(page, 'C05');
+  await openPick(page);
+  expect(await pickNames(page)).toEqual([AMY, CAT]);                                    // the server left ZED out of unlinked
+  await expect(page.locator('#f_btnever')).toHaveCount(1);
+  expect(await page.locator('#f_btnever').evaluate((e) => e.open)).toBe(false);          // closed
+  await expect(page.locator('#f_btnever summary')).toHaveText('Never linked (2)');
+  await page.click('#f_btnever summary');
+  expect(await page.locator('#f_btnever .btname').allTextContents()).toEqual([GHOST, ZED]);   // A-Z from the reply: "H2B - Old" < "H2B - Zed"
+  await expect(page.locator('#f_btnever [data-bttake]')).toHaveCount(2);
+  await expect(page.locator('#f_btnever [data-bttake]').first()).toHaveText('Take back');
+  expect(await page.locator('#f_btnever .btname').first().getAttribute('data-no-es')).not.toBeNull();
+});
+
+test('never link: a tap sends one setBtNever {name, never:true}, busy while out, the name leaves the list, the fold counts 1, nothing saved', async ({ page }) => {
+  const state = eworld(); let go; state.holdNever = new Promise((r) => { go = r; });
+  const calls = await open(page, state, { go: false });
+  await editCard(page, 'C05');
+  await openPick(page);
+  await page.click('#f_btpick .btpickrow:has([data-btpick]:has-text("Cat")) [data-btnever]');
+  await expect(page.locator('#f_btpick [data-btnever][aria-busy="true"]')).toHaveCount(1);      // busy while out
+  await expect(page.locator('#f_btpick [data-btnever]:not([disabled])')).toHaveCount(0);          // every button is off meanwhile
+  state.holdNever = null; go();
+  await expect(page.locator('#f_btnever summary')).toHaveText('Never linked (1)');
+  expect(await pickNames(page)).toEqual([AMY, ZED]);
+  expect(nevers(calls)).toEqual([{ action: 'setBtNever', token: 'tok-matt', name: CAT, never: true }]);   // exactly one call
+  expect(saves(state)).toEqual([]);                                                                // not part of Save
+  await expect(page.locator('#f_btpick [data-btnever]')).toHaveCount(2);
+  await expect(page.locator('#f_btpick [data-btnever][disabled]')).toHaveCount(0);                 // back on
+  expect(calls.errors).toEqual([]);
+});
+
+test('never link: Take back sends never:false, asks the read again, and the name returns to the pick list; the fold goes when empty', async ({ page }) => {
+  const state = eworld(); state.never = [CAT];
+  const calls = await open(page, state, { go: false });
+  await editCard(page, 'C05');
+  await openPick(page);
+  expect(await pickNames(page)).toEqual([AMY, ZED]);
+  await page.click('#f_btnever summary');
+  await page.click('#f_btnever [data-bttake]');
+  await expect(page.locator('#f_btnever')).toHaveCount(0);                // paper: one name, taken back, none left
+  expect(await pickNames(page)).toEqual([AMY, CAT, ZED]);
+  expect(nevers(calls)).toEqual([{ action: 'setBtNever', token: 'tok-matt', name: CAT, never: false }]);
+  expect(asks(calls).length).toBe(2);                                      // the editor's own read + the one after Take back
+  expect(saves(state)).toEqual([]);
+});
+
+test('never link: a dispatcher sees the pick list with no Never link buttons and no fold, even when the list has names', async ({ page }) => {
+  const state = eworld(); state.never = [GHOST];
+  const calls = await open(page, state, { go: false, token: 'tok-disp' });
+  await editCard(page, 'C05');
+  await openPick(page);
+  expect(await pickNames(page)).toEqual([AMY, CAT, ZED]);
+  await expect(page.locator('[data-btnever], [data-bttake], #f_btnever')).toHaveCount(0);
+  expect(nevers(calls)).toEqual([]);
+  // and a dispatcher can link, which is what "Me + dispatchers" is for
+  await page.click('#f_btpick [data-btpick]:has-text("Cat")');
+  await page.click('#f_save');
+  await expect.poll(() => saves(state).length).toBe(1);
+  expect(saves(state)[0].bt_names).toEqual([CAT]);
+});
+
+test('never link: the server\'s refusal shows in the row, the name stays, no fold, the buttons come back on', async ({ page }) => {
+  const state = eworld();
+  state.weeks[''].unlinked = [BO, ...SPARE];     // a stale read offers Bo's name although it is on Bo's card
+  const calls = await open(page, state, { go: false });
+  await editCard(page, 'C05');
+  await openPick(page);
+  await page.click('#f_btpick .btpickrow:has([data-btpick]:has-text("Bo Marlow")) [data-btnever]');
+  await expect(page.locator('#f_bterr')).toHaveText('That BT name is linked to a card. Unlink it first.');
+  expect(await pickNames(page)).toEqual([AMY, CAT, BO, ZED].sort());
+  await expect(page.locator('#f_btnever')).toHaveCount(0);
+  await expect(page.locator('#f_btpick [data-btnever][disabled]')).toHaveCount(0);
+  expect(nevers(calls).length).toBe(1);
+  await expect(page.locator('#f_save')).toBeVisible();
+});
+
+test('never link at 320 px: the pick list with the buttons and an open fold has no sideways scroll, and every name keeps 80 px', async ({ page, browser }) => {
+  const LONG = ['H2B - Maximiliana Longname-Spare Person', 'H2B - Bartholomew Longname-Spare Person', 'H2B - Zed Spare'];
+  for (const dark of [false, true]) {
+    const p = dark ? await browser.newPage() : page;
+    const state = eworld(); state.weeks[''].unlinked = LONG; state.never = ['H2B - Wolfeschlegelstein Longname Ghost Person'];
+    await open(p, state, { go: false, width: 320, dark });
+    await editCard(p, 'C05');
+    await openPick(p);
+    await p.click('#f_btnever summary');
+    const m = await p.evaluate(() => {
+      const d = document.getElementById('dlg'), w = (e) => Math.round(e.getBoundingClientRect().width);
+      return { dlgOver: d.scrollWidth - d.clientWidth, docOver: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        names: [...document.querySelectorAll('#f_btpick [data-btpick]')].map(w), takes: [...document.querySelectorAll('#f_btnever .btname')].map(w) };
+    });
+    expect(m.dlgOver).toBeLessThanOrEqual(0);
+    expect(m.docOver).toBeLessThanOrEqual(0);
+    expect(m.names.length).toBe(3);
+    for (const x of m.names.concat(m.takes)) expect(x).toBeGreaterThanOrEqual(80);
+  }
+});
+
+test('never link in Spanish: the buttons, the fold and the refusals read Spanish; the names stay as they are', async ({ page }) => {
+  const state = eworld(); state.never = [GHOST];
+  state.weeks[''].unlinked = [BO, ...SPARE];
+  await open(page, state, { go: false, lang: 'es' });
+  await editCard(page, 'C05');
+  await openPick(page);
+  await expect(page.locator('#f_btpick [data-btnever]').first()).toHaveText('No vincular nunca');
+  await expect(page.locator('#f_btnever summary')).toHaveText('Nunca vinculados (1)');
+  await page.click('#f_btnever summary');
+  await expect(page.locator('#f_btnever [data-bttake]')).toHaveText('Deshacer');
+  await expect(page.locator('#f_btnever .btname')).toHaveText(GHOST);
+  await page.click('#f_btpick .btpickrow:has([data-btpick]:has-text("Bo Marlow")) [data-btnever]');
+  await expect(page.locator('#f_bterr')).toHaveText('Ese nombre de BT está vinculado a una tarjeta. Desvincúlalo primero.');
+  // a save that races a mark: Cat is picked, then Matt lists it, then Save
+  await page.click('#f_btpick [data-btpick]:has-text("Cat")');
+  state.never.push(CAT);
+  await page.click('#f_save');
+  await expect(page.locator('#f_err')).toHaveText('Ese nombre de BT está en la lista de no vincular.');
 });

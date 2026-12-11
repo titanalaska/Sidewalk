@@ -709,3 +709,9 @@ details[data-hgrp="unlinked"] ul{margin:0;padding-left:20px}
 .btchip button{min-width:36px;min-height:36px;padding:0}
 .btpick{display:flex;flex-direction:column;gap:6px;margin:6px 0}
 .btpick button{text-align:left;overflow-wrap:anywhere}
+.btpickrow{display:flex;align-items:stretch;gap:6px;min-width:0}
+.btpickrow>button:first-child{flex:1 1 0;min-width:80px}
+.btnever{flex:0 0 auto;font-size:.8em;padding:2px 8px;white-space:nowrap}
+#f_btnever ul{list-style:none;margin:4px 0;padding:0}
+#f_btnever li{display:flex;align-items:center;gap:6px;min-width:0}
+#f_btnever li .btname{flex:1 1 0;min-width:80px}

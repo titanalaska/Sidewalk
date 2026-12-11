@@ -103,7 +103,7 @@ test('crew: Crew has a Cards | Training switch; Training lists 5 check-offs "not
   await expect(page.locator('#tabs [data-tab="crew"]')).toHaveAttribute('aria-current', 'page');   // the bar's Crew stays on for both screens
   await expect(page.locator('.tr-head h2')).toHaveText('My training');
   await expect(page.locator('.tr-checks li')).toHaveCount(5);
-  expect(flat(await page.locator('.tr-checks li').allInnerTexts())).toEqual(['○ Here not yet', '○ Shovel Command not yet', '○ BT clock not yet', '○ Trailer not yet', '○ Snowblower not yet']);
+  expect(flat(await page.locator('.tr-checks li').allInnerTexts())).toEqual(['○ Here not yet', '○ Shovel Command not yet', '○ BT clock not yet', '○ Trailer not yet', '○ Snowblower not yet', '○ Snowrator not yet', '○ Bobcat not yet']);
   await expect(page.locator('.tr-quiz')).toHaveCount(13);   // thirteen quizzes, as the bank has them
   expect(await page.locator('.tr-qname').allInnerTexts()).toEqual(bank.QUIZZES.map((q) => q.en));
   for (const q of bank.QUIZZES) {
@@ -143,7 +143,7 @@ test('check-offs: a crew phone shows its own with who and when, never another pe
   ];
   const w = world({ rows });
   await open(page, w, 'tok-abel');
-  expect(flat(await page.locator('.tr-checks li').allInnerTexts())).toEqual(['✓ Here Dana Park · 12/12 9:40 AM', '○ Shovel Command not yet', '○ BT clock not yet', '○ Trailer not yet', '○ Snowblower not yet']);
+  expect(flat(await page.locator('.tr-checks li').allInnerTexts())).toEqual(['✓ Here Dana Park · 12/12 9:40 AM', '○ Shovel Command not yet', '○ BT clock not yet', '○ Trailer not yet', '○ Snowblower not yet', '○ Snowrator not yet', '○ Bobcat not yet']);
   await expect(page.locator('body')).not.toContainText('Bea');
   await expect(level(page, 'buttons', 2)).toHaveCount(0);   // Bea's finished level 1 is not Abel's
   await expect(level(page, 'buttons', 1)).toHaveText('L1 Begin');

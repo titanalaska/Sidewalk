@@ -114,7 +114,7 @@ test('the dispatcher and Matt on his own card get the same screen; a lead gets t
 test('a chip tap sends { crew_id, item, on: true }, the next one on: false; the chip shows the standing state', async ({ page }) => {
   const w = world({ rows: fixtureRows() });
   await open(page, w, 'tok-matt');
-  expect(await page.locator('[data-taperson="C01"] [data-tac]').count()).toBe(5);   // the five check-off items
+  expect(await page.locator('[data-taperson="C01"] [data-tac]').count()).toBe(7);   // the seven check-off items (R52: Snowrator and Bobcat after Snowblower)
   expect(flatAll(await page.locator('[data-taperson="C01"] [data-tac]').allInnerTexts())).toEqual(bank.CHECKOFFS.map((c) => '○ ' + c.en));
   await expect(chip(page, 'C01', 'here')).toHaveAttribute('aria-pressed', 'false');
   await chip(page, 'C01', 'here').click();
@@ -341,6 +341,19 @@ test('Spanish: the screen reads in Spanish and the statements come in Spanish', 
   expect(g1).toContain('Incorrectas: 2 ' + gs[1].es + ' 3 ' + gs[2].es);
   await expect(page.locator('[data-taf="btposts"]')).toHaveText('Intento nuevo');
   expect(flat(await page.locator('[data-talv="btposts-3"]').innerText())).toContain('todavía no está abierto');
+});
+
+// R52 (Matt 12/10, "Yes, both"): a person's chips end with Snowrator and Bobcat. In Spanish at 320 px the row wraps with no chip cut off.
+// On paper: 7 chips (here, sc, btclock, trailer, snowblower, snowrator, bobcat); Spanish text of the last two is the brand name itself.
+test('the chips include Snowrator and Bobcat, and in Spanish at 320 px every chip fits', async ({ page }) => {
+  const w = world({ rows: fixtureRows() });
+  await open(page, w, 'tok-matt', { es: true, width: 320 });
+  await expect(chip(page, 'C01', 'snowrator')).toHaveText('\u25cb Snowrator');
+  await expect(chip(page, 'C01', 'bobcat')).toHaveText('\u25cb Bobcat');
+  const cut = await page.evaluate(() => [...document.querySelectorAll('[data-taperson="C01"] [data-tac]')]
+    .filter((e) => e.scrollWidth > e.clientWidth).map((e) => e.getAttribute('data-tac')));
+  expect(cut).toEqual([]);
+  expect(await page.locator('[data-taperson="C01"] [data-tac]').count()).toBe(7);
 });
 
 for (const lang of ['en', 'es']) {

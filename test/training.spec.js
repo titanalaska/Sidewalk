@@ -48,6 +48,12 @@ async function open(page, w, token, o = {}) {
     return route.fulfill({ contentType: 'application/json', body: JSON.stringify(out) });
   });
   await page.route(isInv, (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ profiles: [] }) }));
+  // F2: the page's Date.now carries a skew the helpers step (settle), so the 400 ms tap guard is passed without spending real time.
+  // Every click steps it by 450 ms first (capture phase, before the app's own handler) unless the test pauses its own page clock (noskew).
+  await page.addInitScript((auto) => {
+    const now = Date.now.bind(Date); window.__skew = 0; Date.now = () => now() + window.__skew;
+    if (auto) document.addEventListener('click', () => { window.__skew += 450; }, true);
+  }, !o.noskew);
   await page.addInitScript(([t, es, langs, held]) => {
     if (!sessionStorage.getItem('seeded')) {
       localStorage.setItem('titan-snow-token', t);
@@ -83,7 +89,7 @@ const outbox = (page) => page.evaluate((k) => JSON.parse(localStorage.getItem(k)
 // On a paused page clock only the DATE moves (setSystemTime fires no timer), so the flush and retry timers stay where a test put them.
 const GUARD = 450;
 async function settle(page) {
-  if (page.__t) { page.__t += GUARD; await page.clock.setSystemTime(new Date(page.__t)); } else await page.waitForTimeout(GUARD);
+  if (page.__t) { page.__t += GUARD; await page.clock.setSystemTime(new Date(page.__t)); } /* the page steps its own clock on every click (see open) */
 }
 async function yesNo(page, yes) { await settle(page); await page.click(yes ? '#tq_yes' : '#tq_no'); }
 async function nextTap(page) { await settle(page); await page.click('#tq_next'); }
@@ -317,7 +323,7 @@ test('320 x 568 on a Spanish phone: the longest statement (155 characters) shows
 test('offline: the quiz finishes with no signal; "No signal…" shows; when the server answers again the outbox empties', async ({ page }) => {
   // snowblower L1 has 4 statements; the fake fails the first 2 trainAnswers calls like no signal. Retries wait 3 s, then 10 s (nextDelay 0, 1).
   const w = world(); w.networkAnswers = 2;
-  await open(page, w, 'tok-abel', { clock: true });
+  await open(page, w, 'tok-abel', { clock: true, noskew: true });
   await page.clock.pauseAt(new Date('2026-12-12T10:00:30-09:00'));   // the page's clock stands still: a slow machine cannot let a retry fire early
   page.__t = Date.parse('2026-12-12T10:00:30-09:00');
   await level(page, 'snowblower', 1).click();
@@ -509,7 +515,7 @@ test('F1p: answers tapped offline on 12/10 reach the server on 12/12 each with i
   // clock reads 12/12 9:00 AM and Training opens. The fake files each answer by CrewTraining.filedAt (a tap time inside the last 14 days
   // stands) and writes got_at as its own arrival time; a fake that dated by arrival would put every row on 12/12.
   const w = world(); w.networkAnswers = 1000;
-  await open(page, w, 'tok-abel', { clock: true, clockAt: '2026-12-10T18:30:00-09:00' });
+  await open(page, w, 'tok-abel', { clock: true, noskew: true, clockAt: '2026-12-10T18:30:00-09:00' });
   await page.clock.pauseAt(new Date('2026-12-10T18:30:30-09:00'));
   page.__t = Date.parse('2026-12-10T18:30:30-09:00');
   await level(page, 'snowblower', 1).click();
@@ -533,7 +539,7 @@ test('F1p: answers tapped offline on 12/10 reach the server on 12/12 each with i
 
 test('F2: a quick second tap never answers a statement nobody has read, and a quick Next never skips the result', async ({ page }) => {
   const w = world();
-  await open(page, w, 'tok-abel', { clock: true });
+  await open(page, w, 'tok-abel', { clock: true, noskew: true });
   await page.clock.pauseAt(new Date('2026-12-12T10:00:30-09:00'));   // Date.now stands still: "at once" is 0 ms
   page.__t = Date.parse('2026-12-12T10:00:30-09:00');
   await level(page, 'snowblower', 1).click();

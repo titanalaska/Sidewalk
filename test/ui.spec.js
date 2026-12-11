@@ -8496,7 +8496,9 @@ test('bars: with 12 waiting, the four admin tabs and the Crew tab switch still s
   await toScreen(page, 'roster');
   await expect(page.locator('#crewsw [data-tab="roster"]')).toHaveText('Roster12');
   const sws = await page.locator('#crewsw button').evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { t: e.textContent, l: Math.round(r.left), r: Math.round(r.right), w: Math.round(r.width) }; }));
-  expect(sws.map((t) => t.t)).toEqual(['Board', 'Roster12', 'Cards', 'Log']);
+  // Crew training (12/9/26, Task 10): the trainers' Training screen is the fifth screen under the admins' Crew tab
+  // (app.js CREW_SCREENS), so the switch reads Board, Roster + count, Cards, Log, Training, and all five must still fit.
+  expect(sws.map((t) => t.t)).toEqual(['Board', 'Roster12', 'Cards', 'Log', 'Training']);
   for (const t of sws) { expect(t.l, t.t).toBeGreaterThanOrEqual(0); expect(t.r, t.t).toBeLessThanOrEqual(320); expect(t.w, t.t).toBeGreaterThan(30); }
 });
 

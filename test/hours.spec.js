@@ -1488,8 +1488,15 @@ test('never link at 320 px: the pick list with the buttons and an open fold has 
     const m = await p.evaluate(() => {
       const d = document.getElementById('dlg'), w = (e) => Math.round(e.getBoundingClientRect().width);
       return { dlgOver: d.scrollWidth - d.clientWidth, docOver: document.documentElement.scrollWidth - document.documentElement.clientWidth,
-        names: [...document.querySelectorAll('#f_btpick [data-btpick]')].map(w), takes: [...document.querySelectorAll('#f_btnever .btname')].map(w) };
+        names: [...document.querySelectorAll('#f_btpick [data-btpick]')].map(w), takes: [...document.querySelectorAll('#f_btnever .btname')].map(w),
+        // how far each pick row, Never link and Take back button pokes past the dialog's inner right edge (its right edge minus padding and border)
+        past: [...document.querySelectorAll('#f_btpick .btpickrow, #f_btpick [data-btnever], #f_btnever [data-bttake]')].map((e) => {
+          const cs = getComputedStyle(d), inner = d.getBoundingClientRect().right - parseFloat(cs.paddingRight) - parseFloat(cs.borderRightWidth);
+          return Math.round((e.getBoundingClientRect().right - inner) * 10) / 10;
+        }) };
     });
+    expect(m.past.length).toBe(7);   // paper: 3 rows + 3 Never link buttons + 1 Take back
+    for (const x of m.past) expect(x).toBeLessThanOrEqual(1);
     expect(m.dlgOver).toBeLessThanOrEqual(0);
     expect(m.docOver).toBeLessThanOrEqual(0);
     expect(m.names.length).toBe(3);

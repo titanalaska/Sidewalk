@@ -623,13 +623,46 @@ test('Add people at 320 px: a long name with "H2B · 31.7 h · 40+" has no sidew
   }
 });
 
+// F3 (review fix): the hours are the name's SECOND LINE, so a ticked row's Lead button no longer leaves the name a column of letters. Worked on paper
+// for a route with no lead and a long single-word name: row = viewport - dialog/scroller padding; inside it the avatar, the tick box and (once ticked)
+// the Lead button take their share, and the name box takes the REST. With the hours as a third sibling of fixed width (~125 px for "H2B · 42.0 h · 40+")
+// the rest was ~35 px at 320; with the hours inside the name box, the rest is the old width plus ~125 = at least 80 px (84 at 320 on paper).
+// Minutes 2520 = 420 tenths = "42.0 h" under any rounding rule, so this test does not depend on rule #10.
+for (const width of [320, 360]) {
+  test('Add people at ' + width + ' px: a ticked row on a route with no lead keeps the name at least 80 px wide, the hours one line under it, and no sideways scroll', async ({ page }) => {
+    const state = pworld();
+    state.crew[1].name = 'Bartholomew Featherstonehaugh-Marlowe';
+    state.weeks[''].people[4].name = state.crew[1].name;
+    state.weeks[''].people[4].minutes = 2520;   // Bo: H2B and 40+ -> "H2B · 42.0 h · 40+"
+    await open(page, state, { go: false, width });
+    await toBoard(page);
+    await openPpl(page, 'R1');
+    await expect(page.locator('#ppl_list [data-person="C02"] .ppl-hours')).toHaveText('H2B · 42.0 h · 40+');
+    await page.check('#ppl_list [data-person="C02"] input');
+    await expect(page.locator('#ppl_list [data-person="C02"] [data-leadpick]')).toBeVisible();   // no lead on R1: the Lead button shows
+    const m = await page.evaluate(() => {
+      const row = document.querySelector('#ppl_list [data-person="C02"]'), nm = row.querySelector('.grp-name'), h = row.querySelector('.ppl-hours'), sc = document.getElementById('ppl_scroll');
+      const hr = h.getBoundingClientRect(), nr = nm.getBoundingClientRect();
+      return { nameW: nr.width, inName: nm.contains(h), scrollW: sc.scrollWidth, scrollC: sc.clientWidth, docW: document.documentElement.scrollWidth,
+        hoursH: hr.height, lineH: parseFloat(getComputedStyle(h).lineHeight) || 20, ws: getComputedStyle(h).whiteSpace, hoursRight: hr.right, rowRight: row.getBoundingClientRect().right };
+    });
+    expect(m.inName).toBe(true);
+    expect(m.nameW).toBeGreaterThanOrEqual(80);
+    expect(m.ws).toBe('nowrap');
+    expect(Math.round(m.hoursH / m.lineH)).toBeLessThanOrEqual(1);
+    expect(m.scrollW).toBeLessThanOrEqual(m.scrollC);
+    expect(m.docW).toBeLessThanOrEqual(width);
+    expect(m.hoursRight).toBeLessThanOrEqual(m.rowRight + 0.5);
+  });
+}
+
 test('Add people in Spanish: the as-of line reads Spanish, the numbers and the names stay as they are', async ({ page }) => {
   await open(page, pworld(), { go: false, lang: 'es' });
   await toBoard(page);
   await openPpl(page, 'R1');
   await expect(page.locator('#ppl_hoursline')).toHaveText('Horas de BT al mar a las 4:03 PM');
   await expect(page.locator('#ppl_list [data-person="C02"] .ppl-hours')).toHaveText('H2B · 31.7 h');
-  await expect(page.locator('#ppl_list [data-person="C02"] .grp-name')).toHaveText('Bo Marlow');
+  await expect(page.locator('#ppl_list [data-person="C02"] .grp-name')).toHaveText('Bo MarlowH2B · 31.7 h');   // F3: the name, then the hours as its second line
 });
 
 // ---------------------------------------------------------------------------------------------------------------------------------

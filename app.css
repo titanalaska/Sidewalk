@@ -530,7 +530,8 @@ header #who{flex:1 1 auto;min-width:0;text-align:left}
 .pickbar #ppl_err{flex:1 0 100%;margin:0}
 #ppl_none,#ppl_nomatch{margin:16px 0}
 /* BuilderTrend hours beside a person (crew hours, 12/8/26): one line that never wraps, after the name (which gives way), before the Lead button. */
-.grp-row .ppl-hours{flex:none;white-space:nowrap;font-size:13px;color:var(--muted)}
+#ppl_list .grp-row{gap:8px}   /* F3: 4 px back per gap at 320 px (measured 78.7 px for the name with the 12 px gaps, 80 wanted) */
+.grp-row .ppl-hours{display:block;white-space:nowrap;font-size:13px;color:var(--muted)}   /* F3: the name's second line, on ONE line */
 .ppl-hoursline{margin:8px 0 0;padding:6px 10px;border-radius:8px;background:var(--chip);color:var(--ink);font-size:13px}
 .ppl-hoursline.amber{background:var(--amber-bg);color:var(--amber);font-weight:600}
 /* The Undo line's words sit level with the buttons of their row (final review F9). */

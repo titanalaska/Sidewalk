@@ -192,8 +192,8 @@ test('a full quiz (buttons L1): 8 taps each move on while the first save is stil
   await expect(page.locator('.tq-pos')).toHaveText('1 of 8');
   await play(page, 'buttons', 1, (s) => (s.n <= 6 ? right(s) : !s.yes));
   await expect(page.locator('.tq-score')).toHaveText('✓ 6 of 8');
-  expect(w.answerCalls).toBe(1);        // the first save is out ...
-  expect(w.received.length).toBe(0);    // ... and the server has not answered it (nothing stored yet)
+  await expect.poll(() => w.answerCalls).toBe(1);   // the save leaves 300 ms after the last tap (debounced) and the gate holds it ...
+  expect(w.received.length).toBe(0);    // ... so the server has not answered it (nothing stored yet) while the screen shows the score
   await expect(page.locator('#tr_status')).toHaveText(/^Saving \d+ answers?…$/);
   release();
   await expect.poll(() => w.received.length, { timeout: 20000 }).toBe(8);

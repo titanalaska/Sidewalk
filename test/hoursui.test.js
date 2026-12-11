@@ -227,3 +227,9 @@ test('seasonHead: no finished week yet; nothing early and no gap adds no line', 
     ['Season 2026-27: no finished week yet.']);
   assert.deepEqual(H.seasonHead(sreply({ early: 0 })).length, 2);
 });
+
+test('SCOPE_LINE: the Hours page says it counts open jobs only (Matt 12/10/26), in English and in Spanish', () => {
+  assert.equal(H.SCOPE_LINE, 'Counts BuilderTrend shifts on open jobs only.');
+  const t = require('../lib/es.js').translateString;
+  assert.equal(t(H.SCOPE_LINE), 'Cuenta solo los turnos de BuilderTrend en trabajos abiertos.');
+});

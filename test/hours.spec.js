@@ -1288,3 +1288,27 @@ test('carry in Spanish: the button and every status line read Spanish', async ({
   await post(page, { ...DATA, check: '00000002' });
   await expect(page.locator('#hrs_carry')).toContainText('No se guardó:');
 });
+
+// ---------- the scope line: the page says it counts open BT jobs only (Matt 12/10/26) ----------
+const SCOPE_EN = 'Counts BuilderTrend shifts on open jobs only.';
+const SCOPE_ES = 'Cuenta solo los turnos de BuilderTrend en trabajos abiertos.';
+
+test('Scope line: visible, plain (not amber) on the week view and again on the season view', async ({ page }) => {
+  await open(page, world());
+  await expect(page.locator('#hrs_scope')).toBeVisible();
+  await expect(page.locator('#hrs_scope')).toHaveText(SCOPE_EN);
+  expect(await page.locator('#hrs_scope').evaluate((e) => e.classList.contains('amber'))).toBe(false);
+  await toSeason(page);
+  await expect(page.locator('#hrs_scope')).toBeVisible();
+  await expect(page.locator('#hrs_scope')).toHaveText(SCOPE_EN);
+  expect(await page.locator('#hrs_scope').evaluate((e) => e.classList.contains('amber'))).toBe(false);
+});
+
+test('Scope line: a Spanish phone reads it in Spanish on both views', async ({ page }) => {
+  await open(page, world(), { lang: 'es' });
+  await expect(page.locator('#hrs_scope')).toBeVisible();
+  await expect(page.locator('#hrs_scope')).toHaveText(SCOPE_ES);
+  await page.click('#hrs_season');
+  await expect(page.locator('#hrs_scope')).toBeVisible();
+  await expect(page.locator('#hrs_scope')).toHaveText(SCOPE_ES);
+});

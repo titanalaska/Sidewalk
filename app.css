@@ -681,6 +681,7 @@ header #who{flex:1 1 auto;min-width:0;text-align:left}
 /* The Hours page (crew hours, 12/8/26): a head line (amber when the read is old or missing), the week and its buttons, a row per person: name, bar with marks at 32 h and 40 h, then the hours on one line. */
 .hhead{margin:12px 0 0;padding:8px 10px;border-radius:8px;background:var(--chip);color:var(--ink);font-size:14px}
 .hhead.amber{background:var(--amber-bg);color:var(--amber);font-weight:600}
+.hnote{margin:6px 0;color:var(--muted);font-size:12px}
 .hweek{margin-top:12px}
 #hrs_week{font-weight:600}
 [data-hgrp] h3{margin:16px 0 4px;font-size:15px}

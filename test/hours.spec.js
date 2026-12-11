@@ -247,6 +247,21 @@ test('Last week asks for the week 7 days back, This week comes back; only the ot
 });
 
 // Weeks back, worked on paper: this week = Sun 12/6; minus 7 days each step: 11/29 (Nov has 30 days: 12/6 - 7 = 11/29), then 11/22, then 11/15.
+// Review fix #12: this week with NO BuilderTrend read (read_at null). Worked on paper: the head line says "No BuilderTrend read yet this week."; the linked
+// people are ONE plain list under "Everyone", A-Z (Ada C01, Bo C02, Cy C03, though the reply sends Cy, Bo, Ada); no "H2B under 32" group although Bo
+// (H2B, 1900 min) would be under 32 with a read; 0 bars, 0 hour figures, 0 "40+"; Eli (no BT match) in the "Not linked to BT (1)" fold as today.
+test('a week with no BT read: one plain A-Z list with no numbers, no bars, no 40+, nobody under 32; the Not linked fold stays', async ({ page }) => {
+  const state = world();
+  state.weeks[''] = { ...thisWeek(), read_at: null, people: [P('C03', 'Cy Teller', 2500, { h2b: false }), P('C02', 'Bo Marlow', 1900), P('C01', 'Ada Quill', 600), P('C05', 'Eli Nash', 0, { linked: false, h2b: false })] };
+  await open(page, state);
+  await expect(page.locator('#hrs_head')).toHaveText('No BuilderTrend read yet this week.');
+  await expect(page.locator('[data-hgrp="under"]')).toHaveCount(0);
+  expect(await page.locator('[data-hgrp="everyone"] [data-hperson]').evaluateAll((els) => els.map((e) => e.getAttribute('data-hperson')))).toEqual(['C01', 'C02', 'C03']);
+  await expect(page.locator('.hbar, .hnum, .h40')).toHaveCount(0);
+  await expect(page.locator('[data-hgrp="everyone"]')).not.toContainText(/\d h\b/);
+  await expect(page.locator('details[data-hgrp="unlinked"] summary')).toHaveText('Not linked to BT (1)');
+});
+
 // Labels run Sunday to the Saturday six days on: 11/22 - 11/28 (22 + 6), 11/15 - 11/21 (15 + 6). The 11/15 week has no stored read (read_at null).
 test('Last week has no limit: three taps back ask 11/29, 11/22, 11/15, each head line names its week, This week jumps straight back and is off on this week', async ({ page }) => {
   const state = world();

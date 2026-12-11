@@ -251,3 +251,26 @@ test('avgText rounds to the nearest tenth (a mean): 2133.33 min reads 35.6, hour
   assert.equal(H.avgText(6400 / 3), '35.6 h');
   assert.equal(H.hoursText(6400 / 3), '35.5 h');
 });
+
+// Review fix #12: a week with no BuilderTrend read (read_at null) shows no numbers: one plain A-Z list, nobody under 32, no bar, no hours, no 40+.
+// Worked on paper: Zed 600 (H2B), Amy 1900 (H2B, would be "under 32" with a read), Cal 2500 (not H2B, would be 40+), Eli unlinked.
+//   With a read: under = [Zed 600, Amy 1900] (fewest minutes first), everyone = [Cal].  With NO read: under = [], everyone = [Amy, Cal, Zed] (A-Z), Eli in unlinkedCards.
+test('groups: a reply with no read puts the linked people in one A-Z list, nobody under 32; the same people with a read group as before', () => {
+  const people = [P({ crew_id: 'C1', name: 'Zed Test', minutes: 600 }), P({ crew_id: 'C2', name: 'Amy Test', minutes: 1900 }),
+    P({ crew_id: 'C3', name: 'Cal Test', minutes: 2500, h2b: false }), P({ crew_id: 'C4', name: 'Eli Test', linked: false, h2b: false })];
+  const noRead = H.groups(reply({ read_at: null, people }));
+  assert.deepEqual(names(noRead.under), []);
+  assert.deepEqual(names(noRead.everyone), ['Amy Test', 'Cal Test', 'Zed Test']);
+  assert.deepEqual(names(noRead.unlinkedCards), ['Eli Test']);
+  const read = H.groups(reply({ people }));
+  assert.deepEqual(names(read.under), ['Zed Test', 'Amy Test']);
+  assert.deepEqual(names(read.everyone), ['Cal Test']);
+});
+
+test('rowHtml with no read: the name and the H2B tag only, no bar, no hours, no 40+, no on-the-clock', () => {
+  const h = H.rowHtml(P({ minutes: 2500, on_clock_since: '2026-12-08T15:00' }), 2880, esc, true);
+  assert.match(h, />Casey Lyman</);
+  assert.match(h, />H2B</);
+  assert.doesNotMatch(h, /hbar|hmark|hnum| h<|40\+|on the clock/);
+  assert.match(H.rowHtml(P({ minutes: 2500 }), 2880, esc), /hbar.*41\.6 h.*40\+/s);   // with a read: unchanged (2500 / 6 = 416.7, cut down 416)
+});

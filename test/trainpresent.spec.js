@@ -239,6 +239,23 @@ test('keys: → / PageDown / Space / Enter show the answer, then go next; ← / 
   await expect(page.locator('#present')).toHaveCount(0);
 });
 
+test('keys typed into the search box under the overlay never move Present; Escape still leaves', async ({ page }) => {
+  // On paper: statement 1 of 7 is showing, answer hidden. Focus goes to #ta_search (empty), Space types one space and ArrowRight / PageDown /
+  // Enter do nothing to Present: still "1 of 7", no #pr_ans. The box then holds exactly " " (one space, nothing else). Escape closes Present.
+  await startTrainer(page, 'btposts', 1, 'quiz', []);
+  expect(await pos(page)).toBe('1 of 7');
+  await page.evaluate(() => document.getElementById('ta_search').focus());
+  await page.keyboard.press(' ');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('PageDown');
+  await page.keyboard.press('Enter');
+  expect(await pos(page)).toBe('1 of 7');
+  await expect(page.locator('#pr_ans')).toHaveCount(0);
+  expect(await page.evaluate(() => document.getElementById('ta_search').value)).toBe(' ');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#present')).toHaveCount(0);
+});
+
 test('🔊 EN says the English statement and 🔊 ES the Spanish (say() called with \'en\' / \'es\'); Show answer reads in the last voice tapped', async ({ page }) => {
   await startTrainer(page, 'btposts', 1, 'quiz', []);
   const s1 = stmtOf('btposts', 1, 1), s2 = stmtOf('btposts', 1, 2);

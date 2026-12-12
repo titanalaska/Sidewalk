@@ -213,7 +213,7 @@ const SERVER = process.env.SNOW_SERVER_REPO || path.join(ROOT, '..', 'snow-app-s
 if (!fs.existsSync(path.join(SERVER, 'Code.js'))) {
   throw new Error('es-coverage: no Code.js in ' + SERVER + ': set SNOW_SERVER_REPO to the snow-app-script checkout');
 }
-const SERVER_SKIP = { 'seed-data.js': 'customer seed data, never shown', 'seed.js': 'the one-off seeding job', 'movecheck.js': 'editor-run move checks: log lines only, never shown on a phone' };
+const SERVER_SKIP = { 'seed-data.js': 'customer seed data, never shown', 'seed.js': 'the one-off seeding job', 'movecheck.js': 'editor-run move checks: log lines only, never shown on a phone', 'trainingtrello.js': 'Trello card and file names, server only, never shown on a phone' };
 function serverFiles() {
   const phone = new Set(fs.readdirSync(LIB));
   return fs.readdirSync(SERVER).filter((f) => f.endsWith('.js') && !phone.has(f) && !SERVER_SKIP[f]).sort();
@@ -272,6 +272,17 @@ const NOT_SHOWN = {
   'KB in': 'trelloSelfTest\'s log line (the editor)',
   'OVER 30 s: switch to the background job before shipping': 'trelloSelfTest\'s log line (the editor)',
   'TRELLO SELF TEST FAILED: The PDF took over 30 s.': 'trelloSelfTest\'s log line (the editor)',
+  // Training results to Trello (12/11/26, server Code.js trainingTrello_): error words kept in the Training tab's rows; trainingTrelloSelfTest's lines are read in the editor.
+  'trello down': "a Training-tab row's error word, never sent to a phone (getTraining sends only what/day/at)",
+  'not on board': "a Training-tab row's error word, never sent to a phone (getTraining sends only what/day/at)",
+  'no list': "a Training-tab row's error word, never sent to a phone (getTraining sends only what/day/at)",
+  'not set up': "a Training-tab row's error word, never sent to a phone (getTraining sends only what/day/at)",
+  'file missing': "a Training-tab row's error word, never sent to a phone (getTraining sends only what/day/at)",
+  'pdf failed': "a Training-tab row's error word, never sent to a phone (getTraining sends only what/day/at)",
+  'TRAINING TRELLO SELF TEST FAILED:': "trainingTrelloSelfTest's log line (the editor)",
+  'On the board:': "trainingTrelloSelfTest's log line (the editor)",
+  'no list named': "trainingTrelloSelfTest's log line (the editor)",
+  'TRAINING TRELLO SELF TEST PASSED': "trainingTrelloSelfTest's log line (the editor)",
   // Titan copy (12/3/26, server titancopy.js + Code.js): Titan copy's reason, kept in the TitanCopies tab's error column for Matt; the poll sends a phone only the file names (titanState_), so never shown.
   // Two other kinds sit among them (12/5/26): Google Drive's own error text that Code.js matches, and titanSelfTest's editor log words.
   'The Drive file is in the trash': 'Titan copy reason (TitanCopies tab only, never sent to a phone)',

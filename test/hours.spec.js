@@ -736,6 +736,8 @@ const editCard = async (page, id) => {
 };
 const chips = (page) => page.locator('#f_btnames .btname').allTextContents();
 const pickNames = (page) => page.locator('#f_btpick [data-btpick]').allTextContents();
+// A tap on a BT name asks "Link X to Y?" first (Matt 12/12/26, "1 Match + check"); linkName taps the name, then the check's Link.
+const linkName = async (page, text) => { await page.click('#f_btpick [data-btpick]:has-text("' + text + '")'); await page.click('#f_btyes'); };
 const saves = (state) => state.saves;
 
 test('editor: linking a name adds a chip and the save body carries bt_names with it; the pick list is names only, A-Z, from `unlinked`', async ({ page }) => {
@@ -746,7 +748,7 @@ test('editor: linking a name adds a chip and the save body carries bt_names with
   await page.click('#f_btlink');
   expect(await pickNames(page)).toEqual(['H2B - Amy Spare', 'H2B - Cat Spare', 'H2B - Zed Spare']);   // A-Z; "Zed" came first in the reply
   expect(await page.locator('#f_btpick').innerText()).not.toMatch(/\d\s*h\b|H2B ·/);                  // no hours anywhere in the list
-  await page.click('#f_btpick [data-btpick]:has-text("Cat")');
+  await linkName(page, 'Cat');
   expect(await chips(page)).toEqual(['H2B - Cat Spare']);
   await expect(page.locator('#f_btpick')).toHaveCount(0);   // choosing closes the list
   await page.click('#f_save');
@@ -799,8 +801,9 @@ test('editor: unlinking sends [] and the name is back in the pick list; a name l
   await page.click('[data-btunlink]');
   expect(await chips(page)).toEqual([]);
   await page.click('#f_btlink');
-  expect(await pickNames(page)).toEqual([BO, ...SPARE.slice().sort()].sort());   // unlinked in this edit: offered again (B before H2B - A? all start "H2B - ": Amy, Bo, Cat, Zed)
-  await page.click('#f_btpick [data-btpick]:has-text("Amy")');
+  // unlinked in this edit: offered again, and ON TOP: "H2B - Bo Marlow" looks like the card Bo Marlow (Link screen, 12/12/26); the rest A-Z
+  expect(await pickNames(page)).toEqual([BO, 'H2B - Amy Spare', 'H2B - Cat Spare', 'H2B - Zed Spare']);
+  await linkName(page, 'Amy');
   await page.click('#f_btlink');
   expect(await pickNames(page)).toEqual([BO, 'H2B - Cat Spare', 'H2B - Zed Spare']);   // Amy now linked: gone from the list
   await page.click('[data-btunlink]');   // take Amy off again, then the save carries []
@@ -868,7 +871,7 @@ test('editor: the server\'s refusal ("already on <name>\'s card") shows in the e
   await open(page, state, { go: false });
   await editCard(page, 'C05');
   await page.click('#f_btlink');
-  await page.click('#f_btpick [data-btpick]:has-text("Bo Marlow")');
+  await linkName(page, 'Bo Marlow');
   await page.click('#f_save');
   await expect(page.locator('#f_err')).toHaveText("That BT name is already on Bo Marlow's card");
   await expect(page.locator('#f_save')).toBeVisible();
@@ -949,7 +952,7 @@ test('editor: nothing is kept: no BT name reaches localStorage', async ({ page }
   await open(page, state, { go: false });
   await editCard(page, 'C05');
   await page.click('#f_btlink');
-  await page.click('#f_btpick [data-btpick]:has-text("Cat")');
+  await linkName(page, 'Cat');
   await page.click('#dlgClose');
   const kept = await page.evaluate(() => Object.keys(localStorage).map((k) => k + '=' + localStorage.getItem(k)));
   for (const e of kept) { expect(e).not.toContain('Spare'); expect(e).not.toContain('H2B - '); }
@@ -984,7 +987,7 @@ test('editor in Spanish: the row\'s words read in Spanish and the BT names stay 
   await open(page, state, { go: false, lang: 'es' });
   await editCard(page, 'C01');
   await expect(page.locator('#f_btlink')).toBeEnabled();
-  await expect(page.locator('#f_btlink')).toHaveText('Vincular un nombre de BT…');
+  await expect(page.locator('#f_btlink')).toHaveText('Vincular el nombre de BT de Ada Quill…');
   await expect(page.locator('#f_btrow label')).toHaveText('Nombres en BT');
   await expect(page.locator('.btmiss')).toHaveText('no está en BT en las últimas dos semanas');
   await expect(page.locator('[data-btunlink]').first()).toHaveAttribute('aria-label', 'Desvincular');
@@ -1387,14 +1390,18 @@ test('Scope line: a Spanish phone reads it in Spanish on both views', async ({ p
 const CAT = 'H2B - Cat Spare', AMY = 'H2B - Amy Spare', ZED = 'H2B - Zed Spare', GHOST = 'H2B - Old Ghost';
 const nevers = (calls) => calls.filter((c) => c.body.action === 'setBtNever').map((c) => c.body);
 const openPick = async (page) => { await expect(page.locator('#f_btlink')).toBeEnabled(); await page.click('#f_btlink'); await expect(page.locator('#f_btpick')).toBeVisible(); };
+// Since 12/12/26 the Never link buttons sit in their own closed section, "Never link a BT name…", never beside a name in the pick list.
+const openNeverPick = async (page) => { await page.click('#f_btneverpick summary'); await expect(page.locator('#f_btneverpick [data-btnever]').first()).toBeVisible(); };
+const neverBtn = (page, text) => page.locator('#f_btneverpick li:has(.btname:has-text("' + text + '")) [data-btnever]');
 
-test('never link: Matt sees Never link on each name in the pick list, and no fold while the list is empty', async ({ page }) => {
+test('never link: Matt sees Never link on each name in its own section, and no fold while the list is empty', async ({ page }) => {
   const state = eworld(), calls = await open(page, state, { go: false });
   await editCard(page, 'C05');
   await openPick(page);
   expect(await pickNames(page)).toEqual([AMY, CAT, ZED]);
-  await expect(page.locator('#f_btpick [data-btnever]')).toHaveCount(3);               // paper: one button per name, three names
-  await expect(page.locator('#f_btpick [data-btnever]').first()).toHaveText('Never link');
+  await openNeverPick(page);
+  await expect(page.locator('#f_btneverpick [data-btnever]')).toHaveCount(3);          // paper: one button per name, three names
+  await expect(page.locator('#f_btneverpick [data-btnever]').first()).toHaveText('Never link');
   await expect(page.locator('#f_btnever')).toHaveCount(0);                              // nothing listed: no fold
   expect(nevers(calls)).toEqual([]);
 });
@@ -1420,16 +1427,17 @@ test('never link: a tap sends one setBtNever {name, never:true}, busy while out,
   const calls = await open(page, state, { go: false });
   await editCard(page, 'C05');
   await openPick(page);
-  await page.click('#f_btpick .btpickrow:has([data-btpick]:has-text("Cat")) [data-btnever]');
-  await expect(page.locator('#f_btpick [data-btnever][aria-busy="true"]')).toHaveCount(1);      // busy while out
-  await expect(page.locator('#f_btpick [data-btnever]:not([disabled])')).toHaveCount(0);          // every button is off meanwhile
+  await openNeverPick(page);
+  await neverBtn(page, 'Cat').click();
+  await expect(page.locator('#f_btneverpick [data-btnever][aria-busy="true"]')).toHaveCount(1);      // busy while out
+  await expect(page.locator('#f_btneverpick [data-btnever]:not([disabled])')).toHaveCount(0);          // every button is off meanwhile
   state.holdNever = null; go();
   await expect(page.locator('#f_btnever summary')).toHaveText('Never linked (1)');
   expect(await pickNames(page)).toEqual([AMY, ZED]);
   expect(nevers(calls)).toEqual([{ action: 'setBtNever', token: 'tok-matt', name: CAT, never: true }]);   // exactly one call
   expect(saves(state)).toEqual([]);                                                                // not part of Save
-  await expect(page.locator('#f_btpick [data-btnever]')).toHaveCount(2);
-  await expect(page.locator('#f_btpick [data-btnever][disabled]')).toHaveCount(0);                 // back on
+  await expect(page.locator('#f_btneverpick [data-btnever]')).toHaveCount(2);
+  await expect(page.locator('#f_btneverpick [data-btnever][disabled]')).toHaveCount(0);            // back on
   expect(calls.errors).toEqual([]);
 });
 
@@ -1454,10 +1462,10 @@ test('never link: a dispatcher sees the pick list with no Never link buttons and
   await editCard(page, 'C05');
   await openPick(page);
   expect(await pickNames(page)).toEqual([AMY, CAT, ZED]);
-  await expect(page.locator('[data-btnever], [data-bttake], #f_btnever')).toHaveCount(0);
+  await expect(page.locator('[data-btnever], [data-bttake], #f_btnever, #f_btneverpick')).toHaveCount(0);
   expect(nevers(calls)).toEqual([]);
   // and a dispatcher can link, which is what "Me + dispatchers" is for
-  await page.click('#f_btpick [data-btpick]:has-text("Cat")');
+  await linkName(page, 'Cat');
   await page.click('#f_save');
   await expect.poll(() => saves(state).length).toBe(1);
   expect(saves(state)[0].bt_names).toEqual([CAT]);
@@ -1469,11 +1477,12 @@ test('never link: the server\'s refusal shows in the row, the name stays, no fol
   const calls = await open(page, state, { go: false });
   await editCard(page, 'C05');
   await openPick(page);
-  await page.click('#f_btpick .btpickrow:has([data-btpick]:has-text("Bo Marlow")) [data-btnever]');
+  await openNeverPick(page);
+  await neverBtn(page, 'Bo Marlow').click();
   await expect(page.locator('#f_bterr')).toHaveText('That BT name is linked to a card. Unlink it first.');
   expect(await pickNames(page)).toEqual([AMY, CAT, BO, ZED].sort());
   await expect(page.locator('#f_btnever')).toHaveCount(0);
-  await expect(page.locator('#f_btpick [data-btnever][disabled]')).toHaveCount(0);
+  await expect(page.locator('#f_btneverpick [data-btnever][disabled]')).toHaveCount(0);
   expect(nevers(calls).length).toBe(1);
   await expect(page.locator('#f_save')).toBeVisible();
 });
@@ -1488,12 +1497,13 @@ test('never link at 320 px: the pick list with the buttons and an open fold has 
     await editCard(p, 'C05');
     await openPick(p);
     await p.click('#f_btnever summary');
+    await openNeverPick(p);
     const m = await p.evaluate(() => {
       const d = document.getElementById('dlg'), w = (e) => Math.round(e.getBoundingClientRect().width);
       return { dlgOver: d.scrollWidth - d.clientWidth, docOver: document.documentElement.scrollWidth - document.documentElement.clientWidth,
-        names: [...document.querySelectorAll('#f_btpick [data-btpick]')].map(w), takes: [...document.querySelectorAll('#f_btnever .btname')].map(w),
+        names: [...document.querySelectorAll('#f_btpick [data-btpick]')].map(w), takes: [...document.querySelectorAll('#f_btnever .btname, #f_btneverpick .btname')].map(w),
         // how far each pick row, Never link and Take back button pokes past the dialog's inner right edge (its right edge minus padding and border)
-        past: [...document.querySelectorAll('#f_btpick .btpickrow, #f_btpick [data-btnever], #f_btnever [data-bttake]')].map((e) => {
+        past: [...document.querySelectorAll('#f_btpick .btpickrow, #f_btneverpick [data-btnever], #f_btnever [data-bttake]')].map((e) => {
           const cs = getComputedStyle(d), inner = d.getBoundingClientRect().right - parseFloat(cs.paddingRight) - parseFloat(cs.borderRightWidth);
           return Math.round((e.getBoundingClientRect().right - inner) * 10) / 10;
         }) };
@@ -1517,9 +1527,10 @@ test('never link: a name Matt removed from this card (not yet saved) has no Neve
   await page.click('#f_btnames [data-btunlink="0"]');             // removes ADA: it is in the pick list now, still on the stored card
   await page.click('#f_btlink');
   expect(await pickNames(page)).toEqual([ADA, AMY, CAT, ZED].sort());
-  await expect(page.locator('#f_btpick .btpickrow:has([data-btpick]:has-text("Ada Quill")) [data-btnever]')).toHaveCount(0);
-  await expect(page.locator('#f_btpick .btpickrow:has([data-btpick]:has-text("Cat")) [data-btnever]')).toHaveCount(1);
-  await expect(page.locator('#f_btpick [data-btnever]')).toHaveCount(3);   // paper: four names, minus the removed one
+  await openNeverPick(page);
+  await expect(neverBtn(page, 'Ada Quill')).toHaveCount(0);
+  await expect(neverBtn(page, 'Cat')).toHaveCount(1);
+  await expect(page.locator('#f_btneverpick [data-btnever]')).toHaveCount(3);   // paper: four names, minus the removed one
 });
 
 test('never link in Spanish: the buttons, the fold and the refusals read Spanish; the names stay as they are', async ({ page }) => {
@@ -1528,16 +1539,179 @@ test('never link in Spanish: the buttons, the fold and the refusals read Spanish
   await open(page, state, { go: false, lang: 'es' });
   await editCard(page, 'C05');
   await openPick(page);
-  await expect(page.locator('#f_btpick [data-btnever]').first()).toHaveText('No vincular nunca');
+  await openNeverPick(page);
+  await expect(page.locator('#f_btneverpick [data-btnever]').first()).toHaveText('No vincular nunca');
   await expect(page.locator('#f_btnever summary')).toHaveText('Nunca vinculados (1)');
   await page.click('#f_btnever summary');
   await expect(page.locator('#f_btnever [data-bttake]')).toHaveText('Deshacer');
   await expect(page.locator('#f_btnever .btname')).toHaveText(GHOST);
-  await page.click('#f_btpick .btpickrow:has([data-btpick]:has-text("Bo Marlow")) [data-btnever]');
+  await neverBtn(page, 'Bo Marlow').click();
   await expect(page.locator('#f_bterr')).toHaveText('Ese nombre de BT está vinculado a una tarjeta. Desvincúlalo primero.');
   // a save that races a mark: Cat is picked, then Matt lists it, then Save
-  await page.click('#f_btpick [data-btpick]:has-text("Cat")');
+  await linkName(page, 'Cat');
   state.never.push(CAT);
   await page.click('#f_save');
   await expect(page.locator('#f_err')).toHaveText('Ese nombre de BT está en la lista de no vincular.');
+});
+
+// ---------- the Link screen (Matt 12/12/26, "1 Match + check"; the 29 wrong links of 12/12 came from tapping the top of an A-Z list) ----------
+// The pick list puts the BT names that LOOK LIKE the card (its first and last words both in the BT name, SnowHours.looksLike) on top
+// under "Looks like this person", the rest under "Other BT names"; a tap asks 'Link "X" to <card>?' with Link / Cancel and links nothing
+// until Link; the button names the person; a line explains the 4-name limit; Never link lives in its own closed section (Matt only).
+// World: eworld, C05 Eli Nash (no links). unlinked, unsorted as the server might send it. Paper, A-Z first ("D" < "H" < "S"):
+//   D - Eli Nashton, H2B - Amy Spare, H2B - Cat Spare, H2B - Eli Nash, H2B - Zed Spare, S - Eli Ray Nash
+// looks like Eli Nash (eli AND nash): H2B - Eli Nash, S - Eli Ray Nash (Nashton is not nash). The rest keep A-Z.
+const ELI = 'H2B - Eli Nash', ELI_RAY = 'S - Eli Ray Nash', ELI_NASHTON = 'D - Eli Nashton';
+const lworld = () => { const st = eworld(); st.weeks[''].unlinked = [ZED, ELI, AMY, ELI_NASHTON, CAT, ELI_RAY]; return st; };
+const exactPick = (page, name) => page.locator('#f_btpick [data-btpick]').filter({ hasText: new RegExp('^' + name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$') });
+const LIMIT_EN = 'Most people have 1 BT name. Up to 4 if BT spells them more than one way.';
+
+test('link screen: the names that look like the card sit on top under "Looks like this person", the rest under "Other BT names", each A-Z', async ({ page }) => {
+  const state = lworld(), calls = await open(page, state, { go: false });
+  await editCard(page, 'C05');
+  await openPick(page);
+  expect(await pickNames(page)).toEqual([ELI, ELI_RAY, ELI_NASHTON, AMY, CAT, ZED]);
+  const order = await page.locator('#f_btpick > *').evaluateAll((els) => els.map((e) => e.classList.contains('btpickhead') ? 'HEAD ' + e.textContent
+    : (e.querySelector('[data-btpick]') ? e.querySelector('[data-btpick]').textContent : '?')));
+  expect(order).toEqual(['HEAD Looks like this person', ELI, ELI_RAY, 'HEAD Other BT names', ELI_NASHTON, AMY, CAT, ZED]);
+  expect(calls.errors).toEqual([]);
+});
+
+test('link screen: a card nothing looks like gets one A-Z list with no headings', async ({ page }) => {
+  const state = eworld(); await open(page, state, { go: false });   // SPARE only: no Eli, no Nash
+  await editCard(page, 'C05');
+  await openPick(page);
+  expect(await pickNames(page)).toEqual([AMY, CAT, ZED]);
+  await expect(page.locator('#f_btpick .btpickhead')).toHaveCount(0);
+});
+
+test('link screen: a tap asks \'Link "X" to Eli Nash?\' and links nothing; Cancel goes back to the list; Link adds the chip, closes the list, and Save carries it', async ({ page }) => {
+  const state = lworld(), calls = await open(page, state, { go: false });
+  await editCard(page, 'C05');
+  await openPick(page);
+  await exactPick(page, ELI).click();
+  await expect(page.locator('#f_btask .btaskq')).toHaveText('Link "H2B - Eli Nash" to Eli Nash?');
+  await expect(page.locator('#f_btyes')).toHaveText('Link');
+  await expect(page.locator('#f_btno')).toHaveText('Cancel');
+  await expect(page.locator('#f_btpick [data-btpick]')).toHaveCount(0);     // the list is set aside while it asks: no second tap lands on a name
+  expect(await chips(page)).toEqual([]);                                    // nothing linked yet
+  await page.click('#f_btno');
+  await expect(page.locator('#f_btask')).toHaveCount(0);
+  expect(await pickNames(page)).toEqual([ELI, ELI_RAY, ELI_NASHTON, AMY, CAT, ZED]);   // the same list, nothing taken out
+  expect(await chips(page)).toEqual([]);
+  await exactPick(page, ELI_RAY).click();
+  await expect(page.locator('#f_btask .btaskq')).toHaveText('Link "S - Eli Ray Nash" to Eli Nash?');
+  await page.click('#f_btyes');
+  expect(await chips(page)).toEqual([ELI_RAY]);
+  await expect(page.locator('#f_btpick')).toHaveCount(0);                   // linking closes the list, as before
+  await page.click('#f_save');
+  await expect.poll(() => saves(state).length).toBe(1);
+  expect(saves(state)[0].bt_names).toEqual([ELI_RAY]);
+  expect(calls.errors).toEqual([]);
+});
+
+test('link screen: the button names the person and follows the name as it is typed; with no name it reads Link a BT name… and the check says "this card"', async ({ page }) => {
+  const state = lworld(); await open(page, state, { go: false });
+  await editCard(page, 'C05');
+  await expect(page.locator('#f_btlink')).toHaveText("Link Eli Nash's BT name…");
+  await page.fill('#f_name', 'Eli Ray');
+  await expect(page.locator('#f_btlink')).toHaveText("Link Eli Ray's BT name…");
+  await page.fill('#f_name', '');
+  await expect(page.locator('#f_btlink')).toHaveText('Link a BT name…');
+  await openPick(page);
+  await expect(page.locator('#f_btpick .btpickhead')).toHaveCount(0);       // no name: nothing can look like it
+  await exactPick(page, AMY).click();
+  await expect(page.locator('#f_btask .btaskq')).toHaveText('Link "H2B - Amy Spare" to this card?');
+});
+
+test('link screen: the limit line shows while the list is open and on a card holding 4 names (Link off), and not otherwise', async ({ page, browser }) => {
+  const state = lworld();
+  state.crew.push({ id: 'C08', name: 'Fay Four', rev: 1, pending: false, archived: false, on_call: true, bt_names: ['H2B - Fay Four', 'S - Fay Four', 'D - Fay Four', 'EO - Fay Four'] });
+  await open(page, state, { go: false });
+  await editCard(page, 'C05');
+  await expect(page.locator('#f_btlink')).toBeEnabled();
+  await expect(page.locator('#f_btlimit')).toHaveCount(0);
+  await openPick(page);
+  await expect(page.locator('#f_btlimit')).toHaveText(LIMIT_EN);
+  await page.click('#f_btlink');                                            // closes the list
+  await expect(page.locator('#f_btlimit')).toHaveCount(0);
+  const p2 = await browser.newPage();
+  try {
+    await open(p2, state, { go: false });
+    await editCard(p2, 'C08');
+    await expect(p2.locator('#f_btlink')).toBeDisabled();
+    await expect(p2.locator('#f_btlimit')).toHaveText(LIMIT_EN);
+  } finally { await p2.close(); }
+});
+
+test('link screen: Never link is off the names; Matt\'s own closed section lists the same names A-Z with Never link, the list open or not', async ({ page }) => {
+  const state = lworld(); await open(page, state, { go: false });
+  await editCard(page, 'C05');
+  await expect(page.locator('#f_btlink')).toBeEnabled();
+  await expect(page.locator('#f_btneverpick')).toHaveCount(1);             // there with the list closed
+  expect(await page.locator('#f_btneverpick').evaluate((e) => e.open)).toBe(false);
+  await expect(page.locator('#f_btneverpick summary')).toHaveText('Never link a BT name…');
+  await openPick(page);
+  await expect(page.locator('#f_btpick [data-btnever]')).toHaveCount(0);   // never beside a name in the pick list
+  await openNeverPick(page);
+  expect(await page.locator('#f_btneverpick .btname').allTextContents()).toEqual([ELI_NASHTON, AMY, CAT, ELI, ZED, ELI_RAY]);   // plain A-Z
+  await expect(page.locator('#f_btneverpick [data-btnever]')).toHaveCount(6);
+  expect(await page.locator('#f_btneverpick .btname').first().getAttribute('data-no-es')).not.toBeNull();
+});
+
+test('link screen: a Never link on the name being asked about closes the check, and the list comes back without it', async ({ page }) => {
+  const state = lworld(), calls = await open(page, state, { go: false });
+  await editCard(page, 'C05');
+  await openPick(page);
+  await exactPick(page, CAT).click();
+  await expect(page.locator('#f_btask')).toBeVisible();
+  await openNeverPick(page);
+  await neverBtn(page, 'Cat').click();
+  await expect(page.locator('#f_btnever summary')).toHaveText('Never linked (1)');
+  await expect(page.locator('#f_btask')).toHaveCount(0);
+  expect(await pickNames(page)).toEqual([ELI, ELI_RAY, ELI_NASHTON, AMY, ZED]);
+  expect(nevers(calls)).toEqual([{ action: 'setBtNever', token: 'tok-matt', name: CAT, never: true }]);
+  expect(await chips(page)).toEqual([]);
+  expect(saves(state)).toEqual([]);
+});
+
+test('link screen in Spanish: the button, the headings, the limit line, the check and its buttons, and the section read Spanish; names stay as typed', async ({ page }) => {
+  const state = lworld(); await open(page, state, { go: false, lang: 'es' });
+  await editCard(page, 'C05');
+  await expect(page.locator('#f_btlink')).toHaveText('Vincular el nombre de BT de Eli Nash…');
+  await expect(page.locator('#f_btneverpick summary')).toHaveText('No vincular nunca un nombre de BT…');
+  await openPick(page);
+  expect(await page.locator('#f_btpick .btpickhead').allTextContents()).toEqual(['Parece esta persona', 'Otros nombres de BT']);
+  await expect(page.locator('#f_btlimit')).toHaveText('La mayoría tiene 1 nombre en BT. Hasta 4 si BT lo escribe de más de una forma.');
+  expect(await pickNames(page)).toEqual([ELI, ELI_RAY, ELI_NASHTON, AMY, CAT, ZED]);
+  await exactPick(page, ELI).click();
+  await expect(page.locator('#f_btask .btaskq')).toHaveText('¿Vincular "H2B - Eli Nash" a Eli Nash?');
+  await expect(page.locator('#f_btyes')).toHaveText('Vincular');
+  await expect(page.locator('#f_btno')).toHaveText('Cancelar');
+  await page.click('#f_btno');
+  await page.fill('#f_name', '');
+  await expect(page.locator('#f_btlink')).toHaveText('Vincular un nombre de BT…');
+  await exactPick(page, AMY).click();
+  await expect(page.locator('#f_btask .btaskq')).toHaveText('¿Vincular "H2B - Amy Spare" a esta tarjeta?');
+});
+
+test('link screen at 320 px: the headings and the check with a long name have no sideways scroll, light and dark', async ({ page, browser }) => {
+  const LONGME = 'H2B - Eli Maximiliano Bartholomew Longname-Nash';    // looks like Eli Nash: eli, nash both there
+  for (const dark of [false, true]) {
+    const p = dark ? await browser.newPage() : page;
+    try {
+      const state = eworld(); state.weeks[''].unlinked = [LONGME, 'H2B - Wolfeschlegelstein Longname Spare Person', ZED];
+      await open(p, state, { go: false, width: 320, dark });
+      await editCard(p, 'C05');
+      await openPick(p);
+      await expect(p.locator('#f_btpick .btpickhead')).toHaveCount(2);
+      const over = () => p.evaluate(() => { const d = document.getElementById('dlg'); return Math.max(d.scrollWidth - d.clientWidth, document.documentElement.scrollWidth - document.documentElement.clientWidth); });
+      expect(await over()).toBeLessThanOrEqual(0);
+      await exactPick(p, LONGME).click();
+      await expect(p.locator('#f_btask .btaskq')).toContainText('Longname-Nash');
+      expect(await over()).toBeLessThanOrEqual(0);
+      const btns = await p.locator('#f_btyes, #f_btno').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().height)));
+      for (const h of btns) expect(h).toBeGreaterThanOrEqual(36);               // a thumb-sized Link and Cancel
+    } finally { if (dark) await p.close(); }
+  }
 });

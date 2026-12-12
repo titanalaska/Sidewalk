@@ -274,3 +274,55 @@ test('rowHtml with no read: the name and the H2B tag only, no bar, no hours, no 
   assert.doesNotMatch(h, /hbar|hmark|hnum| h<|40\+|on the clock/);
   assert.match(H.rowHtml(P({ minutes: 2500 }), 2880, esc), /hbar.*41\.6 h.*40\+/s);   // with a read: unchanged (2500 / 6 = 416.7, cut down 416)
 });
+
+// ---------- the Link screen (Matt 12/12/26, "1 Match + check"): which BT names look like the card being edited ----------
+// The rule, the one the 12/12 match table used: the card's FIRST and LAST words must both be whole words of the BT name.
+// Both sides: the BT prefix ("H2B - ", "S - ", "D - ", "EO - ", a leading "*") is dropped, accents are dropped, case is ignored,
+// brackets and hyphens split words, runs of spaces are one space. Made-up names only (public repo).
+test('looksLike: a prefixed BT name with the same two words is a match, in any case and either word order', () => {
+  assert.equal(H.looksLike('Ada Quill', 'H2B - Ada Quill'), true);
+  assert.equal(H.looksLike('Ada Quill', 'S - ADA QUILL'), true);        // case ignored
+  assert.equal(H.looksLike('Ada Quill', 'D - Quill Ada'), true);        // word order does not matter
+  assert.equal(H.looksLike('Ada Quill', 'EO - Ada Quill'), true);
+  assert.equal(H.looksLike('Ada Quill', '*Ada Quill'), true);           // a leading star is a prefix too
+});
+
+test('looksLike: middle names, double spaces, accents, hyphens and brackets do not stop a match', () => {
+  assert.equal(H.looksLike('Ada Quill', 'H2B - Ada Marie Quill'), true);      // a middle name in BT: first + last still both there
+  assert.equal(H.looksLike('Ada Marie Quill', 'H2B - Ada Quill'), true);      // a middle name on the card: only its first + last count
+  assert.equal(H.looksLike('José Núñez', 'H2B - Jose  Nunez'), true);         // accents on the card, two spaces in BT
+  assert.equal(H.looksLike('Jose Nunez', 'S - José Núñez'), true);            // accents in BT
+  assert.equal(H.looksLike('Rosa Mejia', 'H2B - Rosa Vega-Mejia'), true);     // a hyphen splits: vega, mejia
+  assert.equal(H.looksLike('Rosa Mejia', 'H2B - Rosa (Rosie) Mejia'), true);  // brackets split: rosa, rosie, mejia
+});
+
+test('looksLike: a missing word, or a word that only starts the same, is not a match', () => {
+  assert.equal(H.looksLike('Ada Quill', 'H2B - Ada Smith'), false);      // last word missing
+  assert.equal(H.looksLike('Ada Quill', 'H2B - Amy Quill'), false);      // first word missing
+  assert.equal(H.looksLike('Ada Quill', 'H2B - Ada Quillen'), false);    // whole words only: quillen is not quill
+  assert.equal(H.looksLike('Ada Quill', 'H2B - Ada'), false);
+  assert.equal(H.looksLike('Eli Nash', 'D - Eli Nashton'), false);
+});
+
+test('looksLike: a card with no name matches nothing; a one-word card needs its one word; bad input is false, never a throw', () => {
+  assert.equal(H.looksLike('', 'H2B - Ada Quill'), false);
+  assert.equal(H.looksLike('   ', 'H2B - Ada Quill'), false);
+  assert.equal(H.looksLike('Ada', 'H2B - Ada Quill'), true);       // first = last = "ada"
+  assert.equal(H.looksLike('Ada', 'H2B - Amy Quill'), false);
+  assert.equal(H.looksLike(null, 'H2B - Ada Quill'), false);
+  assert.equal(H.looksLike('Ada Quill', null), false);
+  assert.equal(H.looksLike('Ada Quill', ''), false);
+});
+
+test('pickOrder: the names that look like the card first, the rest after, each keeping the order it came in', () => {
+  // pool as the editor sorts it, A-Z ("D" < "H"): the card is Eli Nash. Paper: only "H2B - Eli Nash" and "S - Eli Ray Nash" have both
+  // "eli" and "nash"; "D - Eli Nashton" has nashton, not nash.
+  const pool = ['D - Eli Nashton', 'H2B - Amy Spare', 'H2B - Eli Nash', 'H2B - Zed Spare', 'S - Eli Ray Nash'];
+  assert.deepEqual(H.pickOrder('Eli Nash', pool), {
+    looks: ['H2B - Eli Nash', 'S - Eli Ray Nash'],
+    rest: ['D - Eli Nashton', 'H2B - Amy Spare', 'H2B - Zed Spare'] });
+  assert.deepEqual(H.pickOrder('Nobody Here', pool), { looks: [], rest: pool });
+  assert.deepEqual(H.pickOrder('', pool), { looks: [], rest: pool });
+  assert.deepEqual(H.pickOrder('Eli Nash', null), { looks: [], rest: [] });
+  assert.notEqual(H.pickOrder('Eli Nash', pool).rest, pool);   // a new array: the caller's pool is never handed back to be changed
+});

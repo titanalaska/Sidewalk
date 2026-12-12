@@ -712,6 +712,16 @@ details[data-hgrp="unlinked"] ul{margin:0;padding-left:20px}
 .btpickrow{display:flex;align-items:stretch;gap:6px;min-width:0}
 .btpickrow>button:first-child{flex:1 1 0;min-width:80px}
 .btnever{flex:0 0 auto;font-size:.8em;padding:2px 8px;white-space:nowrap}
+/* The Link screen (12/12/26): look-alikes under a heading, the check that asks before linking, the 4-name line, Matt's own Never link section. */
+.btpickhead{font-size:13px;font-weight:600;color:var(--muted);margin-top:4px}
+.btask{display:flex;flex-direction:column;gap:8px;padding:10px;border:1px solid var(--line);border-radius:10px;min-width:0}
+.btaskq{font-weight:600;overflow-wrap:anywhere}
+.btaskbtns{display:flex;gap:8px;flex-wrap:wrap}
+.btpick .btaskbtns button{flex:1 1 0;min-width:80px;text-align:center}
+#f_btlimit{font-size:13px;margin:4px 0}
+#f_btneverpick ul{list-style:none;margin:4px 0;padding:0}
+#f_btneverpick li{display:flex;align-items:center;gap:6px;min-width:0}
+#f_btneverpick li .btname{flex:1 1 0;min-width:80px}
 #f_btnever ul{list-style:none;margin:4px 0;padding:0}
 #f_btnever li{display:flex;align-items:center;gap:6px;min-width:0}
 #f_btnever li .btname{flex:1 1 0;min-width:80px}

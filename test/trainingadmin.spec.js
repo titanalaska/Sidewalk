@@ -647,3 +647,26 @@ test.describe('Here per day', () => {
     await expect(chip(page, 'C01', 'here')).toHaveAttribute('title', 'Presente solo se puede marcar para hoy');
   });
 });
+
+// Task 7b (12/11/26; NOT RUN when written, a heavy-run ban was in force): with no class recorded the Day box says why it is empty.
+// On paper: no rows -> days [] -> the box's only option reads "No class days yet" and the select is disabled. Then a Refresh read (the same
+// drawDays path a poll takes) brings one non-staff answer on 12/10 -> options "Day" + 12/10, disabled false, with NO redraw: the select
+// element is the one tagged before, and the search box (focused, then refreshed by a programmatic click, which moves no focus) keeps it.
+test('with no class days the Day box reads "No class days yet" and is disabled; a poll that brings the first day turns it on without a redraw (the search box keeps focus)', async ({ page }) => {
+  const w = world({ rows: [] });
+  await open(page, w, 'tok-matt');
+  const opts = () => page.locator('#ta_day option').evaluateAll((os) => os.map((o) => o.textContent));
+  expect(await opts()).toEqual(['No class days yet']);
+  await expect(page.locator('#ta_day')).toBeDisabled();
+  await page.locator('#ta_search').focus();
+  await page.evaluate(() => { document.getElementById('ta_day').dataset.same = 'yes'; });
+  const s1 = quizOf('sc').levels[1][0];
+  w.rows.push({ id: 'TR-S950', seq: 950, kind: 'answer', crew_id: 'C03', quiz: 'sc', level: 1, num: s1.n, said: s1.yes, try: 1, at: '2026-12-10T09:00:00-09:00' });
+  w.seq = 950;
+  const landed = readDone(page);
+  await page.evaluate(() => document.getElementById('ta_refresh').click()); await landed;
+  await expect.poll(opts).toEqual(['Day', '12/10']);
+  await expect(page.locator('#ta_day')).toBeEnabled();
+  await expect(page.locator('#ta_day')).toHaveAttribute('data-same', 'yes');
+  await expect(page.locator('#ta_search')).toBeFocused();
+});

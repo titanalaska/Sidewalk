@@ -672,3 +672,45 @@ test('with no class days the Day box reads "No class days yet" and is disabled; 
   await expect(page.locator('#ta_day')).toHaveAttribute('data-same', 'yes');
   await expect(page.locator('#ta_search')).toBeFocused();
 });
+
+// Class-tools fix (12/12/26): the disabled Day box ("No class days yet" / "Todavía no hay días de clase") sat in the Hoy | Day | Todos row
+// and showed cut ("Todavía nc"). With no class day it takes its own full-width line under Hoy / Todos; with a day it is back in the row.
+// On paper, the fit: a span in the select's own computed font holds the option text; its width + 12 px (the select's left/right padding
+// and border are read from the page, plus 24 px of arrow room) must be <= select.clientWidth. At 320 px the main column is ~288 px, so a
+// full-width select has ~288 px of clientWidth against ~170 px of text (about 30 characters at 15-16 px): margin >100 px. In the row it
+// has ~96 px (flex-basis 96) against ~170 px of text: short by ~70 px, which is the cut seen. In the row (a day exists) the select's top
+// equals Hoy's top (same flex line); on its own line it is lower than Hoy by at least one control height.
+for (const lang of ['en', 'es']) {
+  for (const width of [320, 375]) {
+    test(`no class days: the Day box takes its own line and its text fits in full (${lang}, ${width} px); with a day it is back in the row`, async ({ page }) => {
+      const w = world({ rows: [] });
+      await open(page, w, 'tok-matt', { width, es: lang === 'es' });
+      await expect(page.locator('#ta_day')).toBeDisabled();
+      const m = await page.evaluate(() => {
+        const s = document.getElementById('ta_day'), cs = getComputedStyle(s);
+        const probe = document.createElement('span');
+        probe.style.cssText = 'position:absolute;visibility:hidden;white-space:nowrap;font:' + cs.font;
+        probe.textContent = s.options[s.selectedIndex].textContent;
+        document.body.appendChild(probe);
+        const text = probe.getBoundingClientRect().width; probe.remove();
+        const pad = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
+        const hoy = document.querySelector('[data-tad="today"]').getBoundingClientRect();
+        const all = document.querySelector('[data-tad="all"]').getBoundingClientRect();
+        return { text, need: text + pad + 24, client: s.clientWidth, selTop: s.getBoundingClientRect().top, hoyTop: hoy.top, hoyH: hoy.height, hoyVis: hoy.width > 0, allVis: all.width > 0, label: s.options[0].textContent };
+      });
+      expect(m.label).toBe(lang === 'es' ? 'Todavía no hay días de clase' : 'No class days yet');
+      expect(m.need).toBeLessThanOrEqual(m.client);
+      expect(m.hoyVis && m.allVis).toBe(true);
+      expect(m.selTop).toBeGreaterThanOrEqual(m.hoyTop + m.hoyH - 1);
+      // a first day arrives (a Refresh read): the box is on and back in the row
+      const s1 = quizOf('sc').levels[1][0];
+      w.rows.push({ id: 'TR-S951', seq: 951, kind: 'answer', crew_id: 'C03', quiz: 'sc', level: 1, num: s1.n, said: s1.yes, try: 1, at: '2026-12-10T09:00:00-09:00' });
+      w.seq = 951;
+      const landed = readDone(page);
+      await page.evaluate(() => document.getElementById('ta_refresh').click()); await landed;
+      await expect(page.locator('#ta_day')).toBeEnabled();
+      const top = await page.evaluate(() => Math.abs(document.getElementById('ta_day').getBoundingClientRect().top - document.querySelector('[data-tad="today"]').getBoundingClientRect().top));
+      expect(top).toBeLessThanOrEqual(4);
+    });
+  }
+}

@@ -658,6 +658,8 @@ header #who{flex:1 1 auto;min-width:0;text-align:left}
 .ta-days{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
 .ta-days button{min-height:44px;flex:1 1 auto}
 .ta-days select{min-height:44px;flex:1 1 96px;min-width:96px}
+/* No class day yet: the disabled Day box says why in full, on its own line under Hoy / Todos */
+.ta-days-off select{order:3;flex:1 0 100%}
 .ta-days button[aria-pressed=true]{background:var(--ok-bg);color:var(--ok);border:2px solid var(--ok);font-weight:700}
 #ta_search{min-height:44px}
 .ta-person{padding:10px 12px;margin-top:8px}

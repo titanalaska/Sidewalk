@@ -47,7 +47,7 @@ const flatAll = (a) => a.map(flat);
 
 async function open(page, w, token, o = {}) {
   await page.setViewportSize({ width: o.width || 375, height: o.height || 800 });
-  await page.clock.install({ time: new Date(CLOCK) });
+  await page.clock.install({ time: new Date(o.clock || CLOCK) });
   const fake = snowFake(w);
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -539,4 +539,111 @@ test('F3: the header EN / ES switch redraws a check-off chip on the trainers\' s
   await expect(chip(page, 'C01', 'here')).toContainText(here.es);
   await page.click('#langWrap [data-lang="en"]');
   await expect(chip(page, 'C01', 'here')).toContainText(here.en);
+});
+
+// Here is a per-day mark (classtools Task 3, 12/11/26). On paper: the phone's clock stands at 12/12 10:00 (CLOCK), the fake server's at 12/12 09:40.
+// Training days with a listed person: 12/12 (Bea), 12/11 (Abel); a 12/9 answer by Abel makes 12/9 a day too, so the day box offers it.
+//   Abel's Here ticked 12/9 at 20:00 -> on for 12/9, off today. His "sc" ticked 12/9 stays on every day (once done, done).
+const hereRow = (seqNo, crew, item, on, at) => ({ id: 'TR-H' + seqNo, seq: seqNo, kind: 'check', crew_id: crew, item, on, at, by_name: 'Dana Park' });
+function hereRows() {
+  const rows = fixtureRows();
+  rows.push(row('C01', 'sc', 1, quizOf('sc').levels[1][0], true, '2026-12-09'));
+  rows.push(hereRow(900, 'C01', 'here', true, '2026-12-09T20:00:00-09:00'));
+  rows.push(hereRow(901, 'C01', 'sc', true, '2026-12-09T20:01:00-09:00'));
+  return rows;
+}
+const HERE_TITLE = 'Here can be ticked only for today';
+
+test.describe('Here per day', () => {
+  test('Here ticked 12/9 shows \u25cb Here today and \u2713 Here on 12/9', async ({ page }) => {
+    const w = world({ rows: hereRows() });
+    await open(page, w, 'tok-matt');
+    await expect(chip(page, 'C01', 'here')).toHaveText('\u25cb Here');
+    await expect(chip(page, 'C01', 'here')).toHaveAttribute('aria-pressed', 'false');
+    await page.selectOption('#ta_day', '2026-12-09');
+    await expect(chip(page, 'C01', 'here')).toHaveText('\u2713 Here');
+    await expect(chip(page, 'C01', 'here')).toHaveAttribute('aria-pressed', 'true');
+    await page.click('[data-tad="today"]');
+    await expect(chip(page, 'C01', 'here')).toHaveText('\u25cb Here');
+  });
+
+  test('a Here tick today writes trainCheck { item:\'here\', on:true } and shows \u2713', async ({ page }) => {
+    const w = world({ rows: hereRows() });
+    await open(page, w, 'tok-matt');
+    await expect(chip(page, 'C01', 'here')).toBeEnabled();
+    await chip(page, 'C01', 'here').click();                 // 12/9's tick does not stand today: this one writes
+    await expect(chip(page, 'C01', 'here')).toHaveText('\u2713 Here');
+    expect(sentOf(w, 'trainCheck')).toEqual([{ action: 'trainCheck', crew_id: 'C01', item: 'here', on: true }]);
+    await chip(page, 'C01', 'here').click();
+    await expect(chip(page, 'C01', 'here')).toHaveText('\u25cb Here');
+    expect(sentOf(w, 'trainCheck')[1]).toEqual({ action: 'trainCheck', crew_id: 'C01', item: 'here', on: false });
+  });
+
+  test('on a picked past day the Here chip is display only', async ({ page }) => {
+    const w = world({ rows: hereRows() });
+    await open(page, w, 'tok-matt');
+    await page.selectOption('#ta_day', '2026-12-09');
+    await expect(chip(page, 'C01', 'here')).toBeDisabled();
+    await expect(chip(page, 'C01', 'here')).toHaveAttribute('title', HERE_TITLE);
+    await chip(page, 'C01', 'here').click({ force: true });
+    await page.waitForTimeout(300);
+    expect(sentOf(w, 'trainCheck')).toEqual([]);
+    await expect(chip(page, 'C01', 'here')).toHaveAttribute('aria-pressed', 'true');   // still the 12/9 mark
+    await page.click('[data-tad="today"]');
+    await expect(chip(page, 'C01', 'here')).toBeEnabled();
+    await expect(chip(page, 'C01', 'here')).not.toHaveAttribute('title', HERE_TITLE);
+  });
+
+  test('the other six chips stay once done, done on every day', async ({ page }) => {
+    const w = world({ rows: hereRows() });
+    await open(page, w, 'tok-matt');
+    const check = async () => {
+      await expect(chip(page, 'C01', 'sc')).toHaveAttribute('aria-pressed', 'true');
+      await expect(chip(page, 'C01', 'sc')).toBeEnabled();
+      await expect(chip(page, 'C01', 'btclock')).toHaveAttribute('aria-pressed', 'false');
+      await expect(chip(page, 'C01', 'btclock')).toBeEnabled();
+    };
+    await check();                                              // today
+    await page.selectOption('#ta_day', '2026-12-11'); await check();
+    await page.selectOption('#ta_day', '2026-12-09'); await check();
+    await page.click('[data-tad="all"]'); await check();
+    // and on a past day a tap on another chip still writes
+    await page.selectOption('#ta_day', '2026-12-11');
+    await chip(page, 'C01', 'btclock').click();
+    await expect(chip(page, 'C01', 'btclock')).toHaveAttribute('aria-pressed', 'true');
+    expect(sentOf(w, 'trainCheck')).toEqual([{ action: 'trainCheck', crew_id: 'C01', item: 'btclock', on: true }]);
+  });
+
+  // Review Focus 1: the phone says 12/11 23:59:50, the server files the tap at 12/12 00:00:01. The row decides the day, not the phone.
+  test('a returned row stamped 12/12 00:00:01 leaves today\'s chip off and 12/12\'s on', async ({ page }) => {
+    const w = world({ rows: hereRows(), extra: { at: '2026-12-12T00:00:01-09:00' } });
+    await open(page, w, 'tok-matt', { clock: '2026-12-11T23:59:50-09:00' });
+    await chip(page, 'C02', 'here').click();
+    await expect.poll(() => sentOf(w, 'trainCheck').length).toBe(1);
+    expect(sentOf(w, 'trainCheck')[0]).toEqual({ action: 'trainCheck', crew_id: 'C02', item: 'here', on: true });
+    expect(w.rows.filter((r) => r.item === 'here' && r.crew_id === 'C02')[0].at).toBe('2026-12-12T00:00:01-09:00');
+    await expect(chip(page, 'C02', 'here')).toHaveAttribute('aria-pressed', 'false');   // phone's today is 12/11: not ticked
+    await page.selectOption('#ta_day', '2026-12-12');
+    await expect(chip(page, 'C02', 'here')).toHaveAttribute('aria-pressed', 'true');
+    await expect(chip(page, 'C02', 'here')).toBeDisabled();                                 // 12/12 is a future day to this phone: display only
+  });
+
+  test('Everyone shows today\'s Here and may tick it', async ({ page }) => {
+    const w = world({ rows: hereRows() });
+    await open(page, w, 'tok-matt');
+    await page.click('[data-tad="all"]');
+    await expect(chip(page, 'C01', 'here')).toHaveAttribute('aria-pressed', 'false');      // 12/9's tick is not today's
+    await expect(chip(page, 'C01', 'here')).toBeEnabled();
+    await chip(page, 'C01', 'here').click();
+    await expect(chip(page, 'C01', 'here')).toHaveAttribute('aria-pressed', 'true');
+    expect(sentOf(w, 'trainCheck')).toEqual([{ action: 'trainCheck', crew_id: 'C01', item: 'here', on: true }]);
+  });
+
+  test('Spanish: the past-day Here title has its row', async ({ page }) => {
+    const w = world({ rows: hereRows() });
+    await open(page, w, 'tok-matt', { es: true });
+    await page.selectOption('#ta_day', '2026-12-09');
+    await expect(chip(page, 'C01', 'here')).toBeDisabled();
+    await expect(chip(page, 'C01', 'here')).toHaveAttribute('title', 'Presente solo se puede marcar para hoy');
+  });
 });

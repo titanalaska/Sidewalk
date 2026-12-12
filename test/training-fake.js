@@ -64,6 +64,7 @@ const isoAK = (ms) => new Date(ms - 9 * 3600 * 1000).toISOString().slice(0, 19) 
 const bad = (reason, v) => ({ ok: false, code: 'invalid', reason, ...v });
 
 function snowFake(state) {
+  const atNow = () => state.at || '2026-12-12T09:40:00-09:00';   // a spec may set w.at to move the fake's server clock (rows it files carry it)
   return async (body) => {
     const v = { version: 'bthours-1', action: body.action };
     const me = WHO[body.token];
@@ -135,7 +136,10 @@ function snowFake(state) {
         if (!bank.CHECKOFFS.some((c) => c.id === body.item)) return bad('Unknown check-off item', v);
         if (typeof body.on !== 'boolean') return bad('On must be yes or no', v);
         if (typeof body.crew_id !== 'string' || !listedIds(state.crew).includes(body.crew_id)) return bad('Not on the training list', v);
-        const standing = state.rows.filter((r) => r.kind === 'check' && r.crew_id === body.crew_id && r.item === body.item).sort((a, b) => a.seq - b.seq).pop() || null;
+        // Here is judged per day, as Code.js trainCheck_ does (classtools-1): only a row filed on the server's today stands. Other items: the newest ever.
+        const standing = body.item === 'here'
+          ? CrewTraining.hereOn(state.rows, body.crew_id, atNow().slice(0, 10))
+          : state.rows.filter((r) => r.kind === 'check' && r.crew_id === body.crew_id && r.item === body.item).sort((a, b) => a.seq - b.seq).pop() || null;
         if ((standing ? standing.on === true : false) === body.on) return { ok: true, written: 0, record: standing ? pub(standing) : null, ...v };
         const row = { id: 'TR-' + stamp(state), seq: state.seq, kind: 'check', crew_id: body.crew_id, item: body.item, on: body.on, at: atNow(), by_name: me.name };
         state.rows.push(row);

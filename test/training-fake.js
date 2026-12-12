@@ -88,7 +88,7 @@ function snowFake(state) {
       const mark = CrewTraining.passMark(state.rows);
       // The reply is made now, from the rows as they stand; a hold only delays it (so a row written meanwhile is not in it).
       const out = admin
-        ? { ok: true, rows: state.rows.filter((r) => r.kind !== 'sheet'), mark, staff: staffIds(state.crew), sheets_failed: state.sheetsFailed.map((f) => ({ ...f })), ...v }
+        ? { ok: true, rows: state.rows.filter((r) => r.kind !== 'sheet'), mark, staff: staffIds(state.crew), sheets_failed: state.sheetsFailed.map((f) => ({ ...f })), trello_failed: (state.trello_failed || []).map((f) => ({ ...f })), ...v }
         : { ok: true, rows: state.rows.filter((r) => (r.kind === 'answer' || r.kind === 'fresh' || r.kind === 'check') && r.crew_id === me.crew_id).map(pub), mark, ...v };
       if (state.holdReadsMs) await new Promise((r) => setTimeout(r, state.holdReadsMs));
       return out;

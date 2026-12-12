@@ -430,6 +430,9 @@ const BUILT = {
   'answered (not finished)': ['2 of 5 answered (not finished)', '2 de 5 respondidas (sin terminar)'],
   // Crew training, final review M3 (12/10/26): the trainers' line for a day whose PDF the server still owes after a failed attempt.
   'Training PDF for': ['Training PDF for 12/10 not saved yet: tries again tonight.', 'El PDF de capacitación del 12/10 todavía no se ha guardado: se vuelve a intentar esta noche.'],
+  // Task 6 (12/11/26): the Trello lines beside it.
+  'Trello card for': ['Trello card for 12/12 not made yet: tries again tonight.', 'La tarjeta de Trello del 12/12 todavía no se ha hecho: se vuelve a intentar esta noche.'],
+  'not made yet: tries again tonight.': ['Trello card for 12/12 not made yet: tries again tonight.', 'La tarjeta de Trello del 12/12 todavía no se ha hecho: se vuelve a intentar esta noche.'],
   'not saved yet: tries again tonight.': ['Training PDF for 12/9 not saved yet: tries again tonight.', 'El PDF de capacitación del 12/9 todavía no se ha guardado: se vuelve a intentar esta noche.'],
   // Crew hours (12/8/26): the Hours page's stamped lines are built from these pieces (lib/hoursui.js); the Spanish rules read each whole line.
   'From BuilderTrend, read': ['From BuilderTrend, read Tue 12/8 4:03 PM', 'De BuilderTrend, leído el mar 12/8 a las 4:03 PM'],
@@ -682,6 +685,8 @@ const BUILT_SITES = {
   "didn't go through: tap them by hand.": ['lib/trainingui.js tickBoard'],
   'Training PDF for': ['lib/trainingui.js failedHtml'],
   'not saved yet: tries again tonight.': ['lib/trainingui.js failedHtml'],
+  'Trello card for': ['lib/trainingui.js failedHtml'],
+  'not made yet: tries again tonight.': ['lib/trainingui.js failedHtml'],
   'answered (not finished)': ['lib/trainsheet.js dayQuizLine', 'lib/trainingui.js summaryHtml', 'lib/trainingui.js detailHtml'],   // the trainers' screen (Task 10): the same tail as the record's
   'From BuilderTrend, read': ['lib/hoursui.js headLine'],
   'From BuilderTrend, read': ['lib/hoursui.js headLine', 'lib/hoursui.js seasonHead'],

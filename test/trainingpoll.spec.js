@@ -1,0 +1,209 @@
+// Crew training, the trainers' screen that updates itself (Task 6, 12/11/26): the record is re-read every POLL_MS (30 s) while the Training
+// list is up, the class line (one line per quiz level started among the people Here), the two Trello lines.
+// NOT RUN when written (a heavy-run ban was in force that night): every expected value below is worked out on paper, to be run red on the
+// old code and green on this in the morning browser slot. The page clock is PAUSED (page.clock.pauseAt) and stepped with runFor, so
+// POLL_MS is stepped exactly; the fake's replies are real-time (Playwright's route), so after a tick the test waits for the reply.
+//
+// The fixture, worked on paper (the clock is 12/12 10:00 Anchorage; the roster of test/training-fake.js: C01 Abel Stone, C02 Bea Marsh,
+// C03 Lena Cole are listed; C04 / C23 are staff, C30 waits):
+//   Abel: pretrip L1 (5 statements) all answered 12/12 -> finished today.
+//   Bea:  pretrip L1 1 answer 12/12 (answering), and sc L1 3 of 6 answered 12/12 ("3 of 6 answered (not finished)" on her line).
+//   Lena: nothing.
+//   Here today: Abel and Bea by seeded check rows; Lena ticked in the test through roll call.
+//   Class line with all three Here: Pre-trip -> done 1 (Abel), answering 1 (Bea), not started 1 (Lena) = "Pre-trip: 1 done · 1 answering · 1 not started";
+//   Shovel Command L1 (sc) -> done 0, answering 1 (Bea, 3 of 6), not started 2. Quiz names are read from lib/trainbank.js, never typed here.
+const { test, expect } = require('./no-real-weather.js');
+const { toScreen } = require('./crewtab.js');
+const path = require('path');
+const url = require('url');
+const bank = require('../lib/trainbank.js');
+const { world, snowFake } = require('./training-fake.js');
+
+const PAGE = url.pathToFileURL(path.resolve(__dirname, '..', 'index.html')).href;
+const { isSnow } = require('./snow-url.js');
+const isInv = (u) => u.href.includes('AKfycbyudFaJ0dsSYMo');
+const CLOCK = '2026-12-12T10:00:00-09:00';
+const POLL_MS = 30000;
+const DAY = '2026-12-12';
+
+test.use({ timezoneId: 'America/Anchorage' });
+
+const quizOf = (id) => bank.QUIZZES.find((q) => q.id === id);
+let seq = 0;
+const ans = (crew, quiz, level, s, day) => { seq++; return { id: 'TR-P' + seq, seq, kind: 'answer', crew_id: crew, quiz, level, num: s.n, said: s.yes, try: 1, at: day + 'T09:00:00-09:00' }; };
+const here = (id) => { seq++; return { id: 'TR-P' + seq, seq, kind: 'check', crew_id: id, item: 'here', on: true, at: DAY + 'T09:00:00-09:00', by_name: 'x' }; };
+function fixtureRows() {
+  seq = 0;
+  const rows = [];
+  quizOf('pretrip').levels[1].forEach((s) => rows.push(ans('C01', 'pretrip', 1, s, DAY)));
+  rows.push(ans('C02', 'pretrip', 1, quizOf('pretrip').levels[1][0], DAY));
+  quizOf('sc').levels[1].filter((s) => s.n <= 3).forEach((s) => rows.push(ans('C02', 'sc', 1, s, DAY)));
+  rows.push(here('C01'), here('C02'));
+  return rows;
+}
+const nextAnswer = (w, crew, quiz, level, n, day) => { const s = quizOf(quiz).levels[level].find((x) => x.n === n); w.seq++; w.rows.push({ ...ans(crew, quiz, level, s, day || DAY), seq: w.seq, id: 'TR-N' + w.seq }); };
+
+async function open(page, w, o = {}) {
+  await page.setViewportSize({ width: 375, height: 800 });
+  await page.clock.install({ time: new Date(CLOCK) });
+  const fake = snowFake(w);
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.route(isSnow, async (route) => {
+    const body = JSON.parse(route.request().postData() || '{}');
+    const out = await fake(body);
+    if (out === 'abort') return route.abort('failed');
+    return route.fulfill({ contentType: 'application/json', body: JSON.stringify(out) });
+  });
+  await page.route(isInv, (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ profiles: [] }) }));
+  await page.addInitScript(([t, es]) => {
+    if (!sessionStorage.getItem('seeded')) {
+      localStorage.setItem('titan-snow-token', t);
+      if (es) localStorage.setItem('snow-lang', 'es');
+      sessionStorage.setItem('seeded', '1');
+    }
+  }, ['tok-matt', !!o.es]);
+  await page.goto(PAGE);
+  await page.locator('#tabs button').first().waitFor();
+  await toScreen(page, 'training');
+  await page.locator('.ta-person').first().waitFor();
+  await page.clock.pauseAt(new Date('2026-12-12T10:05:00-09:00'));   // from here the page's clock moves only when a test runs it
+  await page.waitForTimeout(400);                                      // a tick that fell inside that jump finishes its read
+  return errors;
+}
+const flat = (s) => s.replace(/\s+/g, ' ').trim();
+const summary = async (page, id) => flat(await page.locator('[data-taperson="' + id + '"] .ta-sum').innerText());
+const step = async (page, ms) => { await page.clock.runFor(ms); await page.waitForTimeout(400); };
+// One tick, so the next one is exactly POLL_MS ahead: a tick re-arms the timer when its read ends, with the clock paused in between.
+const sync = async (page) => step(page, POLL_MS);
+const hide = (page, hidden) => page.evaluate((h) => { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (h ? 'hidden' : 'visible') }); }, hidden);
+
+test('while the Training list is up the record is read every POLL_MS and redrawn without a tap', async ({ page }) => {
+  const w = world({ rows: fixtureRows() });
+  const errors = await open(page, w);
+  await sync(page);
+  expect(await summary(page, 'C02')).toContain('3 of 6 answered (not finished)');
+  const base = w.readCalls;
+  nextAnswer(w, 'C02', 'sc', 1, 4);                       // a phone in the room answered a 4th statement
+  await step(page, POLL_MS - 1);
+  expect(w.readCalls).toBe(base);                         // 29.999 s: nothing asked yet, nothing drawn
+  expect(await summary(page, 'C02')).toContain('3 of 6 answered (not finished)');
+  await step(page, 1);                                    // 30 s: one read
+  expect(w.readCalls).toBe(base + 1);
+  await expect.poll(() => summary(page, 'C02')).toContain('4 of 6 answered (not finished)');
+  await step(page, POLL_MS);                              // and again 30 s after that one ended
+  expect(w.readCalls).toBe(base + 2);
+  expect(w.maxInflight || 0).toBeLessThanOrEqual(1);
+  expect(errors).toEqual([]);
+});
+
+test('no read while hidden; reading resumes on visible', async ({ page }) => {
+  const w = world({ rows: fixtureRows() });
+  await open(page, w);
+  await sync(page);
+  const base = w.readCalls;
+  await hide(page, true);
+  await step(page, POLL_MS * 3);
+  expect(w.readCalls).toBe(base);                         // three periods hidden: no read
+  await hide(page, false);
+  await step(page, POLL_MS);
+  expect(w.readCalls).toBe(base + 1);                     // the chain kept going: the first tick after visible reads
+});
+
+test('no read on Everyone, in roll call, or on another tab', async ({ page }) => {
+  const w = world({ rows: fixtureRows() });
+  await open(page, w);
+  await sync(page);
+  let base = w.readCalls;
+  await page.click('[data-tad="all"]');
+  await step(page, POLL_MS * 2);
+  expect(w.readCalls).toBe(base);                         // Everyone: none
+  await page.click('[data-tad="today"]');
+  await page.click('#ta_roll');
+  await step(page, POLL_MS * 2);
+  expect(w.readCalls).toBe(base);                         // roll call: none
+  await page.click('#tr_done');
+  await step(page, POLL_MS);
+  expect(w.readCalls).toBe(base + 1);                     // back on the list: reads again
+  base = w.readCalls;
+  await page.click('#tabs [data-tab="storm"]');
+  await step(page, POLL_MS * 2);
+  expect(w.readCalls).toBe(base);                         // another tab: none
+  // Present (Task 7) is pinned there: SnowTrainPresent.isOpen() is false until then, so only the guard's wiring is exercised here.
+});
+
+test('a reply for the day the trainer left is dropped; the search box keeps focus and its text', async ({ page }) => {
+  const w = world({ rows: fixtureRows() });
+  await open(page, w);
+  await page.selectOption('#ta_day', '2026-12-11');       // the 12/11 view: the poll asks for 12/11
+  await sync(page);
+  w.holdReadsMs = 2000;                                   // the next reply is made now (with the 4th answer in it) and held 2 s
+  nextAnswer(w, 'C02', 'sc', 1, 4);
+  await page.clock.runFor(POLL_MS);                       // the tick leaves for 12/11
+  await page.waitForTimeout(200);
+  await page.click('[data-tad="today"]');                 // the trainer picks Today while it is out
+  await page.fill('#ta_search', 'bea');
+  await page.focus('#ta_search');
+  await page.waitForTimeout(2500);                        // the 12/11 reply lands and is dropped
+  expect(await summary(page, 'C02')).toContain('3 of 6 answered (not finished)');   // the 4th answer was in that reply: not drawn
+  await expect(page.locator('#ta_search')).toBeFocused();
+  await expect(page.locator('#ta_search')).toHaveValue('bea');
+});
+
+test('an open person stays open, and window.scrollY is unchanged by a poll', async ({ page }) => {
+  const w = world({ rows: fixtureRows() });
+  await open(page, w);
+  await page.click('[data-taopen="C01"]');
+  await expect(page.locator('.ta-detail h2')).toHaveText('Abel Stone');
+  await page.evaluate(() => { document.body.style.minHeight = '3000px'; window.scrollTo(0, 400); document.querySelector('.ta-detail').dataset.keep = '1'; });
+  await sync(page);
+  nextAnswer(w, 'C02', 'sc', 1, 4);                       // another person's row: Abel's open page is not redrawn
+  await step(page, POLL_MS);
+  await expect(page.locator('.ta-detail h2')).toHaveText('Abel Stone');
+  expect(await page.evaluate(() => document.querySelector('.ta-detail').dataset.keep)).toBe('1');   // the same element: no redraw
+  expect(await page.evaluate(() => window.scrollY)).toBe(400);
+  nextAnswer(w, 'C01', 'btposts', 1, 1);                  // Abel's own row: his page is redrawn, still his, still at 400
+  await step(page, POLL_MS);
+  await expect(page.locator('.ta-detail h2')).toHaveText('Abel Stone');
+  await expect(page.locator('[data-talv="btposts-1"]')).toContainText('1 of 7 answered (not finished)');
+  expect(await page.evaluate(() => document.querySelector('.ta-detail').dataset.keep)).toBeUndefined();
+  expect(await page.evaluate(() => window.scrollY)).toBe(400);
+});
+
+test('class line "Pre-trip: 1 done · 1 answering · 1 not started" with roll call in use', async ({ page }) => {
+  const w = world({ rows: fixtureRows() });
+  await open(page, w);
+  await page.click('#ta_roll');
+  await page.click('[data-tar="C03"]');                   // Lena ticked Here through roll call
+  await expect(page.locator('#tr_count')).toHaveText('Here today: 3 of 3');
+  await page.click('#tr_done');
+  const pre = quizOf('pretrip').en, sc = quizOf('sc').en;
+  const lines = (await page.locator('#ta_class .ta-classline').allInnerTexts()).map(flat);
+  expect(lines).toEqual([pre + ': 1 done · 1 answering · 1 not started', sc + ': 0 done · 1 answering · 2 not started']);   // quiz order of the bank
+  nextAnswer(w, 'C03', 'pretrip', 1, 1);                  // Lena starts: a poll moves her from not started to answering
+  await step(page, POLL_MS);
+  await expect.poll(async () => (await page.locator('#ta_class .ta-classline').first().innerText()).replace(/\s+/g, ' ')).toBe(pre + ': 1 done · 2 answering · 0 not started');
+  await page.click('[data-tad="all"]');
+  await expect(page.locator('#ta_class .ta-classline')).toHaveCount(0);   // Everyone has no class line
+});
+
+test('"Trello card for 12/12 not made yet: tries again tonight." and "Where everyone stands not updated in Trello yet: tries again tonight." only when trello_failed says so', async ({ page }) => {
+  const w = world({ rows: fixtureRows() });
+  await open(page, w);
+  await expect(page.locator('#ta_failed')).toHaveText('');                                   // nothing failed: no line
+  w.trello_failed = [{ what: 'day', day: '2026-12-12', at: '2026-12-12T00:15:00.000-09:00' }, { what: 'season', day: '2026-12-12', at: '2026-12-12T00:15:00.000-09:00' }];
+  await step(page, POLL_MS);
+  await expect.poll(async () => flat(await page.locator('#ta_failed').innerText())).toBe('Trello card for 12/12 not made yet: tries again tonight. Where everyone stands not updated in Trello yet: tries again tonight.');
+  w.trello_failed = [];
+  await step(page, POLL_MS);
+  await expect(page.locator('#ta_failed')).toHaveText('');                                   // it mended: the lines go
+});
+
+test('Spanish: the class line and both Trello lines read in Spanish', async ({ page }) => {
+  const w = world({ rows: fixtureRows(), extra: { trello_failed: [{ what: 'day', day: '2026-12-12', at: 'x' }, { what: 'season', day: '2026-12-12', at: 'x' }] } });
+  await open(page, w, { es: true });
+  await step(page, POLL_MS);
+  const lines = (await page.locator('#ta_class .ta-classline').allInnerTexts()).map(flat);
+  expect(lines[0]).toBe(quizOf('pretrip').es + ': 1 terminaron · 1 contestando · 0 sin empezar');   // Here = Abel and Bea only: 1 done, 1 answering, 0 not started
+  expect(flat(await page.locator('#ta_failed').innerText())).toBe('La tarjeta de Trello del 12/12 todavía no se ha hecho: se vuelve a intentar esta noche. Cómo va cada quien todavía no se ha actualizado en Trello: se vuelve a intentar esta noche.');
+});

@@ -80,7 +80,8 @@ function snowFake(state) {
       return out;
     }
     if (body.action === 'getCrew') return { ok: true, crew: crewFor(), ...v };
-    if (body.action === 'getPost') return { ok: true, post: null, ...v };
+    if (body.action === 'getPost') state.postCalls = (state.postCalls || 0) + 1;
+    if (body.action === 'getPost') return { ok: true, post: state.post || null, ...v };   // a spec sets w.post = { shift, routes: [{ lead, members }] }
     if (body.action === 'getTraining') {
       state.readCalls++;
       if (state.networkReads > 0) { state.networkReads--; return 'abort'; }
@@ -122,7 +123,9 @@ function snowFake(state) {
       if (!admin) { state.refused.push({ who: me.crew_id, action: body.action }); return { ok: false, code: 'forbidden', reason: 'Only Matt can do that.', ...v }; }
       const { token, ...sent } = body;
       state.sent.push(sent);
+      state.inflight = (state.inflight || 0) + 1; state.maxInflight = Math.max(state.maxInflight || 0, state.inflight);   // two calls at once would show here
       if (state.holdAdminMs) await new Promise((r) => setTimeout(r, state.holdAdminMs));
+      state.inflight--;
       if (state.refuseNext) { const reason = state.refuseNext; state.refuseNext = null; return bad(reason, v); }
       if (body.action === 'trainPassMark') {
         const m = body.mark;

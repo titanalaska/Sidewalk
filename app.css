@@ -666,6 +666,14 @@ header #who{flex:1 1 auto;min-width:0;text-align:left}
 .ta-chip{min-height:44px;padding:6px 10px;white-space:normal;overflow-wrap:anywhere;max-width:100%;text-align:left}
 .ta-chip[aria-pressed=true]{background:var(--ok-bg);color:var(--ok);border:2px solid var(--ok);font-weight:700}
 .ta-chip[aria-busy=true]{opacity:.6}
+.ta-rollbtn{display:block;width:100%;min-height:48px;margin:0 0 10px;white-space:normal;overflow-wrap:anywhere;text-align:left;font-weight:700}
+.ta-hereline{margin:0 0 8px}
+.ta-roll{display:flex;align-items:center;gap:8px;width:100%;box-sizing:border-box;min-height:48px;margin-top:6px;font-size:18px}
+.ta-roll span:last-child{overflow-wrap:anywhere;text-align:left}
+.ta-rollscreen #tr_board{min-height:48px;width:100%;margin:6px 0;white-space:normal}
+.ta-waiting{margin-top:14px}
+.ta-waiting h3{margin:0 0 4px;font-size:16px}
+.ta-waitrow{display:block;width:100%;min-height:44px;margin-top:6px;text-align:left;overflow-wrap:anywhere}
 .ta-sum{margin:4px 0 0;font-size:15px;overflow-wrap:anywhere}
 .ta-detail h2{margin:10px 0 6px;overflow-wrap:anywhere}
 .ta-q{padding:10px 12px;margin-top:8px}

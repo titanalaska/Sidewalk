@@ -419,6 +419,13 @@ const ONE_WORD_ENGLISH = {
 const BUILT = {
   // Crew training, the crew's Training screen (Task 9, 12/9/26): the outbox line, built with a count.
   'Saving': ['Saving 3 answers…', 'Guardando 3 respuestas…'],
+  // The trainers' roll call (12/11/26): the Here count, the Board shortcut and its progress lines are built with counts; the Spanish rules read each whole line.
+  'Here today:': ['Here today: 8 of 61', 'Presentes hoy: 8 de 61'],
+  'Here': ['Here 12/9: 8 of 61', 'Presentes el 12/9: 8 de 61'],
+  "Tick tonight's Board (": ["Tick tonight's Board (14)", 'Marcar el tablero de esta noche (14)'],
+  'Ticking': ['Ticking 3 of 14…', 'Marcando 3 de 14…'],
+  'Ticked': ['Ticked 12.', 'Marcados: 12.'],
+  "didn't go through: tap them by hand.": ["Ticked 11. 1 didn't go through: tap them by hand.", 'Marcados: 11. 1 no se guardaron: márcalos a mano.'],
   // Crew training (12/9/26, Task 7): the day page's open-try tail, built with two counts.
   'answered (not finished)': ['2 of 5 answered (not finished)', '2 de 5 respondidas (sin terminar)'],
   // Crew training, final review M3 (12/10/26): the trainers' line for a day whose PDF the server still owes after a failed attempt.
@@ -667,6 +674,12 @@ const BUILT = {
 // missing-row check reports them: one worked example no longer vouches for every other line that holds the same words.
 const BUILT_SITES = {
   'Saving': ['lib/trainingui.js statusText'],
+  'Here today:': ['lib/trainingui.js hereCount'],
+  'Here': ['lib/trainingui.js hereCount'],
+  "Tick tonight's Board (": ['lib/trainingui.js boardSlotHtml'],
+  'Ticking': ['lib/trainingui.js boardSlotHtml'],
+  'Ticked': ['lib/trainingui.js tickBoard'],
+  "didn't go through: tap them by hand.": ['lib/trainingui.js tickBoard'],
   'Training PDF for': ['lib/trainingui.js failedHtml'],
   'not saved yet: tries again tonight.': ['lib/trainingui.js failedHtml'],
   'answered (not finished)': ['lib/trainsheet.js dayQuizLine', 'lib/trainingui.js summaryHtml', 'lib/trainingui.js detailHtml'],   // the trainers' screen (Task 10): the same tail as the record's

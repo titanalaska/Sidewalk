@@ -592,14 +592,17 @@ test('Add people: one read serves a second route within 5 minutes (nothing asked
   expect(asks(calls).length).toBe(1);
   expect(asks(calls)[0].week).toBeUndefined();   // this week
   await page.click('#ppl_back');
-  await page.clock.fastForward(299 * 1000);       // 4 min 59 s: still the same read
+  // page.clock.install lets time run between steps, and the copy is stamped when the reply LANDS. Worked on paper: after this jump
+  // 295 s + d have passed since the stamp, where d is the real time the steps took (under 5 s even on a loaded laptop): under 300 s,
+  // so the same read serves. (A 299 s jump left 1 s of room: a loaded whole run passed it and saw a second ask, 12/11.)
+  await page.clock.fastForward(295 * 1000);       // about 4 min 55 s: still the same read
   await page.click('[data-addpeople="R2"]');
   expect(await page.locator('#ppl_list [data-person]').evaluateAll((els) => els.length)).toBe(5);
   expect(await pplHours(page)).toEqual(['H2B · 10.0 h', 'H2B · 31.6 h', '41.6 h · 40+', 'H2B · 33.3 h', null]);   // drawn with the list, no wait
   await expect(page.locator('#ppl_hoursline')).toHaveText('BT hours as of Tue 4:03 PM');
   expect(asks(calls).length).toBe(1);
   await page.click('#ppl_back');
-  await page.clock.fastForward(1000);             // 5 min 0 s since the read came: expired
+  await page.clock.fastForward(5000);             // 300 s + d since the read came: at least 5 min, expired
   await page.click('[data-addpeople="R1"]');
   await expect.poll(() => asks(calls).length).toBe(2);
 });

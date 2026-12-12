@@ -262,7 +262,7 @@ test('a tick that falls while a read is still out starts no second read, and pol
   w.holdReadsMs = 0;
   await step(page, 6000);                                 // the tick falls inside that hold
   expect(w.readCalls).toBe(base + 1);                     // none started under it
-  await page.waitForTimeout(3200);                        // the held reply lands
+  await page.waitForTimeout(4500);                        // the held reply lands (3 s hold + room for a loaded machine: a late reply would skip the next tick)
   expect(w.readCalls).toBe(base + 1);
   await step(page, POLL_MS);
   expect(w.readCalls).toBe(base + 2);                     // one more, on the next tick

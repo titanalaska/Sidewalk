@@ -215,6 +215,16 @@ test('Waiting to be added (2) lists waiting cards; a tap opens that card on the 
   await page.keyboard.press('Escape');
   await page.click('#ta_roll');
   await expect(page.locator('#tr_list [data-tar="W1"], #tr_list [data-tar="W2"]')).toHaveCount(0);
+  // the two names show at the END of roll call, after the 61 boxes, outside the searched list
+  await expect(page.locator('#ta_waiting h3')).toHaveText('Waiting to be added (2)');
+  expect(await names(page, '#ta_waiting .ta-waitrow')).toEqual(['Wait Onetest', 'Wait Twotest']);
+  expect(await page.evaluate(() => { const l = document.getElementById('tr_list'), w = document.getElementById('ta_waiting'); return !!(l.compareDocumentPosition(w) & Node.DOCUMENT_POSITION_FOLLOWING) && !l.contains(w); })).toBe(true);
+  await page.fill('#tr_search', 'Ztest');   // a search does not hide them
+  await expect(page.locator('#ta_waiting .ta-waitrow')).toHaveCount(2);
+  // a tap there opens that card (openWorker's dialog)
+  await page.click('#ta_waiting [data-tawait="W2"]');
+  await expect(page.locator('#dlg')).toBeVisible();
+  await expect(page.locator('#dlg')).toContainText('Wait Twotest');
 });
 
 test('on a picked past day roll call shows only (boxes disabled, no Board button)', async ({ page }) => {
@@ -227,6 +237,7 @@ test('on a picked past day roll call shows only (boxes disabled, no Board button
   await expect(page.locator('#tr_count')).toHaveText('Here 12/9: 3 of 61');
   await expect(page.locator('#tr_list [data-tar="P01"]')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('#tr_board')).toHaveCount(0);
+  await expect(page.locator('#ta_waiting .ta-waitrow')).toHaveCount(2);   // the waiting block still shows on a past day
   expect(w.postCalls || 0).toBe(0);   // no Board is even asked for
   await page.locator('#tr_list [data-tar="P04"]').click({ force: true });
   await page.waitForTimeout(200);

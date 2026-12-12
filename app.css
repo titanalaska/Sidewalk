@@ -734,3 +734,31 @@ details[data-hgrp="unlinked"] ul{margin:0;padding-left:20px}
 #f_btnever ul{list-style:none;margin:4px 0;padding:0}
 #f_btnever li{display:flex;align-items:center;gap:6px;min-width:0}
 #f_btnever li .btname{flex:1 1 0;min-width:80px}
+/* Present: the trainer's TV view (Task 7, 12/11/26). Fixed on <body>, never inside <main>. Statement clamp(28px,4.5vw,96px) = 86 px at 1920;
+   a statement over 200 characters (EN + ES) takes 3.2vw = 61 px so the longest in the bank fits a 1080 p screen with no scroll. */
+#present{position:fixed;inset:0;z-index:60;background:var(--bg);color:var(--ink);overflow:auto;box-sizing:border-box;padding:12px clamp(12px,2vw,48px)}
+#present *{box-sizing:border-box}
+.pr-wrap{display:flex;flex-direction:column;min-height:100%;max-width:100%}
+.pr-top{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+.pr-top h2{margin:0;flex:1}
+.pr-top button{min-height:48px;font-size:18px}
+.pr-pos{flex:1;font-size:clamp(16px,1.6vw,32px);font-weight:700}
+.pr-name{font-size:clamp(14px,1.4vw,28px)}
+.pr-miss{margin:6px 0 0;font-size:clamp(16px,1.6vw,32px);font-weight:700;color:var(--warn)}
+.pr-body{flex:1;display:flex;flex-direction:column;justify-content:center;gap:12px;min-height:0}
+.pr-pic svg{display:block;width:auto;max-width:100%;max-height:24vh;height:auto;margin:0 auto;border-radius:8px}
+.pr-st{font-size:clamp(28px,4.5vw,96px);line-height:1.15;font-weight:700;margin:0 0 .25em;overflow-wrap:anywhere}
+.pr-st[lang=es]{color:var(--gold-ink)}
+.pr-long .pr-st{font-size:clamp(28px,3.2vw,96px)}
+.pr-ans{margin:8px 0;padding:10px 16px;border-radius:12px;background:var(--ok-bg);border:2px solid var(--ok)}
+.pr-yn{display:block;font-size:clamp(22px,2.6vw,56px)}
+.pr-fix{margin:4px 0 0;font-size:clamp(16px,1.9vw,40px);line-height:1.2;overflow-wrap:anywhere}
+.pr-last{margin:6px 0 0;font-size:clamp(14px,1.3vw,26px)}
+.pr-voice{margin:2px 0;font-size:14px}
+.pr-voice:empty{display:none}
+.pr-nav{display:flex;gap:12px;margin-top:8px;padding-bottom:8px}
+.pr-nav button{flex:1;min-height:56px;font-size:clamp(18px,1.8vw,36px)}
+.pr-q{margin:10px 0}
+.pr-lv{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px;padding:6px 0}
+.pr-go{display:flex;flex-wrap:wrap;gap:8px}
+.pr-go button{min-height:48px}

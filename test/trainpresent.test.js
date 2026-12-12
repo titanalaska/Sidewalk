@@ -89,3 +89,29 @@ test('order: rows of another quiz or level are ignored', () => {
 test('isOpen: false until the view is built', () => {
   assert.equal(Present.isOpen(), false);
 });
+
+// I4 (final review 12/11/26): closeSignedIn() shuts a Present a signed-in trainer opened and leaves the signed-out TV picker alone.
+// On paper: openPicker({ signedIn: true }) -> isOpen true -> closeSignedIn() -> false; openPicker({ signedIn: false }) -> closeSignedIn() -> still true;
+// the explicit close() then ends it. Each close() calls the opts.sync once (the Back stack).
+test('closeSignedIn closes a signed-in Present only; the signed-out TV picker stays', () => {
+  const made = {};
+  const fakeEl = () => ({ innerHTML: '', id: '', setAttribute() {}, addEventListener() {}, remove() { delete made.el; }, classList: { toggle() {} } });
+  global.document = {
+    getElementById: () => made.el || null,
+    createElement: () => { made.el = fakeEl(); return made.el; },
+    body: { appendChild() {} }, activeElement: null, addEventListener() {}, removeEventListener() {},
+  };
+  let syncs = 0;
+  try {
+    Present.openPicker({ signedIn: true, sync: () => { syncs++; } });
+    assert.equal(Present.isOpen(), true);
+    Present.closeSignedIn();
+    assert.equal(Present.isOpen(), false);
+    assert.equal(syncs, 2);   // one when it opened, one when it closed
+    Present.openPicker({ signedIn: false, sync: () => { syncs++; } });
+    Present.closeSignedIn();
+    assert.equal(Present.isOpen(), true);
+    Present.close();
+    assert.equal(Present.isOpen(), false);
+  } finally { delete global.document; }
+});

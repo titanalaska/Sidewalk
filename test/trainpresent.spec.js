@@ -423,6 +423,22 @@ test('a poll under an open Present changes nothing in #present, and no getTraini
   expect(errors).toEqual([]);
 });
 
+// I4 (final review 12/11/26): a sign-out while a signed-in trainer's Present is open leaves no #present and no 'present' Back step; the signed-out
+// TV picker (opened from the sign-in screen) is a different case and is pinned by the "from the sign-in screen" test above.
+// The Sign out button sits under Present's full-screen overlay, so the test presses it with a script click (the same handler a tap reaches).
+test('a sign-out closes a signed-in Present: no #present and no present step in the Back stack', async ({ page }) => {
+  const { errors } = await startTrainer(page, 'btposts', 1, 'quiz', missedRows());
+  await expect(page.locator('#present')).toHaveCount(1);
+  expect(await page.evaluate(() => history.state.snow)).toContain('present');
+  await page.evaluate(() => document.getElementById('signout').click());
+  await expect(page.locator('#signin')).toBeVisible();
+  await expect(page.locator('#present')).toHaveCount(0);
+  const steps = await page.evaluate(() => history.state && history.state.snow);
+  expect(Array.isArray(steps)).toBe(true);
+  expect(steps).not.toContain('present');
+  expect(errors).toEqual([]);
+});
+
 test('Spanish: the picker and the buttons read in Spanish, the statements stay as the bank has them', async ({ page }) => {
   const w = world({ rows: [] });
   const errors = await open(page, w, 'tok-matt', { es: true });

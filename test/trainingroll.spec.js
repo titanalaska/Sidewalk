@@ -202,6 +202,30 @@ test('a refused call in the Board tick ends "Ticked 11. 1 didn\'t go through: ta
   await expect(page.locator('#tr_list [data-tar="P01"]')).toHaveAttribute('aria-pressed', 'false');   // the refused one stays unticked
 });
 
+// I1 (final review 12/11/26): the Board run only sets Here ON, never toggles. On paper: 14 on the Board, none Here, each call held 300 ms
+// (so the run takes about 14 x 0.3 = 4.2 s). While the run is on P01 the trainer taps ONE Board person by hand:
+//   P14 (a later person, whose hand tap has landed long before the run gets there) -> the run finds P14 already Here and skips it;
+//   P02 (the very next person, whose hand tap is still out when the run reaches it) -> the run skips the busy person too.
+// Either way: every call the page sent is on:true (the old code toggled P14 OFF and still counted it as ticked), that person is still Here,
+// and 14 - 1 = 13 are ticked by the run, so the end line reads "Ticked 13." with no "didn't go through".
+for (const who of ['P14', 'P02']) {
+  test('the Board tick never unticks: ' + who + ' ticked by hand while the run is part way stays Here and is skipped', async ({ page }) => {
+    const w = mk({ post: FRESH, extra: { holdAdminMs: 300 } });
+    await open(page, w);
+    await page.click('#ta_roll');
+    await expect(page.locator('#tr_board')).toHaveText("Tick tonight's Board (14)");
+    await page.click('#tr_board');
+    await expect(page.locator('#tr_tick')).toHaveText(/^Ticking \d+ of 14…$/);
+    await page.click('#tr_list [data-tar="' + who + '"]');   // a hand tick while the run is on
+    await expect(page.locator('#tr_tick')).toHaveText('Ticked 13.', { timeout: 15000 });
+    const sent = trainSent(w);
+    expect(sent.every((b) => b.item === 'here' && b.on === true)).toBe(true);   // nothing ever sent an OFF
+    expect(sent.filter((b) => b.crew_id === who)).toHaveLength(1);              // the hand tap only: the run did not call for them
+    await expect(page.locator('#tr_list [data-tar="' + who + '"]')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('#tr_count')).toHaveText('Here today: 14 of 61');
+  });
+}
+
 test('Waiting to be added (2) lists waiting cards; a tap opens that card on the Roster', async ({ page }) => {
   const w = mk();
   await open(page, w);

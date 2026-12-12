@@ -97,6 +97,29 @@ test('while the Training list is up the record is read every POLL_MS and redrawn
   expect(errors).toEqual([]);
 });
 
+// I3 (final review 12/11/26): a draw that throws inside a tick must not stop the chain. On paper: the page is on the list, base = reads so far.
+// A new answer is put in the fake, then the next draw of the "Roll call · N" bar (document.getElementById('ta_roll'), called by every redraw)
+// is made to throw ONCE. Tick 1 (30 s on) reads (base + 1), its redraw throws. Without the finally the chain ends there and tick 2 never
+// reads; with it tick 2, 30 s after, reads again (base + 2) and the new answer is on screen.
+test('a draw that throws inside one tick does not stop the next tick', async ({ page }) => {
+  const w = world({ rows: fixtureRows() });
+  const errors = await open(page, w);
+  await sync(page);
+  const base = w.readCalls;
+  nextAnswer(w, 'C02', 'sc', 1, 4);
+  await page.evaluate(() => {
+    const real = document.getElementById.bind(document);
+    let armed = true;
+    document.getElementById = (id) => { if (id === 'ta_roll' && armed) { armed = false; throw new Error('planted draw failure'); } return real(id); };
+  });
+  await step(page, POLL_MS);
+  expect(w.readCalls).toBe(base + 1);                     // the tick read, and its draw threw
+  expect(errors.some((m) => m.includes('planted draw failure'))).toBe(true);
+  await step(page, POLL_MS);
+  expect(w.readCalls).toBe(base + 2);                     // the next tick still went out
+  await expect.poll(() => summary(page, 'C02')).toContain('4 of 6 answered (not finished)');
+});
+
 test('no read while hidden; reading resumes on visible', async ({ page }) => {
   const w = world({ rows: fixtureRows() });
   await open(page, w);

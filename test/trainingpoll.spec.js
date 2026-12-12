@@ -240,3 +240,31 @@ test('Spanish: the class line and both Trello lines read in Spanish', async ({ p
   expect(lines[0]).toBe(quizOf('pretrip').es + ': 1 terminaron · 1 contestando · 0 sin empezar');   // Here = Abel and Bea only: 1 done, 1 answering, 0 not started
   expect(flat(await page.locator('#ta_failed').innerText())).toBe('La tarjeta de Trello del 12/12 todavía no se ha hecho: se vuelve a intentar esta noche. Cómo va cada quien todavía no se ha actualizado en Trello: se vuelve a intentar esta noche.');
 });
+
+// A tick never starts a read while one is out (`!reading` in schedulePoll). The poll chain is ONE timer set again when a tick ends, so the
+// read that can be out under a tick is a deliberate one: the Refresh button (#ta_refresh) reads without touching the poll timer. The page
+// clock also runs the call's own 15 s start limit, so the read must be out for under 15 page-seconds when the tick falls.
+// On paper, base = reads so far, the fake holds a reply 3 s of real time (the reply already made); a sync() just before puts the next tick
+// POLL_MS (30 s) ahead:
+//   25 s on: Refresh -> read base + 1, held (the tick is 5 s away). 6 s on (31 s since the sync): the tick falls with that read 6 s old.
+//   tip: the tick starts nothing, readCalls stays base + 1 (the mutant without `!reading` starts a second read: base + 2).
+//   The held reply lands (3 s real); the tick set itself again when it ended, so POLL_MS after it one read goes out: base + 2.
+test('a tick that falls while a read is still out starts no second read, and polling carries on after it lands', async ({ page }) => {
+  const w = world({ rows: fixtureRows() });
+  await open(page, w);
+  await sync(page);
+  const base = w.readCalls;
+  await step(page, 25000);
+  expect(w.readCalls).toBe(base);                         // 25 s: no tick yet
+  w.holdReadsMs = 3000;
+  await page.click('#ta_refresh');
+  await expect.poll(() => w.readCalls).toBe(base + 1);    // the Refresh read, held 3 s
+  w.holdReadsMs = 0;
+  await step(page, 6000);                                 // the tick falls inside that hold
+  expect(w.readCalls).toBe(base + 1);                     // none started under it
+  await page.waitForTimeout(3200);                        // the held reply lands
+  expect(w.readCalls).toBe(base + 1);
+  await step(page, POLL_MS);
+  expect(w.readCalls).toBe(base + 2);                     // one more, on the next tick
+  expect(w.maxInflight || 0).toBeLessThanOrEqual(1);
+});

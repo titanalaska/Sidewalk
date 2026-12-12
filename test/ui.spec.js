@@ -8497,8 +8497,8 @@ test('bars: with 12 waiting, the four admin tabs and the Crew tab switch still s
   await expect(page.locator('#crewsw [data-tab="roster"]')).toHaveText('Roster12');
   const sws = await page.locator('#crewsw button').evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { t: e.textContent, l: Math.round(r.left), r: Math.round(r.right), w: Math.round(r.width) }; }));
   // Crew training (12/9/26, Task 10): the trainers' Training screen is the fifth screen (Hours, crew hours 12/8/26, the sixth) under the admins' Crew tab
-  // (app.js CREW_SCREENS), so the switch reads Board, Roster + count, Cards, Log, Hours, Training, and all six must still fit.
-  expect(sws.map((t) => t.t)).toEqual(['Board', 'Roster12', 'Cards', 'Log', 'Hours', 'Training']);
+  // (app.js CREW_SCREENS), so the switch reads Board, Roster + count, Cards, Log, Training, Hours, and all six must still fit.
+  expect(sws.map((t) => t.t)).toEqual(['Board', 'Roster12', 'Cards', 'Log', 'Training', 'Hours']);
   for (const t of sws) { expect(t.l, t.t).toBeGreaterThanOrEqual(0); expect(t.r, t.t).toBeLessThanOrEqual(320); expect(t.w, t.t).toBeGreaterThan(30); }
 });
 
@@ -9109,12 +9109,12 @@ const barOf = (page) => page.locator('#tabs button').evaluateAll((b) => b.map((x
 const switchOf = (page) => page.locator('#crewsw button').evaluateAll((b) => b.map((x) => [x.dataset.tab, x.textContent]));
 const crewBtn = (page) => page.locator('#tabs [data-tab="board"]');
 const sw = (page, tab) => page.locator('#crewsw [data-tab="' + tab + '"]');
-const SWITCH = [['board', 'Board'], ['roster', 'Roster'], ['crew', 'Cards'], ['log', 'Log'], ['hours', 'Hours'], ['training', 'Training']];   // Training joined the switch with crew training (12/9/26)
+const SWITCH = [['board', 'Board'], ['roster', 'Roster'], ['crew', 'Cards'], ['log', 'Log'], ['training', 'Training'], ['hours', 'Hours']];   // Training joined the switch with crew training (12/9/26)
 const JORDAN_PIN = (p) => p.action === 'getProfiles' ? { profiles: PROFILES } : p.action === 'verifyPin' && p.id === '3' && p.pin === '3333'
   ? { valid: true, success: true, id: 3, name: 'Jordan Demo', status: 'approved', token: 'tok-jordan' } : { valid: false, attemptsLeft: 4 };
 
 test.describe('bottom tabs:', () => {
-  test('bottom tabs: Matt has Storm, Routes, Sites, Crew; Crew opens on the Board with the switch Board, Roster, Cards, Log, Hours', async ({ page }) => {
+  test('bottom tabs: Matt has Storm, Routes, Sites, Crew; Crew opens on the Board with the switch Board, Roster, Cards, Log, Training, Hours', async ({ page }) => {
     // Nobody waiting: no requests, and world() holds no pending card. So no badge anywhere.
     await open(page, { token: 'tok-matt', snow: fakeSnow(world()), inv: invWithRequests([]) });
     await expect(page.locator('#tabs button')).toHaveCount(4);
@@ -9259,7 +9259,7 @@ test.describe('bottom tabs:', () => {
     await crewBtn(page).click();
     await expect(sw(page, 'crew')).toHaveText('Tarjetas');
     // Board, Roster and Log read Spanish since Spanish everywhere (Matt, 11/25/26: "everything"): exact-text rules in es.js.
-    expect((await switchOf(page)).map((t) => t[1])).toEqual(['Tablero', 'Personal', 'Tarjetas', 'Registro', 'Horas', 'Capacitación']);
+    expect((await switchOf(page)).map((t) => t[1])).toEqual(['Tablero', 'Personal', 'Tarjetas', 'Registro', 'Capacitación', 'Horas']);
   });
 
   test('bottom tabs: the count on a Spanish phone', async ({ page }) => {
@@ -9395,8 +9395,10 @@ test.describe('bottom tabs:', () => {
     await ctx.close();
   });
 
-  // ---- the admin switch (Board, Roster, Cards, Log, Training) fits (crew training, fix round 1, R34) ----
-  // Worked on paper: 288 px of room at 320 px (minus 4 gaps of 4 px), 343 at 375. Every word is read in full (no clipping),
+  // ---- the admin switch (Board, Roster, Cards, Log, Training, Hours) fits (crew training R34; crew hours, six screens, R62) ----
+  // Worked on paper, six buttons under the max-width:380px rule (padding 8 px a side, gap 3 px): room = width - 16 - 5x3 = 289 at 320 px,
+  // 344 at 375. Measured words (12 px): ES Capacitación ~79 + the five others ~270 > 289 at 320, so Spanish wraps to a second row there; at 375 all six sit in one row.
+  // Every word is read in full (no clipping),
   // no two buttons overlap, at most two rows at 320 px, ONE row at 375 px, in both languages, with and without a count.
   for (const [width, maxRows] of [[320, 2], [375, 1]]) for (const lang of ['en', 'es']) for (const waiting of [false, true]) {
     test('bottom tabs: the admin switch at ' + width + ' px (' + lang + (waiting ? ', 12 waiting' : '') + ') reads in full, no overlap, ' + (maxRows === 1 ? 'one row' : 'two rows at most'), async ({ page }) => {
@@ -9404,7 +9406,7 @@ test.describe('bottom tabs:', () => {
       if (lang === 'es') await page.addInitScript(() => localStorage.setItem('snow-lang', 'es'));
       await open(page, { token: 'tok-matt', snow: fakeSnow(world()), inv: invWithRequests(waiting ? TWELVE() : []) });
       await crewBtn(page).click();
-      await expect(page.locator('#crewsw button')).toHaveCount(5);
+      await expect(page.locator('#crewsw button')).toHaveCount(6);
       const m = await page.locator('#crewsw button').evaluateAll((bs) => bs.map((b) => {
         const r = b.getBoundingClientRect(), rg = document.createRange(); rg.selectNodeContents(b.firstChild); const w = rg.getBoundingClientRect();
         return { t: b.firstChild.textContent, l: r.left, r: r.right, top: r.top, bottom: r.bottom, clipped: b.scrollWidth > b.clientWidth, wordOut: w.left < r.left - 0.5 || w.right > r.right + 0.5, ell: getComputedStyle(b).textOverflow === 'ellipsis' };

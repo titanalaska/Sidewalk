@@ -162,19 +162,19 @@ const sasks = (calls) => calls.filter((c) => c.body.action === 'getSeasonHours')
 const asks = (calls) => calls.filter((c) => c.body.action === 'getWeekHours').map((c) => c.body);
 const ids = (page, grp) => page.locator('[data-hgrp="' + grp + '"] [data-hperson]').evaluateAll((els) => els.map((e) => e.getAttribute('data-hperson')));
 
-test('the admin switch reads Board, Roster, Cards, Log, Hours at 320 px with no word cut: light, dark and Spanish; a dispatcher has it too', async ({ page, browser }) => {
+test('the admin switch reads Board, Roster, Cards, Log, Training, Hours at 320 px with no word cut: light, dark and Spanish; a dispatcher has it too', async ({ page, browser }) => {
   for (const o of [{}, { dark: true }, { lang: 'es' }]) {
     const p = o === undefined ? page : await (await browser.newContext()).newPage();
     await open(p, world(), { width: 320, go: false, ...o });
     await p.click('#tabs [data-tab="board"]');
-    const want = o.lang ? ['Tablero', 'Personal', 'Tarjetas', 'Registro', 'Horas'] : ['Board', 'Roster', 'Cards', 'Log', 'Hours'];
+    const want = o.lang ? ['Tablero', 'Personal', 'Tarjetas', 'Registro', 'Capacitación', 'Horas'] : ['Board', 'Roster', 'Cards', 'Log', 'Training', 'Hours'];
     const m = await p.evaluate(() => ({
       texts: Array.from(document.querySelectorAll('#crewsw button')).map((b) => b.textContent.trim()),
       cut: Array.from(document.querySelectorAll('#crewsw button')).filter((b) => b.scrollWidth > b.clientWidth + 1).length,
       tabs: Array.from(document.querySelectorAll('#crewsw button')).map((b) => b.getAttribute('data-tab')),
       docW: document.documentElement.scrollWidth,
     }));
-    expect(m.tabs).toEqual(['board', 'roster', 'crew', 'log', 'hours']);
+    expect(m.tabs).toEqual(['board', 'roster', 'crew', 'log', 'training', 'hours']);
     expect(m.texts).toEqual(want);
     expect(m.cut).toBe(0);
     expect(m.docW).toBeLessThanOrEqual(320);

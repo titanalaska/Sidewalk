@@ -140,7 +140,7 @@ test("Matt's Crew switch gets Training after Log (his own screen is trainingadmi
   await open(page, world(), 'tok-matt', { tab: false });
   await page.locator('#tabs button').first().waitFor();
   await page.click('#tabs [data-tab="board"]');
-  expect(await page.locator('#crewsw [data-tab]').allInnerTexts()).toEqual(['Board', 'Roster1', 'Cards', 'Log', 'Training']);   // Roster1: the fake's waiting card C30 (Task 10) is the one person waiting
+  expect(await page.locator('#crewsw [data-tab]').allInnerTexts()).toEqual(['Board', 'Roster1', 'Cards', 'Log', 'Training', 'Hours']);   // Roster1: the fake's waiting card C30 (Task 10) is the one person waiting
   await page.click('#crewsw [data-tab="training"]');
   await expect(page.locator('.tr-head h2')).toHaveText('Training');
 });

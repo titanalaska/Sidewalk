@@ -145,9 +145,15 @@ test('no read on Everyone, in roll call, or on another tab', async ({ page }) =>
   await page.click('#ta_roll');
   await step(page, POLL_MS * 2);
   expect(w.readCalls).toBe(base);                         // roll call: none
+  // Done closes roll call and redraws the list (render), which makes ONE deliberate fresh read (the Here ticks just made must show) and sets
+  // the poll timer again (schedulePoll clears the old one first: one chain). On paper, from base: Done -> base + 1; then one read per POLL_MS,
+  // so after 3 more periods base + 4. A second chain would add 2 per period (base + 7), which is what this count rules out.
   await page.click('#tr_done');
-  await step(page, POLL_MS);
-  expect(w.readCalls).toBe(base + 1);                     // back on the list: reads again
+  await expect.poll(() => w.readCalls).toBe(base + 1);    // the read at Done
+  for (let i = 1; i <= 3; i++) {
+    await step(page, POLL_MS);
+    expect(w.readCalls).toBe(base + 1 + i);               // exactly one more per period
+  }
   base = w.readCalls;
   await page.click('#tabs [data-tab="storm"]');
   await step(page, POLL_MS * 2);
@@ -156,7 +162,11 @@ test('no read on Everyone, in roll call, or on another tab', async ({ page }) =>
 });
 
 test('a reply for the day the trainer left is dropped; the search box keeps focus and its text', async ({ page }) => {
-  const w = world({ rows: fixtureRows() });
+  // Task 7b: the Day box offers only days a class was recorded ("No class days yet", disabled, otherwise), so Lena (C03) answers one
+  // statement on 12/11: that day is then in the box. She is not Bea, so Bea's line below is unchanged.
+  const rows = fixtureRows();
+  rows.push(ans('C03', 'pretrip', 1, quizOf('pretrip').levels[1][0], '2026-12-11'));
+  const w = world({ rows });
   await open(page, w);
   await page.selectOption('#ta_day', '2026-12-11');       // the 12/11 view: the poll asks for 12/11
   await sync(page);

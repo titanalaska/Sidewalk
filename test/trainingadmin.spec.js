@@ -426,6 +426,8 @@ test("M1: a read that left before a chip tap keeps that chip's row when it lands
   await chip(page, 'C01', 'here').click();                         // the read is still out: the chip's call answers at once
   await expect(chip(page, 'C01', 'here')).toHaveAttribute('aria-pressed', 'true');
   await landed;
+  // Task 4: with Abel Here today the list shows only the people Here, so Bea's card is hidden until Show everyone
+  await page.click('#ta_showall');
   await expect(chip(page, 'C02', 'trailer')).toHaveAttribute('aria-pressed', 'true');   // the read has been drawn
   await expect(chip(page, 'C01', 'here')).toHaveAttribute('aria-pressed', 'true');      // and Abel's Here survived it
   // the next tap on it turns it OFF (sent on: false), as the standing row says

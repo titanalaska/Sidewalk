@@ -72,6 +72,8 @@ async function open(page, w, o = {}) {
 const flat = (s) => s.replace(/\s+/g, ' ').trim();
 const trainSent = (w) => w.sent.filter((b) => b.action === 'trainCheck');
 const noSideways = (page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+// the Back stack's steps; the page's first entry has history.state === null = no steps
+const steps = (page) => page.evaluate(() => (history.state && history.state.snow) || []);
 const names = async (page, sel) => (await page.locator(sel).allInnerTexts()).map(flat);
 const sortedNames = () => crewOf().filter((c) => /^P\d\d$/.test(c.id)).map((c) => c.name).sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()));
 
@@ -89,6 +91,7 @@ test('roll call: names only, A to Z, letter rows, search, one Here box each; Don
   const errors = await open(page, w);
   await page.click('#ta_roll');
   await expect(page.locator('#tr_list [data-tar]')).toHaveCount(61);
+  await expect.poll(() => steps(page)).toEqual(['quiz']);   // while roll call is open the Back stack is exactly the quiz step (quizOpen() is true)
   await expect(page.locator('.tr-head h2')).toHaveText('Roll call');
   await expect(page.locator('#tr_list [data-tac], .ta-person, .ta-sum:not(#tr_count)')).toHaveCount(0);   // names only: no chips, no summaries
   expect(await names(page, '#tr_list [data-tar]')).toEqual(sortedNames().map((n) => '○ ' + n));
@@ -101,14 +104,15 @@ test('roll call: names only, A to Z, letter rows, search, one Here box each; Don
   await page.click('#tr_done');
   await expect(page.locator('#tr_list')).toHaveCount(0);
   await expect(page.locator('.ta-person').first()).toBeVisible();
-  expect(await page.evaluate(() => (history.state && history.state.snow) || [])).toEqual([]);
+  await expect.poll(() => steps(page)).toEqual([]);
   // the phone's Back does too (one step, like Add sites…)
   await page.click('#ta_roll');
   await expect(page.locator('#tr_list')).toBeVisible();
+  await expect.poll(() => steps(page)).toEqual(['quiz']);   // roll call is one Back step
   await page.goBack();
   await expect(page.locator('#tr_list')).toHaveCount(0);
   await expect(page.locator('#ta_roll')).toBeVisible();
-  expect(await page.evaluate(() => (history.state && history.state.snow) || [])).toEqual([]);
+  await expect.poll(() => steps(page)).toEqual([]);
   expect(errors).toEqual([]);
 });
 
@@ -161,23 +165,27 @@ test('Tick tonight\'s Board (N): hidden with no post, hidden for a stale post, N
   await expect.poll(() => w0.postCalls).toBe(1);   // the one read on opening
   await expect(page.locator('#tr_board')).toHaveCount(0);
   // a stale post
-  const p2 = await (await browser.newContext({ timezoneId: 'America/Anchorage' })).newPage();
+  const ctx2 = await browser.newContext({ timezoneId: 'America/Anchorage' });
+  const p2 = await ctx2.newPage();
   const w1 = mk({ post: STALE });
   await open(p2, w1);
   await p2.click('#ta_roll');
   await expect.poll(() => w1.postCalls).toBe(1);
   await expect(p2.locator('#tr_board')).toHaveCount(0);
   // a fresh post: P01..P14 are listed; the dispatcher card, Matt's own card and the waiting card W1 are not counted
-  const p3 = await (await browser.newContext({ timezoneId: 'America/Anchorage' })).newPage();
+  const ctx3 = await browser.newContext({ timezoneId: 'America/Anchorage' });
+  const p3 = await ctx3.newPage();
   const w2 = mk({ post: FRESH });
   await open(p3, w2);
   await p3.click('#ta_roll');
   await expect(p3.locator('#tr_board')).toHaveText("Tick tonight's Board (14)");
+  await ctx2.close(); await ctx3.close();   // the extra contexts the test opened
 });
 
-test('the Board tick writes one call at a time with "Ticking 3 of 14…", skips anyone already Here, and ends "Ticked 12."', async ({ page }) => {
-  // P02 and P03 are already Here: 14 on the Board, 12 to tick. The fake sits 60 ms on each call, so two calls at once would overlap.
-  const w = mk({ post: FRESH, rows: [hereRow('P02', '2026-12-12'), hereRow('P03', '2026-12-12')], extra: { holdAdminMs: 60 } });
+test('the Board tick writes one call at a time with "Ticking N of 12…", skips anyone already Here, and ends "Ticked 12."', async ({ page }) => {
+  // P02 and P03 are already Here: 14 on the Board, 12 to tick. The fake sits 300 ms on each call, so two calls at once would overlap, and the 12 calls take ~3.6 s: the
+  // transient "Ticking N of 12…" is on screen for seconds, long enough for Playwright to see it (at 60 ms the whole run was ~0.7 s).
+  const w = mk({ post: FRESH, rows: [hereRow('P02', '2026-12-12'), hereRow('P03', '2026-12-12')], extra: { holdAdminMs: 300 } });
   await open(page, w);
   await page.click('#ta_roll');
   await expect(page.locator('#tr_board')).toHaveText("Tick tonight's Board (14)");

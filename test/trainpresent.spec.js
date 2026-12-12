@@ -141,7 +141,7 @@ test('from the sign-in screen, signed out, "Training on the TV" offers quiz orde
   expect(errors).toEqual([]);
 });
 
-test('one statement at a time: EN and ES both shown, the picture when it has one, "3 of 9"', async ({ page }) => {
+test('one statement at a time: EN and ES both shown, the picture when it has one, "3 of 7"', async ({ page }) => {
   const { errors } = await startTrainer(page, 'btposts', 1, 'quiz', []);
   // fixed on <body>, never inside <main> (a render() wipes <main>)
   expect(await page.evaluate(() => document.getElementById('present').parentElement === document.body)).toBe(true);
@@ -222,7 +222,8 @@ test('keys: → / PageDown / Space / Enter show the answer, then go next; ← / 
   expect(await pos(page)).toBe('3 of 7');
   await page.keyboard.press('Escape');
   await expect(page.locator('#present')).toHaveCount(0);
-  await expect.poll(() => page.evaluate(() => history.state.snow.includes('present'))).toBe(false);
+  // after Present closes the Back stack is at the page's first entry, whose state is null = no steps; history.go settles asynchronously
+  await expect.poll(() => page.evaluate(() => ((history.state && history.state.snow) || []).includes('present'))).toBe(false);
   await page.keyboard.press('PageDown');   // the key handler is gone with the view
   await expect(page.locator('#present')).toHaveCount(0);
   // the phone's Back leaves too
@@ -286,7 +287,7 @@ test('Show answer reads in the app\'s language before any 🔊 (an English phone
 });
 
 test('most missed: "missed by 5 of 7" on the first statement; no name anywhere in #present', async ({ page }) => {
-  await startTrainer(page, 'btposts', 1, 'missed', missedRows());
+  const { w } = await startTrainer(page, 'btposts', 1, 'missed', missedRows());
   // the order on paper: 4, 1, 2, 3, 5, 6, 7
   expect(flat(await page.locator('#present .pr-st[lang="en"]').innerText())).toBe(flat(stmtOf('btposts', 1, 4).en));
   expect(flat(await page.locator('#present .pr-miss').innerText())).toBe('missed by 5 of 7');
@@ -297,13 +298,26 @@ test('most missed: "missed by 5 of 7" on the first statement; no name anywhere i
   expect(flat(await page.locator('#present .pr-st[lang="en"]').innerText())).toBe(flat(stmtOf('btposts', 1, 2).en));
   expect(flat(await page.locator('#present .pr-miss').innerText())).toBe('nobody answered yet');
   expect(await pos(page)).toBe('3 of 7');
-  // no person: not a name of the roster, not a crew id
-  for (let i = 0; i < 7; i++) {
-    const t = await page.locator('#present').innerText();
-    expect(t).not.toMatch(/Abel|Bea|Lena|Dana|Mira|Cass|Stone|Marsh|Cole|Park|Holt|Reed|C0\d|C23|C30/);
-    await advance(page, 1).catch(() => {});
-    if (await page.locator('#pr_next').isDisabled().catch(() => false)) break;
+  // no person anywhere: no name of the fake world's roster (every word of every name), no crew id (the roster's and the answer rows').
+  // Built from the world, never typed. Statements may say "Matt", so only the roster's own words are forbidden.
+  const words = new Set();
+  w.crew.forEach((c) => String(c.name).split(/\s+/).filter(Boolean).forEach((x) => words.add(x)));
+  w.crew.forEach((c) => words.add(c.id));
+  w.rows.forEach((r) => { if (r.crew_id) words.add(r.crew_id); });
+  expect(words.size).toBeGreaterThanOrEqual(12);          // 6 cards x 2 name words, plus ids: the regex is not empty
+  const forbidden = new RegExp('\\b(?:' + [...words].map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')\\b');
+  // walk all 7 positions from the first (back from 3 to 1), the answer hidden then shown at each one
+  await page.click('#pr_back'); await page.click('#pr_back');
+  for (let i = 1; i <= 7; i++) {
+    expect(await pos(page)).toBe(i + ' of 7');
+    await expect(page.locator('#pr_ans')).toHaveCount(0);
+    expect(await page.locator('#present').innerText()).not.toMatch(forbidden);   // answer hidden
+    await page.click('#pr_show');
+    await expect(page.locator('#pr_ans')).toHaveCount(1);
+    expect(await page.locator('#present').innerText()).not.toMatch(forbidden);   // answer shown
+    if (i < 7) await page.click('#pr_next');
   }
+  await expect(page.locator('#pr_next')).toBeDisabled();
 });
 
 test('most missed with roll call in use counts only today\'s Here people', async ({ page }) => {
@@ -433,9 +447,8 @@ test('a sign-out closes a signed-in Present: no #present and no present step in 
   await page.evaluate(() => document.getElementById('signout').click());
   await expect(page.locator('#signin')).toBeVisible();
   await expect(page.locator('#present')).toHaveCount(0);
-  const steps = await page.evaluate(() => history.state && history.state.snow);
-  expect(Array.isArray(steps)).toBe(true);
-  expect(steps).not.toContain('present');
+  // after sign-out the state is null (no steps) or a list without 'present'; the toContain above, while it was open, is what makes this non-vacuous
+  await expect.poll(() => page.evaluate(() => (history.state && history.state.snow) || [])).not.toContain('present');
   expect(errors).toEqual([]);
 });
 

@@ -420,8 +420,6 @@ const BUILT = {
     'Sin leer desde el mar 12/8 a las 4:03 PM. Las lecturas de las 6 AM y las 4 PM necesitan la laptop encendida y con sesión iniciada en BT y Shovel Command.'],
   "The laptop's sign-in ends": ["The laptop's sign-in ends 1/20: sign in again on the laptop before then.", 'El inicio de sesión de la laptop termina el 1/20: vuelve a iniciar sesión en la laptop antes de esa fecha.'],
   "The laptop's sign-in ended": ["The laptop's sign-in ended 1/20: sign in again on the laptop.", 'El inicio de sesión de la laptop terminó el 1/20: vuelve a iniciar sesión en la laptop.'],
-  // The Link screen (Matt 12/12/26, "1 Match + check"): the button that names the person and the check that asks before linking,
-  // each a whole line with names in it (the rules in lib/es.js read the line; the names come back as typed).
   // Route list polish (11/26/26): the print view's wait line, its counted pieces (the "1 line" sentences are whole literals).
   'Translating': ['Translating 4 lines…', 'Traduciendo 4 líneas…'],
   'lines will print in English.': ['2 lines will print in English.', '2 líneas se imprimirán en inglés.'],

@@ -995,3 +995,23 @@ test('crew hours: the server refusals for minutes over 20160 and a future read t
   assert.equal(Es.translateString('The hours have a read time in the future. Nothing saved.'), 'Las horas tienen una hora de lectura en el futuro. No se guardó nada.');
   assert.ok(!('Minutes must be a whole number from 0 to 10080. Nothing saved.' in Es.ES), 'the old limit row is gone');
 });
+
+// The switch's shorter word (Matt 12/12/26, "Shorter word"): in Spanish "Capacitación" sent "Horas" to a second row by itself on the
+// narrowest phones, so inside the Crew switch (#crewsw) "Training" reads "Formación"; everywhere else it keeps "Capacitación".
+// `inside` stands in for the page: it answers whether the text node sits inside the selector it is asked about.
+test('the switch says Formación for Training; anywhere else Training stays Capacitación', () => {
+  const inSwitch = (sel) => sel === '#crewsw', elsewhere = () => false;
+  assert.equal(Es.placeString('Training', inSwitch), 'Formación');
+  assert.equal(Es.placeString(' Training ', inSwitch), ' Formación ');         // one space kept each side, as translateString does
+  assert.equal(Es.placeString('Training', elsewhere), null);                   // not in the switch: the dictionary and rules decide
+  assert.equal(Es.translateString('Training'), 'Capacitación');                // ... and they still say Capacitación
+});
+
+test('the place word is exact: a longer line in the switch, or another word, is left to the dictionary and the rules', () => {
+  const inSwitch = (sel) => sel === '#crewsw';
+  assert.equal(Es.placeString('Crew training', inSwitch), null);
+  assert.equal(Es.placeString('Training PDF', inSwitch), null);
+  assert.equal(Es.placeString('Hours', inSwitch), null);
+  assert.equal(Es.placeString('training', inSwitch), null);                    // case matters: the switch writes "Training"
+  assert.deepEqual(Es.ES_PLACES, [['#crewsw', 'Training', 'Formación']]);       // the only place word
+});

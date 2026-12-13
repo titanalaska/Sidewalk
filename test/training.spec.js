@@ -248,7 +248,7 @@ test("leaving mid-quiz at 5 and reopening starts at 6; the phone's Back leaves t
 test('Spanish phone: the Spanish statement big, the English small, Sí / No, the tabs in Spanish', async ({ page, browser }) => {
   const s = listOf('buttons', 1)[0];
   await open(page, world(), 'tok-abel', { es: true });
-  await expect(page.locator('#crewsw [data-tab="training"]')).toHaveText('Capacitación');
+  await expect(page.locator('#crewsw [data-tab="training"]')).toHaveText('Formación');   // the switch's shorter word (Matt 12/12/26); the screen keeps Capacitación
   await expect(page.locator('.tr-head h2')).toHaveText('Mi capacitación');
   await expect(page.locator('.tr-checks li').first()).toContainText('todavía no');
   await expect(level(page, 'buttons', 1)).toHaveText('N1 Empezar');

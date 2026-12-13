@@ -167,7 +167,7 @@ test('the admin switch reads Board, Roster, Cards, Log, Training, Hours at 320 p
     const p = o === undefined ? page : await (await browser.newContext()).newPage();
     await open(p, world(), { width: 320, go: false, ...o });
     await p.click('#tabs [data-tab="board"]');
-    const want = o.lang ? ['Tablero', 'Personal', 'Tarjetas', 'Registro', 'Capacitación', 'Horas'] : ['Board', 'Roster', 'Cards', 'Log', 'Training', 'Hours'];
+    const want = o.lang ? ['Tablero', 'Personal', 'Tarjetas', 'Registro', 'Formación', 'Horas'] : ['Board', 'Roster', 'Cards', 'Log', 'Training', 'Hours'];
     const m = await p.evaluate(() => ({
       texts: Array.from(document.querySelectorAll('#crewsw button')).map((b) => b.textContent.trim()),
       cut: Array.from(document.querySelectorAll('#crewsw button')).filter((b) => b.scrollWidth > b.clientWidth + 1).length,

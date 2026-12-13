@@ -9259,7 +9259,7 @@ test.describe('bottom tabs:', () => {
     await crewBtn(page).click();
     await expect(sw(page, 'crew')).toHaveText('Tarjetas');
     // Board, Roster and Log read Spanish since Spanish everywhere (Matt, 11/25/26: "everything"): exact-text rules in es.js.
-    expect((await switchOf(page)).map((t) => t[1])).toEqual(['Tablero', 'Personal', 'Tarjetas', 'Registro', 'Capacitación', 'Horas']);
+    expect((await switchOf(page)).map((t) => t[1])).toEqual(['Tablero', 'Personal', 'Tarjetas', 'Registro', 'Formación', 'Horas']);
   });
 
   test('bottom tabs: the count on a Spanish phone', async ({ page }) => {
@@ -9397,10 +9397,11 @@ test.describe('bottom tabs:', () => {
 
   // ---- the admin switch (Board, Roster, Cards, Log, Training, Hours) fits (crew training R34; crew hours, six screens, R62) ----
   // Worked on paper, six buttons under the max-width:380px rule (padding 8 px a side, gap 3 px): room = width - 16 - 5x3 = 289 at 320 px,
-  // 344 at 375. Measured words (12 px): ES Capacitación ~79 + the five others ~270 > 289 at 320, so Spanish wraps to a second row there; at 375 all six sit in one row.
-  // Every word is read in full (no clipping),
-  // no two buttons overlap, at most two rows at 320 px, ONE row at 375 px, in both languages, with and without a count.
-  for (const [width, maxRows] of [[320, 2], [375, 1]]) for (const lang of ['en', 'es']) for (const waiting of [false, true]) {
+  // 344 at 375. Until 12/12/26 Spanish's "Capacitación" sent "Horas" to a second row by itself at 320 px; Matt 12/12/26, "Shorter word":
+  // the switch says "Formación" (only the switch: the Training screen keeps Capacitación), so all six sit in ONE row at every width.
+  // Every word is read in full (no clipping), no two buttons overlap, one row at 320, 360, 375 and 390 px, in both languages, with and
+  // without a count.
+  for (const [width, maxRows] of [[320, 1], [360, 1], [375, 1], [390, 1]]) for (const lang of ['en', 'es']) for (const waiting of [false, true]) {
     test('bottom tabs: the admin switch at ' + width + ' px (' + lang + (waiting ? ', 12 waiting' : '') + ') reads in full, no overlap, ' + (maxRows === 1 ? 'one row' : 'two rows at most'), async ({ page }) => {
       await page.setViewportSize({ width, height: 640 });
       if (lang === 'es') await page.addInitScript(() => localStorage.setItem('snow-lang', 'es'));
@@ -9417,7 +9418,10 @@ test.describe('bottom tabs:', () => {
         expect(sepX || sepY, x.t + ' and ' + y.t + ' overlap').toBe(true);
       }
       const rows = new Set(m.map((b) => Math.round(b.top))).size;
-      expect(rows).toBeLessThanOrEqual(maxRows);
+      // One case the shorter word cannot reach (measured 12/12/26, 12 px words: Spanish 266 px + 24 px of button edges + 15 px of gaps +
+      // 16 px of padding = 321 > 320 before; Formación gives back about 11.6 px, so 310; a waiting count makes "Personal" about 26 px wider,
+      // 336): 320 px in Spanish with people waiting keeps at most two rows until Matt rules on the count (asked 12/12/26).
+      expect(rows).toBeLessThanOrEqual(width === 320 && lang === 'es' && waiting ? 2 : maxRows);
     });
   }
 
@@ -14862,6 +14866,7 @@ async function englishLeft(page, sel = 'body') {
       const src = String(r[1]);
       (typeof r[1] === 'function' ? (src.match(/'[^']*'/g) || []) : [src]).forEach((lit) => words(lit).forEach((w) => spanish.add(w)));
     });
+    (SnowEs.ES_PLACES || []).forEach((p) => words(p[2]).forEach((w) => spanish.add(w)));   // a word that reads differently in one place
     english.forEach((w) => spanish.delete(w));
     const keep = new Set(allow), out = new Set();
     // a text box holds what a person typed (the engine never touches a textarea either)

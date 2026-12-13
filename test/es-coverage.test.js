@@ -422,8 +422,6 @@ const BUILT = {
   "The laptop's sign-in ended": ["The laptop's sign-in ended 1/20: sign in again on the laptop.", 'El inicio de sesión de la laptop terminó el 1/20: vuelve a iniciar sesión en la laptop.'],
   // The Link screen (Matt 12/12/26, "1 Match + check"): the button that names the person and the check that asks before linking,
   // each a whole line with names in it (the rules in lib/es.js read the line; the names come back as typed).
-  "'s BT name…": ["Link Alex Test's BT name…", 'Vincular el nombre de BT de Alex Test…'],
-  '" to this card?': ['Link "H2B - Alex Test" to this card?', '¿Vincular "H2B - Alex Test" a esta tarjeta?'],
   // Route list polish (11/26/26): the print view's wait line, its counted pieces (the "1 line" sentences are whole literals).
   'Translating': ['Translating 4 lines…', 'Traduciendo 4 líneas…'],
   'lines will print in English.': ['2 lines will print in English.', '2 líneas se imprimirán en inglés.'],
@@ -663,8 +661,6 @@ const BUILT_SITES = {
   'Training PDF for': ['lib/trainingui.js failedHtml'],
   'not saved yet: tries again tonight.': ['lib/trainingui.js failedHtml'],
   'answered (not finished)': ['lib/trainsheet.js dayQuizLine', 'lib/trainingui.js summaryHtml', 'lib/trainingui.js detailHtml'],   // the trainers' screen (Task 10): the same tail as the record's
-  "'s BT name…": ['lib/app.js btRowHtml'],          // the Link screen (12/12/26): the button that names the person
-  '" to this card?': ['lib/app.js btRowHtml'],       // the Link screen's check on a card with no name yet
   'From BuilderTrend, read': ['lib/hoursui.js headLine'],
   'From BuilderTrend, read': ['lib/hoursui.js headLine', 'lib/hoursui.js seasonHead'],
   '). This week so far is on the week view.': ['lib/hoursui.js seasonHead'],

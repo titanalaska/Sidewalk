@@ -987,7 +987,7 @@ test('editor in Spanish: the row\'s words read in Spanish and the BT names stay 
   await open(page, state, { go: false, lang: 'es' });
   await editCard(page, 'C01');
   await expect(page.locator('#f_btlink')).toBeEnabled();
-  await expect(page.locator('#f_btlink')).toHaveText('Vincular el nombre de BT de Ada Quill…');
+  await expect(page.locator('#f_btlink')).toHaveText('Vincular un nombre de BT a Ada Quill…');
   await expect(page.locator('#f_btrow label')).toHaveText('Nombres en BT');
   await expect(page.locator('.btmiss')).toHaveText('no está en BT en las últimas dos semanas');
   await expect(page.locator('[data-btunlink]').first()).toHaveAttribute('aria-label', 'Desvincular');
@@ -1585,12 +1585,25 @@ test('link screen: a card nothing looks like gets one A-Z list with no headings'
   await expect(page.locator('#f_btpick .btpickhead')).toHaveCount(0);
 });
 
-test('link screen: a tap asks \'Link "X" to Eli Nash?\' and links nothing; Cancel goes back to the list; Link adds the chip, closes the list, and Save carries it', async ({ page }) => {
+// A name, the card's or a BT name, sits under data-no-es: the Spanish engine never touches it there and the no-English check skips it.
+// The whole run of 12/12/26 found the card's name inside the translated button ("Link Alex Test's BT name…"). This lists every text node
+// in the BT row OUTSIDE data-no-es that holds one of the names: it must be empty, in English and in Spanish.
+async function looseNames(page, names) {
+  return page.evaluate((names) => {
+    const out = [], tw = document.createTreeWalker(document.getElementById('f_btrow'), NodeFilter.SHOW_TEXT); let n;
+    while ((n = tw.nextNode())) { if (!n.parentElement.closest('[data-no-es]') && names.some((x) => n.nodeValue.includes(x))) out.push(n.nodeValue.trim()); }
+    return out;
+  }, names);
+}
+
+test('link screen: a tap asks "Link this BT name to Eli Nash?" over the BT name, the names held from Spanish, and links nothing; Cancel goes back to the list; Link adds the chip, closes the list, and Save carries it', async ({ page }) => {
   const state = lworld(), calls = await open(page, state, { go: false });
   await editCard(page, 'C05');
   await openPick(page);
   await exactPick(page, ELI).click();
-  await expect(page.locator('#f_btask .btaskq')).toHaveText('Link "H2B - Eli Nash" to Eli Nash?');
+  await expect(page.locator('#f_btask .btaskq')).toHaveText('Link this BT name to Eli Nash?');
+  await expect(page.locator('#f_btask .btaskname')).toHaveText(ELI);
+  expect(await looseNames(page, ['Eli Nash', ELI])).toEqual([]);
   await expect(page.locator('#f_btyes')).toHaveText('Link');
   await expect(page.locator('#f_btno')).toHaveText('Cancel');
   await expect(page.locator('#f_btpick [data-btpick]')).toHaveCount(0);     // the list is set aside while it asks: no second tap lands on a name
@@ -1600,7 +1613,8 @@ test('link screen: a tap asks \'Link "X" to Eli Nash?\' and links nothing; Cance
   expect(await pickNames(page)).toEqual([ELI, ELI_RAY, ELI_NASHTON, AMY, CAT, ZED]);   // the same list, nothing taken out
   expect(await chips(page)).toEqual([]);
   await exactPick(page, ELI_RAY).click();
-  await expect(page.locator('#f_btask .btaskq')).toHaveText('Link "S - Eli Ray Nash" to Eli Nash?');
+  await expect(page.locator('#f_btask .btaskq')).toHaveText('Link this BT name to Eli Nash?');
+  await expect(page.locator('#f_btask .btaskname')).toHaveText(ELI_RAY);
   await page.click('#f_btyes');
   expect(await chips(page)).toEqual([ELI_RAY]);
   await expect(page.locator('#f_btpick')).toHaveCount(0);                   // linking closes the list, as before
@@ -1613,15 +1627,17 @@ test('link screen: a tap asks \'Link "X" to Eli Nash?\' and links nothing; Cance
 test('link screen: the button names the person and follows the name as it is typed; with no name it reads Link a BT name… and the check says "this card"', async ({ page }) => {
   const state = lworld(); await open(page, state, { go: false });
   await editCard(page, 'C05');
-  await expect(page.locator('#f_btlink')).toHaveText("Link Eli Nash's BT name…");
+  await expect(page.locator('#f_btlink')).toHaveText('Link a BT name to Eli Nash…');
+  expect(await looseNames(page, ['Eli Nash'])).toEqual([]);
   await page.fill('#f_name', 'Eli Ray');
-  await expect(page.locator('#f_btlink')).toHaveText("Link Eli Ray's BT name…");
+  await expect(page.locator('#f_btlink')).toHaveText('Link a BT name to Eli Ray…');
   await page.fill('#f_name', '');
   await expect(page.locator('#f_btlink')).toHaveText('Link a BT name…');
   await openPick(page);
   await expect(page.locator('#f_btpick .btpickhead')).toHaveCount(0);       // no name: nothing can look like it
   await exactPick(page, AMY).click();
-  await expect(page.locator('#f_btask .btaskq')).toHaveText('Link "H2B - Amy Spare" to this card?');
+  await expect(page.locator('#f_btask .btaskq')).toHaveText('Link this BT name to this card?');
+  await expect(page.locator('#f_btask .btaskname')).toHaveText(AMY);
 });
 
 test('link screen: the limit line shows while the list is open and on a card holding 4 names (Link off), and not otherwise', async ({ page, browser }) => {
@@ -1678,21 +1694,25 @@ test('link screen: a Never link on the name being asked about closes the check, 
 test('link screen in Spanish: the button, the headings, the limit line, the check and its buttons, and the section read Spanish; names stay as typed', async ({ page }) => {
   const state = lworld(); await open(page, state, { go: false, lang: 'es' });
   await editCard(page, 'C05');
-  await expect(page.locator('#f_btlink')).toHaveText('Vincular el nombre de BT de Eli Nash…');
+  await expect(page.locator('#f_btlink')).toHaveText('Vincular un nombre de BT a Eli Nash…');
+  expect(await looseNames(page, ['Eli Nash'])).toEqual([]);
   await expect(page.locator('#f_btneverpick summary')).toHaveText('No vincular nunca un nombre de BT…');
   await openPick(page);
   expect(await page.locator('#f_btpick .btpickhead').allTextContents()).toEqual(['Parece esta persona', 'Otros nombres de BT']);
   await expect(page.locator('#f_btlimit')).toHaveText('La mayoría tiene 1 nombre en BT. Hasta 4 si BT lo escribe de más de una forma.');
   expect(await pickNames(page)).toEqual([ELI, ELI_RAY, ELI_NASHTON, AMY, CAT, ZED]);
   await exactPick(page, ELI).click();
-  await expect(page.locator('#f_btask .btaskq')).toHaveText('¿Vincular "H2B - Eli Nash" a Eli Nash?');
+  await expect(page.locator('#f_btask .btaskq')).toHaveText('¿Vincular este nombre de BT a Eli Nash?');
+  await expect(page.locator('#f_btask .btaskname')).toHaveText(ELI);
+  expect(await looseNames(page, ['Eli Nash', ELI])).toEqual([]);
   await expect(page.locator('#f_btyes')).toHaveText('Vincular');
   await expect(page.locator('#f_btno')).toHaveText('Cancelar');
   await page.click('#f_btno');
   await page.fill('#f_name', '');
   await expect(page.locator('#f_btlink')).toHaveText('Vincular un nombre de BT…');
   await exactPick(page, AMY).click();
-  await expect(page.locator('#f_btask .btaskq')).toHaveText('¿Vincular "H2B - Amy Spare" a esta tarjeta?');
+  await expect(page.locator('#f_btask .btaskq')).toHaveText('¿Vincular este nombre de BT a esta tarjeta?');
+  await expect(page.locator('#f_btask .btaskname')).toHaveText(AMY);
 });
 
 test('link screen at 320 px: the headings and the check with a long name have no sideways scroll, light and dark', async ({ page, browser }) => {
@@ -1708,7 +1728,7 @@ test('link screen at 320 px: the headings and the check with a long name have no
       const over = () => p.evaluate(() => { const d = document.getElementById('dlg'); return Math.max(d.scrollWidth - d.clientWidth, document.documentElement.scrollWidth - document.documentElement.clientWidth); });
       expect(await over()).toBeLessThanOrEqual(0);
       await exactPick(p, LONGME).click();
-      await expect(p.locator('#f_btask .btaskq')).toContainText('Longname-Nash');
+      await expect(p.locator('#f_btask .btaskname')).toHaveText(LONGME);
       expect(await over()).toBeLessThanOrEqual(0);
       const btns = await p.locator('#f_btyes, #f_btno').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().height)));
       for (const h of btns) expect(h).toBeGreaterThanOrEqual(36);               // a thumb-sized Link and Cancel

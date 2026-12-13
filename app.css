@@ -716,6 +716,7 @@ details[data-hgrp="unlinked"] ul{margin:0;padding-left:20px}
 .btpickhead{font-size:13px;font-weight:600;color:var(--muted);margin-top:4px}
 .btask{display:flex;flex-direction:column;gap:8px;padding:10px;border:1px solid var(--line);border-radius:10px;min-width:0}
 .btaskq{font-weight:600;overflow-wrap:anywhere}
+.btaskname{font-size:17px;font-weight:700;overflow-wrap:anywhere}
 .btaskbtns{display:flex;gap:8px;flex-wrap:wrap}
 .btpick .btaskbtns button{flex:1 1 0;min-width:80px;text-align:center}
 #f_btlimit{font-size:13px;margin:4px 0}

@@ -2,7 +2,7 @@
 // bootstrap, getTraining (Code.js getTraining_: a crew phone gets ITS OWN answer / fresh / check rows and the pass mark, an admin gets
 // every row), trainAnswers (Code.js trainAnswers_: 1 to 30 answers, each checked against the real bank, one block written, first answer
 // wins at read time), and trainCheck / trainFresh / trainPassMark (admin only: a crew phone is refused as auth.js says).
-// Version 'bthours-1', every reply names its action. Made-up people only (the repo is public). A helper module, never a spec file.
+// Version 'classtools-1', every reply names its action. Made-up people only (the repo is public). A helper module, never a spec file.
 const bank = require('../lib/trainbank.js');
 const CrewTraining = require('../lib/training.js');
 
@@ -66,7 +66,7 @@ const bad = (reason, v) => ({ ok: false, code: 'invalid', reason, ...v });
 function snowFake(state) {
   const atNow = () => state.at || '2026-12-12T09:40:00-09:00';   // a spec may set w.at to move the fake's server clock (rows it files carry it)
   return async (body) => {
-    const v = { version: 'bthours-1', action: body.action };
+    const v = { version: 'classtools-1', action: body.action };
     const me = WHO[body.token];
     if (!me) return { ok: false, code: 'signin', reason: 'Session expired. Sign in again.', ...v };
     const admin = me.role === 'admin';

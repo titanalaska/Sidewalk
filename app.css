@@ -689,6 +689,13 @@ header #who{flex:1 1 auto;min-width:0;text-align:left}
 
 /* The switch carries five words since Hours (crew hours, 12/8/26): at 320 px each button is 54 px wide, and Spanish "Personal" / "Tarjetas" / "Registro" at 15 px are wider than that. */
 @media (max-width:380px){.crewsw{padding:12px 8px 0;gap:3px}.crewsw button{font-size:12px;padding:6px 1px}}
+/* The switch stays ONE row (Matt 12/12/26, "Yes, drop it under"): when the six words and a waiting count do not fit, only the Roster
+   button gives way, never below its word, and its count drops under the word, as the bottom bar's does; the other words stay whole.
+   Nothing moves while the row fits (English keeps the count beside "Roster"). Narrower than 320 px the row may wrap again. */
+.crewsw{flex-wrap:nowrap}
+.crewsw button{flex-shrink:0}
+.crewsw [data-tab="roster"]{flex-shrink:1;min-width:min-content}
+@media (max-width:319px){.crewsw{flex-wrap:wrap}}
 /* The Hours page (crew hours, 12/8/26): a head line (amber when the read is old or missing), the week and its buttons, a row per person: name, bar with marks at 32 h and 40 h, then the hours on one line. */
 .hhead{margin:12px 0 0;padding:8px 10px;border-radius:8px;background:var(--chip);color:var(--ink);font-size:14px}
 .hhead.amber{background:var(--amber-bg);color:var(--amber);font-weight:600}

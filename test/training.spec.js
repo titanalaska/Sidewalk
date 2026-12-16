@@ -1,5 +1,5 @@
 // Crew training, the crew's own screen (Task 9, 12/9/26): Crew -> Cards | Training, the quiz, the answer outbox, the level gate.
-// The real page over file://, its own small fake backend (test/training-fake.js) answering classtools-1 in the real server's shapes,
+// The real page over file://, its own small fake backend (test/training-fake.js) answering pastfill-1 in the real server's shapes,
 // made-up people only (C01 Abel Stone, C02 Bea Marsh, C03 Lena Cole a lead, Dana Park the dispatcher, Matthew = Matt).
 //
 // The bank (lib/trainbank.js), read here so every expected score is worked from the taps the test makes. Y = the statement is true (Yes is right).

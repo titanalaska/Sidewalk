@@ -284,8 +284,7 @@ test('R38 BT: a typed time filed before the pass began is not the pass; one file
   assert.deepEqual([n.timeIn, n.timeOut], ['2:10 AM', '2:10 AM']);
   o.log = o.log.concat([row(11, '*', 'typed', { time_in: '', time_out: '2026-12-05T02:45', by_name: 'Matt' })]);
   n = N.btNote(o, 'night-2026-12-04');
-  // Task 8 (12/15/26): a typed row with no pass_of is the HEAD's (R10): the 2:45 Out is pass 1's, not pass 2's, so pass 2 keeps its walk tap.
-  assert.deepEqual([n.timeIn, n.timeOut], ['2:10 AM', '2:10 AM']);
+  assert.deepEqual([n.timeIn, n.timeOut], ['2:10 AM', '2:45 AM']);
 });
 
 // I4 (final review): the note says HOW each time was entered, so the post can mark a typed one the way every other screen does.
@@ -320,9 +319,7 @@ test('R42 BT (a): the crew arrives at 2:05, the lead taps Clean again at 2:06, L
   o.log = R42_V1().concat([row(5, '*', 'arrived', { at: '2026-12-05T02:05:00.000-09:00' }), row(6, '*', 'again', { at: '2026-12-05T02:06:00.000-09:00' }),
     R42_WALK, row(9, '*', 'left', { at: '2026-12-05T02:30:00.000-09:00' })]);
   const n = N.btNote(o, 'night-2026-12-04');
-  // Task 8 (12/15/26): Copy for BT now reads each pass's own window, as the route sheet does (R5): the Arrived at 2:05 (seq 5) is before the
-  // Clean again (seq 6), so it is pass 1's visit. Pass 2 = no Arrived in its window, so In is its walk tap 2:10; Left seq 9 = Out 2:30.
-  assert.deepEqual([n.timeIn, n.timeOut], ['2:10 AM', '2:30 AM']);
+  assert.deepEqual([n.timeIn, n.timeOut], ['2:05 AM', '2:30 AM']);
 });
 test('R42 BT (b): Clean again first (2:04), the Arrived after it (2:05): the same answer', () => {
   const o = base();
@@ -336,9 +333,7 @@ test('R42 BT (c): the crew never left: Arrived 8:30 PM, Clean again, a walk tap 
   o.log = [row(1, 'Z1', 'cleared', { at: '2026-12-04T20:40:00.000-09:00' }), row(3, '*', 'arrived', { at: '2026-12-04T20:30:00.000-09:00' }),
     row(6, '*', 'again', { at: '2026-12-05T02:00:00.000-09:00' }), R42_WALK];
   const n = N.btNote(o, 'night-2026-12-04');
-  // Task 8 (12/15/26): the sheet's own rule (R5). The Arrived 8:30 PM is before the Clean again, so it is pass 1's open visit; pass 2 has no mark
-  // of its own and reads its walk tap, 2:10 AM, on both sides (pass 1's line says Out missing).
-  assert.deepEqual([n.timeIn, n.timeOut], ['2:10 AM', '2:10 AM']);
+  assert.deepEqual([n.timeIn, n.timeOut], ['8:30 PM', '2:10 AM']);
 });
 test('R42 BT (d): a closed first visit, Clean again, a walk tap only: the walk tap on both sides, as today', () => {
   const o = base();
@@ -490,4 +485,58 @@ test('btRows: with two passes the rows carry the pass list; Time In / Out defaul
   assert.equal(rows.find((r) => r.id === 'in').value, '6:02 AM');
   assert.equal(rows.find((r) => r.id === 'out').value, '8:18 AM');
   assert.match(rows.find((r) => r.id === 'notes').value, /Pass 1: In 11:48 PM · Out 1:20 AM\nPass 2: In 6:02 AM · Out 8:18 AM$/);
+});
+
+// ---- Task 8 fix round 1 (R23) ----
+// A live-only shift with two passes (a Clean again, NO typed pass) keeps the shipped text and times byte for byte: no Pass lines, no
+// `passes`, the tag on the card lines, and the single Time In / Out from the R38 / R42 rule. Pinned first on 8b8356b's btnote.js
+// (same output there). Worked on paper: passRows (walk tap seq 1 8:40 PM, Arrived 8:30 PM seq 3, Left 9:15 PM seq 4) + pass2Rows (Clean again
+// seq 6, walk tap seq 8 2:10 AM) with an open Arrived seq 5 at 2:05 AM kept by R42: In 2:05 AM, Out the walk tap 2:10 AM.
+test('btNote: a live-only two-pass shift is exactly the old text and times (no Pass lines)', () => {
+  const o = base();
+  o.log = passRows().concat([row(5, '*', 'arrived', { at: '2026-12-05T02:05:00.000-09:00' })], pass2Rows());
+  o.visits = [card(1, 'C01', { depth_in: 2 })];
+  const n = N.btNote(o, 'night-2026-12-04');
+  assert.equal(n.text, 'Cleared: Main entry. Not done: Back stairs, Heated walk.\nDepth: 2" (this shift, all passes)');
+  assert.equal(n.passes, undefined);
+  assert.deepEqual([n.timeIn, n.timeOut], ['2:05 AM', '2:10 AM']);
+  assert.equal(Object.prototype.hasOwnProperty.call(N.btRows(o, 'night-2026-12-04'), 'passes'), false);
+});
+
+test('btNote: a typed-pass shift keeps the "(this shift, all passes)" tag on the card lines', () => {
+  const o = twoPass();
+  o.visits = [card(1, 'C01', { depth_in: 2 })];
+  assert.ok(N.btNote(o, 'night-2026-12-04').text.split('\n').includes('Depth: 2" (this shift, all passes)'));
+});
+
+test('btNote: when the latest pass is live, a typed pass earlier leaves Time In / Out on the old rule', () => {
+  // Typed pass 11:00 PM-11:30 PM (before the Clean again at 2:00 AM), then pass 3 live: walk tap 2:10 AM. The latest pass is live, so the
+  // single times are the old rule's (2:10 AM both: the first pass's marks are before sinceSeq); the Pass lines still list all passes.
+  const o = base();
+  o.log = [row(1, 'Z1', 'cleared', { at: '2026-12-04T20:40:00.000-09:00' }), typedPass(2, '2026-12-04T23:00', '2026-12-04T23:30'),
+    row(6, '*', 'again', { at: '2026-12-05T02:00:00.000-09:00' }), row(8, 'Z1', 'cleared', { at: '2026-12-05T02:10:00.000-09:00' })];
+  const n = N.btNote(o, 'night-2026-12-04');
+  assert.deepEqual([n.timeIn, n.timeOut], ['2:10 AM', '2:10 AM']);
+  assert.equal(n.passes.length, 3);
+  assert.equal(n.text.split('\n').pop(), 'Pass 3: In 2:10 AM · Out 2:10 AM');
+});
+
+test('btNote: a split check night with a typed pass lists the same passes as the route sheet (the made-up check pass first)', () => {
+  const RS = require('../lib/routesheet.js');
+  const typed = (seq, site, tin, tout) => cnRow(seq, site, '*', 'typed_pass', '07:00', { time_in: tin, time_out: tout });
+  const log = cnLog().concat([cnRow(6, '*', '*', 'stormed', '02:04', { by_name: 'Matthew' }),
+    typed(7, 'S1', '2026-11-27T05:00', '2026-11-27T06:00'), typed(8, 'S2', '2026-11-27T05:00', '2026-11-27T06:00')]);
+  const storms = cnStorms('switched');
+  const sites = [{ id: 'S1', name: 'S1', units: {} }, { id: 'S2', name: 'S2', units: {} }];
+  const sheet = RS.sheetData({ routes: [{ id: 'R1', name: 'R1', site_ids: ['S1', 'S2'] }], sites, zones: cnZ, log, visits: [], storms, storm_id: 'ST-1' }, 'R1', CN_NIGHT);
+  const fmt = (t) => N.clock(t);
+  ['S1', 'S2'].forEach((id) => {
+    const n = N.btNote({ site: sites.find((s) => s.id === id), zones: cnZ, storm_id: 'ST-1', log, visits: [], storms }, CN_NIGHT);
+    const sp = sheet.sites.find((s) => s.id === id).passes;
+    assert.deepEqual(n.passes.map((p) => [p.n, p.timeIn, p.timeOut]), sp.map((p) => [p.n, fmt(p.start), fmt(p.finish)]), id);
+  });
+  // S1 on paper: Arrived 9:42 PM, Left 10:05 PM are before the switch (seq 6): the made-up check pass is Pass 1, 9:42 PM-10:05 PM.
+  const s1 = N.btNote({ site: sites[0], zones: cnZ, storm_id: 'ST-1', log, visits: [], storms }, CN_NIGHT);
+  assert.equal(s1.text.split('\n').filter((l) => l.startsWith('Pass '))[0], 'Pass 1: In 9:42 PM · Out 10:05 PM');
+  assert.equal(s1.passes[s1.passes.length - 1].typed, true);
 });

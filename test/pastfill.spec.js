@@ -583,3 +583,32 @@ test('a refusal refills the picker: a typed pass another admin removed disappear
   await expect(page.locator('#st_rmpass')).toBeHidden();
   await expect(page.locator('#st_err')).toHaveText('That pass is not at this site in that shift');
 });
+
+// Task 8: the For BT panel's pass choice. Shift NOW has two passes at Big Clinic: pass 1 = one walk tap at 5:30 AM (In and Out both 5:30 AM,
+// no marks), pass 2 = a pass typed from BT, 7:10 AM to 7:25 AM. The panel opens on the LATEST pass; choosing Pass 1 swaps Time In / Out.
+test('For BT: pass choice changes Time In (default the latest pass, Pass 1 reads its own)', async ({ page }) => {
+  const w = world();
+  w.log = [CLEARED_NOW, logRow(2, { shift_id: NOW, zone_id: '*', state: 'typed_pass', time_in: '2026-10-03T07:10', time_out: '2026-10-03T07:25', at: '2026-10-03T07:28:00.000-08:00', by_name: 'Matthew' })];
+  await open(page, w);
+  await page.locator('[data-bt="S1"]').click();
+  await expect(page.locator('#bt_panel')).toBeVisible();
+  expect(await page.locator('#bt_pass option').allTextContents()).toEqual(['Pass 1', 'Pass 2 (typed)']);
+  await expect(page.locator('#bt_pass')).toHaveValue('1');
+  await expect(page.locator('[data-btrow="in"] .bt-val')).toHaveText('7:10 AM');
+  await expect(page.locator('[data-btrow="out"] .bt-val')).toHaveText('7:25 AM');
+  await expect(page.locator('[data-btrow="notes"] .bt-val')).toContainText('Pass 2: In 7:10 AM · Out 7:25 AM');
+  await page.selectOption('#bt_pass', '0');
+  await expect(page.locator('[data-btrow="in"] .bt-val')).toHaveText('5:30 AM');
+  await expect(page.locator('[data-btrow="out"] .bt-val')).toHaveText('5:30 AM');
+  await expect(page.locator('[data-btcopy="in"]')).toHaveCount(1);
+});
+
+test('For BT: a site with one pass has no pass choice', async ({ page }) => {
+  const w = world();
+  w.log = [CLEARED_NOW];
+  await open(page, w);
+  await page.locator('[data-bt="S1"]').click();
+  await expect(page.locator('#bt_panel')).toBeVisible();
+  await expect(page.locator('#bt_pass')).toHaveCount(0);
+  await expect(page.locator('[data-btrow="in"] .bt-val')).toHaveText('5:30 AM');
+});

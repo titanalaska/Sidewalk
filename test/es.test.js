@@ -454,8 +454,10 @@ test('Site card boxes: Yes, No and the three refusals read in Spanish', () => {
   assert.equal(Es.translateString('Yes, clean again'), 'Sí, limpiar de nuevo');
   const cases = {
     'Shoveled must be yes or no': 'Paleado debe ser sí o no',
-    'Bags must be a whole number, zero or more': 'Las bolsas deben ser un número entero, cero o más',
-    'Buckets must be a whole number, zero or more': 'Las cubetas deben ser un número entero, cero o más',
+    'Bags must be in quarters (0.25, 0.5, 0.75 \u2026)': 'Las bolsas deben ir en cuartos (0.25, 0.5, 0.75 \u2026)',
+    'Buckets must be in quarters (0.25, 0.5, 0.75 \u2026)': 'Las cubetas deben ir en cuartos (0.25, 0.5, 0.75 \u2026)',
+    'For:': 'Para:',
+    'Only Matt or the dispatcher can fill an earlier shift': 'Solo Matt o el despachador pueden llenar un turno anterior',
     'Shoveled': 'Paleado', 'Ice melt (bags)': 'Derretidor de hielo (bolsas)', 'Sand (buckets)': 'Arena (cubetas)',
   };
   for (const [en, es] of Object.entries(cases)) assert.equal(Es.translateString(en), es, en);

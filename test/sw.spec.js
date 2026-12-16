@@ -136,6 +136,7 @@ test('the shell is cached, Apps Script never is, and other apps\' caches survive
   expect(state.names).not.toContain('titan-snow-shell-110');
   expect(state.names).not.toContain('titan-snow-shell-111');
   expect(state.names).not.toContain('titan-snow-shell-112');
+  expect(state.names).not.toContain('titan-snow-shell-113');
   expect(state.names).not.toContain('titan-snow-shell-114');
   // The map pieces are in the shell, so a map opens with no signal (zones only, no photo); since
   // 10/9/26 that includes the shared points file and the kept outlines (lib/points.js, lib/outlines.js).

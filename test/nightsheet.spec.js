@@ -42,11 +42,11 @@ function threeKeys(body, prev) {
   const whole = (v) => {
     let n;
     if (typeof v === 'number') n = v; else if (typeof v === 'string' && /^\d+(\.\d+)?$/.test(v.trim())) n = Number(v.trim()); else return null;
-    return isFinite(n) && n >= 0 && Math.floor(n) === n ? n : null;
+    return isFinite(n) && n >= 0 && Math.floor(n * 4) === n * 4 ? n : null;
   };
   let bags = body.ice_melt_bags, buckets = body.sand_buckets;
-  if (bags !== undefined && !blank(bags) && (bags = whole(bags)) === null) return { reason: 'Bags must be a whole number, zero or more' };
-  if (buckets !== undefined && !blank(buckets) && (buckets = whole(buckets)) === null) return { reason: 'Buckets must be a whole number, zero or more' };
+  if (bags !== undefined && !blank(bags) && (bags = whole(bags)) === null) return { reason: 'Bags must be in quarters (0.25, 0.5, 0.75 \u2026)' };
+  if (buckets !== undefined && !blank(buckets) && (buckets = whole(buckets)) === null) return { reason: 'Buckets must be in quarters (0.25, 0.5, 0.75 \u2026)' };
   const keep = (v, name) => (v === undefined ? (prev && prev[name] !== undefined ? prev[name] : '') : (blank(v) ? '' : v));
   return { shoveled: keep(sh, 'shoveled'), ice_melt_bags: keep(bags, 'ice_melt_bags'), sand_buckets: keep(buckets, 'sand_buckets') };
 }
@@ -126,7 +126,7 @@ test('site card: Shoveled, Ice melt (bags) and Sand (buckets) sit between Snow d
   await expect(no(page)).toHaveText('No');
   for (const id of ['vc_bags', 'vc_buckets']) {
     const a = await page.locator('#' + id).evaluate((el) => [el.type, el.inputMode, el.min, el.step]);
-    expect(a).toEqual(['number', 'numeric', '0', '1']);
+    expect(a).toEqual(['number', 'decimal', '0', '0.25']);
   }
   // Nothing runs off the 320 px screen.
   const bad = await page.evaluate(() => {
@@ -232,31 +232,31 @@ test('site card: a card saved before this ship (no such keys) opens with neither
   await expect(page.locator('#vc_depth')).toHaveValue('3');
 });
 
-test('site card: 2.5 bags is refused on the card with the server\'s words, and nothing is sent', async ({ page }) => {
+test('site card: 2.3 bags is refused on the card with the server\'s words, and nothing is sent', async ({ page }) => {
   const calls = await open(page, world());
   await openCard(page);
-  await page.fill('#vc_bags', '2.5');
+  await page.fill('#vc_bags', '2.3');
   await page.click('#vc_save');
-  // Worked on paper: 2.5 is not a whole number, so the card says the server's own sentence and sends nothing.
-  await expect(err(page)).toHaveText('Bags must be a whole number, zero or more');
+  // Worked on paper: 2.3 x 4 = 9.2 is not whole, so 2.3 is not a quarter, so the card says the server's own sentence and sends nothing.
+  await expect(err(page)).toHaveText('Bags must be in quarters (0.25, 0.5, 0.75 \u2026)');
   expect(saves(calls)).toHaveLength(0);
   await expect(page.locator('#dlg')).toBeVisible();
   // -1 buckets is below zero: the buckets sentence (bags back to a good 2).
   await page.fill('#vc_bags', '2');
   await page.fill('#vc_buckets', '-1');
   await page.click('#vc_save');
-  await expect(err(page)).toHaveText('Buckets must be a whole number, zero or more');
+  await expect(err(page)).toHaveText('Buckets must be in quarters (0.25, 0.5, 0.75 \u2026)');
   expect(saves(calls)).toHaveLength(0);
-  // 1.5 buckets: the same sentence.
-  await page.fill('#vc_buckets', '1.5');
+  // 1.1 buckets (4.4 quarters): the same sentence.
+  await page.fill('#vc_buckets', '1.1');
   await page.click('#vc_save');
-  await expect(err(page)).toHaveText('Buckets must be a whole number, zero or more');
+  await expect(err(page)).toHaveText('Buckets must be in quarters (0.25, 0.5, 0.75 \u2026)');
   expect(saves(calls)).toHaveLength(0);
   // -3 bags: the bags sentence.
   await page.fill('#vc_buckets', '1');
   await page.fill('#vc_bags', '-3');
   await page.click('#vc_save');
-  await expect(err(page)).toHaveText('Bags must be a whole number, zero or more');
+  await expect(err(page)).toHaveText('Bags must be in quarters (0.25, 0.5, 0.75 \u2026)');
   expect(saves(calls)).toHaveLength(0);
   // Fixed: 2 bags, 1 bucket goes through.
   await page.fill('#vc_bags', '2');
@@ -314,13 +314,13 @@ test('site card: in Spanish the boxes read Paleado, Sí, No, Derretidor de hielo
   await expect(page.locator('label[for="vc_bags"]')).toHaveText('Derretidor de hielo (bolsas)');
   await expect(page.locator('label[for="vc_buckets"]')).toHaveText('Arena (cubetas)');
   // The refusals read in Spanish too (worked on paper: es.js rows).
-  await page.fill('#vc_bags', '2.5');
+  await page.fill('#vc_bags', '2.3');
   await page.click('#vc_save');
-  await expect(err(page)).toHaveText('Las bolsas deben ser un número entero, cero o más');
+  await expect(err(page)).toHaveText('Las bolsas deben ir en cuartos (0.25, 0.5, 0.75 \u2026)');
   await page.fill('#vc_bags', '');
   await page.fill('#vc_buckets', '-1');
   await page.click('#vc_save');
-  await expect(err(page)).toHaveText('Las cubetas deben ser un número entero, cero o más');
+  await expect(err(page)).toHaveText('Las cubetas deben ir en cuartos (0.25, 0.5, 0.75 \u2026)');
 });
 
 test('the fake mirrors the server: a key left out keeps the saver\'s own previous answer; a key sent as empty clears it; bad values are refused', async ({ page }) => {
@@ -340,8 +340,8 @@ test('the fake mirrors the server: a key left out keeps the saver\'s own previou
   expect([r.record.shoveled, r.record.ice_melt_bags, r.record.sand_buckets]).toEqual(['', '', 1]);
   // Refusals, in the server's words.
   expect((await post({ action: 'saveVisit', site_id: 'S1', shoveled: 'yes' })).reason).toBe('Shoveled must be yes or no');
-  expect((await post({ action: 'saveVisit', site_id: 'S1', ice_melt_bags: 2.5 })).reason).toBe('Bags must be a whole number, zero or more');
-  expect((await post({ action: 'saveVisit', site_id: 'S1', sand_buckets: -1 })).reason).toBe('Buckets must be a whole number, zero or more');
+  expect((await post({ action: 'saveVisit', site_id: 'S1', ice_melt_bags: 2.3 })).reason).toBe('Bags must be in quarters (0.25, 0.5, 0.75 \u2026)');
+  expect((await post({ action: 'saveVisit', site_id: 'S1', sand_buckets: -1 })).reason).toBe('Buckets must be in quarters (0.25, 0.5, 0.75 \u2026)');
   expect(calls.length).toBeGreaterThan(0);
 });
 

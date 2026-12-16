@@ -164,7 +164,7 @@ test('tapping with no focusable window opens ./', async () => {
 
 test('activation deletes the old shells 99 to 114 but leaves the prefs cache and other apps alone', async () => {
   const env = load({ stored: {
-    'titan-snow-shell-99': {}, 'titan-snow-shell-100': {}, 'titan-snow-shell-101': {}, 'titan-snow-shell-102': {}, 'titan-snow-shell-103': {}, 'titan-snow-shell-104': {}, 'titan-snow-shell-105': {}, 'titan-snow-shell-106': {}, 'titan-snow-shell-107': {}, 'titan-snow-shell-108': {}, 'titan-snow-shell-109': {}, 'titan-snow-shell-110': {}, 'titan-snow-shell-111': {}, 'titan-snow-shell-112': {}, 'titan-snow-shell-113': {}, 'titan-snow-shell-114': {}, 'titan-snow-shell-115': {}, 'titan-snow-shell-114': {}, 'titan-snow-prefs': { './prefs/lang': 'es' },
+    'titan-snow-shell-99': {}, 'titan-snow-shell-100': {}, 'titan-snow-shell-101': {}, 'titan-snow-shell-102': {}, 'titan-snow-shell-103': {}, 'titan-snow-shell-104': {}, 'titan-snow-shell-105': {}, 'titan-snow-shell-106': {}, 'titan-snow-shell-107': {}, 'titan-snow-shell-108': {}, 'titan-snow-shell-109': {}, 'titan-snow-shell-110': {}, 'titan-snow-shell-111': {}, 'titan-snow-shell-112': {}, 'titan-snow-shell-113': {}, 'titan-snow-shell-114': {}, 'titan-snow-shell-115': {}, 'titan-snow-prefs': { './prefs/lang': 'es' },
     'wolf-beds-v2': {}, 'groundwork-shell-v34': {}
   } });
   await fire(env, 'activate')[0];

@@ -89,14 +89,14 @@ function fakeSnow(state) {
         used[at] = true; hl.operator_name = prevLines[at].operator_name || hl.operator_name;
       }
       // The three end-of-night keys (snow-app-script saveVisit_, nightsheet): shoveled true / false / null / "" (anything else
-      // "Shoveled must be yes or no"); bags and buckets whole numbers zero or more, as numbers or digits as text (else "Bags ..." /
+      // "Shoveled must be yes or no"); bags and buckets in quarters (multiples of 0.25), zero or more, as numbers or digits as text (else "Bags ..." /
       // "Buckets ..."); a key LEFT OUT keeps the saver's previous card's answer, a key sent as blank clears it.
       const blankV = (x) => x === undefined || x === null || (typeof x === 'string' && !x.trim());
-      const wholeV = (x) => { let k; if (typeof x === 'number') k = x; else if (typeof x === 'string' && /^\d+(\.\d+)?$/.test(x.trim())) k = Number(x.trim()); else return null; return isFinite(k) && k >= 0 && Math.floor(k) === k ? k : null; };
+      const wholeV = (x) => { let k; if (typeof x === 'number') k = x; else if (typeof x === 'string' && /^\d+(\.\d+)?$/.test(x.trim())) k = Number(x.trim()); else return null; return isFinite(k) && k >= 0 && Math.floor(k * 4) === k * 4 ? k : null; };
       if (body.shoveled !== undefined && !(body.shoveled === true || body.shoveled === false || body.shoveled === null || body.shoveled === '')) return refuse('invalid', 'Shoveled must be yes or no');
       let bagsV = body.ice_melt_bags, bucketsV = body.sand_buckets;
-      if (bagsV !== undefined && !blankV(bagsV) && (bagsV = wholeV(bagsV)) === null) return refuse('invalid', 'Bags must be a whole number, zero or more');
-      if (bucketsV !== undefined && !blankV(bucketsV) && (bucketsV = wholeV(bucketsV)) === null) return refuse('invalid', 'Buckets must be a whole number, zero or more');
+      if (bagsV !== undefined && !blankV(bagsV) && (bagsV = wholeV(bagsV)) === null) return refuse('invalid', 'Bags must be in quarters (0.25, 0.5, 0.75 \u2026)');
+      if (bucketsV !== undefined && !blankV(bucketsV) && (bucketsV = wholeV(bucketsV)) === null) return refuse('invalid', 'Buckets must be in quarters (0.25, 0.5, 0.75 \u2026)');
       const keepV = (x, k) => (x === undefined ? (prev && prev[k] !== undefined ? prev[k] : '') : (blankV(x) ? '' : x));
       const three = { shoveled: keepV(body.shoveled, 'shoveled'), ice_melt_bags: keepV(bagsV, 'ice_melt_bags'), sand_buckets: keepV(bucketsV, 'sand_buckets') };
       const n = state.visits.reduce((m, r) => Math.max(m, Number(r.seq) || 0), 0) + 1;
@@ -599,6 +599,6 @@ test('the fake: shoveled, bags and buckets left out are kept, sent empty are cle
   r = await post({ action: 'saveVisit', site_id: 'S1', shoveled: '', ice_melt_bags: '' });
   expect([r.record.shoveled, r.record.ice_melt_bags, r.record.sand_buckets]).toEqual(['', '', 1]);
   expect((await post({ action: 'saveVisit', site_id: 'S1', shoveled: 'yes' })).reason).toBe('Shoveled must be yes or no');
-  expect((await post({ action: 'saveVisit', site_id: 'S1', ice_melt_bags: 2.5 })).reason).toBe('Bags must be a whole number, zero or more');
-  expect((await post({ action: 'saveVisit', site_id: 'S1', sand_buckets: -1 })).reason).toBe('Buckets must be a whole number, zero or more');
+  expect((await post({ action: 'saveVisit', site_id: 'S1', ice_melt_bags: 2.3 })).reason).toBe('Bags must be in quarters (0.25, 0.5, 0.75 \u2026)');
+  expect((await post({ action: 'saveVisit', site_id: 'S1', sand_buckets: -1 })).reason).toBe('Buckets must be in quarters (0.25, 0.5, 0.75 \u2026)');
 });

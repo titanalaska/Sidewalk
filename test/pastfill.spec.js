@@ -88,9 +88,9 @@ function fakeSnow(state) {
   };
 }
 
-async function open(page, w, token) {
+async function open(page, w, token, lang, clock) {
   await page.setViewportSize({ width: 320, height: 700 });
-  await page.clock.install({ time: new Date(CLOCK) });
+  await page.clock.install({ time: new Date(clock || CLOCK) });
   const calls = [];
   const fake = fakeSnow(w);
   await page.route(isSnow, async (route) => {
@@ -99,7 +99,7 @@ async function open(page, w, token) {
     await route.fulfill({ contentType: 'application/json', body: JSON.stringify(fake(body)) });
   });
   await page.route(isInv, (route) => route.fulfill({ contentType: 'application/json', body: '{}' }));
-  await page.addInitScript((t) => { localStorage.setItem('titan-snow-token', t); }, token || 'tok-matt');
+  await page.addInitScript((a) => { localStorage.setItem('titan-snow-token', a[0]); if (a[1]) localStorage.setItem('snow-lang', a[1]); }, [token || 'tok-matt', lang || '']);
   await page.goto(PAGE);
   await page.click('nav [data-tab="storm"]');
   // Matt drills into the route from the live view; a crew member's Storm tab already lists their own route's cards.
@@ -229,4 +229,49 @@ test('the Save guard runs against the chosen shift: a past save over a crew Bobc
   await expect(page.locator('#vc_guard')).toContainText('Saving replaces');
   await expect(page.locator('#vc_save')).toHaveText('Save anyway');
   expect(saves(calls)).toHaveLength(0);
+});
+
+test('a crew card opened at 8:58 AM and saved after the 9 AM cutover sends no shift_id, and saves', async ({ page }) => {
+  // Worked on paper: 8:58 AM 10/3 is still night-2026-10-02; at 9:01 the running shift is day-2026-10-03. A crew card never names a
+  // shift, so the server files it under the one running at the save; a shift_id from a crew member would be refused.
+  const calls = await open(page, world(), 'tok-crew', '', '2026-10-03T08:58:00-08:00');
+  await openCard(page);
+  await page.fill('#vc_bags', '1');
+  await page.clock.runFor(3 * 60 * 1000);
+  await page.click('#vc_save');
+  await expect(page.locator('#dlg')).toBeHidden();
+  const s = saves(calls);
+  expect(s).toHaveLength(1);
+  expect(Object.prototype.hasOwnProperty.call(s[0], 'shift_id')).toBe(false);
+  expect(s[0].ice_melt_bags).toBe(1);
+});
+
+test('in Spanish the picker reads Para:, its shifts translate, and the line says to pick the shift first', async ({ page }) => {
+  await open(page, world(), 'tok-matt', 'es');
+  await openCard(page);
+  await expect(page.locator('label[for="vc_shift"]')).toHaveText('Para:');
+  expect(await page.locator('#vc_shift option').allTextContents()).toEqual(['Noche del 10/2', 'Día del 10/2', 'Noche del 10/1', 'Día del 10/1']);
+  await expect(page.locator('#vc_pickfirst')).toHaveText('Elige primero el turno.');
+});
+
+test('in English the picker says Pick the shift first. under it', async ({ page }) => {
+  await open(page, world());
+  await openCard(page);
+  await expect(page.locator('#vc_pickfirst')).toHaveText('Pick the shift first.');
+});
+
+test("Matt's own past card with 2 bags: he clears the box and saves, the body sends ice_melt_bags ''", async ({ page }) => {
+  const w = world();
+  w.visits = [visit(1, EARLIER, { ice_melt_bags: 2 })];
+  const calls = await open(page, w);
+  await openCard(page);
+  await page.selectOption('#vc_shift', EARLIER);
+  await expect(page.locator('#vc_bags')).toHaveValue('2');
+  await page.fill('#vc_bags', '');
+  await page.click('#vc_save');
+  await expect(page.locator('#dlg')).toBeHidden();
+  const s = saves(calls);
+  expect(s).toHaveLength(1);
+  expect(s[0].shift_id).toBe(EARLIER);
+  expect(s[0].ice_melt_bags).toBe('');
 });

@@ -504,15 +504,16 @@ test('Add a pass on the shift the site line shows stays open too, on the new pas
 
 // ---- Task 7 fix round 1 (review, 12/15/26) ----
 
-test("Set times on Pass 1 does not show pass 2's Arrived / Left; on Pass 2 it does (the sheet's own per-pass clock)", async ({ page }) => {
+test("Set times on Pass 1 does not show pass 2's Arrived / Left on a FILLED night; on Pass 2 it does (the sheet's own per-pass clock)", async ({ page }) => {
   const w = world();
   // Night of 10/2: a cleared tap at 5:30 AM (pass 1), a Clean again at 6:02 AM (pass 2 starts, seq 2), then Arrived 6:10 AM and
-  // Left 6:40 AM (seq 3, 4). Worked on paper (R5): pass 1's window ends at the Clean again's seq, so the marks are pass 2's; pass 1
-  // has only its walk tap, which the Held line does not count ("nothing yet"); pass 2 holds In 6:10 AM · Out 6:40 AM (tapped).
-  // The old Held line read the whole shift (siteClock) and showed 6:10 / 6:40 on Pass 1.
+  // Left 6:40 AM (seq 3, 4), and a typed pass 7:00 -> 7:30 AM (seq 5), so the night is FILLED (Ruling R25). Worked on paper (R5): pass 1's
+  // window ends at the Clean again's seq, so the marks are pass 2's (nothing is carried: no mark at or below the again); pass 1 has only its
+  // walk tap, which the Held line does not count ("nothing yet"); pass 2 holds In 6:10 AM · Out 6:40 AM (tapped).
   w.log = [CLEARED_NOW, AGAIN_NOW,
     logRow(3, { shift_id: NOW, zone_id: '*', state: 'arrived', at: '2026-10-03T06:10:00.000-08:00' }),
-    logRow(4, { shift_id: NOW, zone_id: '*', state: 'left', at: '2026-10-03T06:40:00.000-08:00' })];
+    logRow(4, { shift_id: NOW, zone_id: '*', state: 'left', at: '2026-10-03T06:40:00.000-08:00' }),
+    logRow(5, { shift_id: NOW, zone_id: '*', state: 'typed_pass', time_in: '2026-10-03T07:00', time_out: '2026-10-03T07:30', at: '2026-10-03T08:00:00.000-08:00' })];
   await open(page, w);
   await openTimes(page, NOW);
   await expect(page.locator('#st_pass')).toHaveValue('first');
@@ -522,6 +523,21 @@ test("Set times on Pass 1 does not show pass 2's Arrived / Left; on Pass 2 it do
   await expect(page.locator('#st_held')).toContainText('6:40');
   await page.selectOption('#st_pass', 'first');
   await expect(page.locator('#st_held')).toHaveText('Held: nothing yet');
+});
+
+test('Set times on Pass 1 on a night nobody filled holds siteClock, as before past-shift fill (the server\'s R40 check reads the same)', async ({ page }) => {
+  const w = world();
+  // The same night with NO typed pass (Ruling R25): Pass 1's Held line is siteClock over the whole shift, the line the live app shows:
+  // the earliest Arrived 6:10 AM and the latest Left 6:40 AM. Pass 2 (a later pass is always its own clock) holds the same 6:10 / 6:40.
+  w.log = [CLEARED_NOW, AGAIN_NOW,
+    logRow(3, { shift_id: NOW, zone_id: '*', state: 'arrived', at: '2026-10-03T06:10:00.000-08:00' }),
+    logRow(4, { shift_id: NOW, zone_id: '*', state: 'left', at: '2026-10-03T06:40:00.000-08:00' })];
+  await open(page, w);
+  await openTimes(page, NOW);
+  await expect(page.locator('#st_pass')).toHaveValue('first');
+  await expect(page.locator('#st_held')).toHaveText('Held: In 6:10 AM · Out 6:40 AM');
+  await page.selectOption('#st_pass', 'L-2');
+  await expect(page.locator('#st_held')).toHaveText('Held: In 6:10 AM · Out 6:40 AM');
 });
 
 // A folded first live pass (R13): night of 10/1 has a cleared tap (seq 1); night of 10/2's first row at the site is a Clean again

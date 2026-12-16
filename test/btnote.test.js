@@ -540,3 +540,30 @@ test('btNote: a split check night with a typed pass lists the same passes as the
   assert.equal(s1.text.split('\n').filter((l) => l.startsWith('Pass '))[0], 'Pass 1: In 9:42 PM · Out 10:05 PM');
   assert.equal(s1.passes[s1.passes.length - 1].typed, true);
 });
+
+// ---- Final fix wave (Ruling R25): Copy for BT's per-pass lines follow the SAME gate as the route sheet (CrewShiftLog.isFilled) ----
+// A shift with no typed pass but Set times typed ON a later pass (pass_of = that Clean again's id) is filled: it gets the Pass lines too.
+// passRows (walk 8:40 PM seq 1, Arrived 8:30 PM seq 3, Left 9:15 PM seq 4) + pass2Rows (Clean again L-6 2:00 AM, walk 2:10 AM seq 8) + Set
+// times Out 2:40 AM on pass 2 (seq 9, pass_of 'L-6'). Pass 1: Arrived 8:30 PM / Left 9:15 PM (its window, nothing open at the again).
+// Pass 2: no marks -> In its walk tap 2:10 AM; Out the typed 2:40 AM. The single Time In stays the old rule's (the walk tap 2:10 AM: pass 1's
+// marks are before sinceSeq); Time Out is the typed 2:40 AM, the same side the Pass 2 line prints.
+test('btNote: Set times on a later live pass fills the shift: Pass lines, and a typed side on the latest pass is the Time Out', () => {
+  const o = base();
+  o.log = passRows().concat(pass2Rows(), [row(9, '*', 'typed', { time_in: '', time_out: '2026-12-05T02:40', pass_of: 'L-6', by_name: 'Matthew',
+    at: '2026-12-05T09:00:00.000-09:00' })]);
+  const n = N.btNote(o, 'night-2026-12-04');
+  assert.deepEqual(n.text.split('\n').slice(-2), ['Pass 1: In 8:30 PM · Out 9:15 PM', 'Pass 2: In 2:10 AM · Out 2:40 AM']);
+  assert.deepEqual([n.timeIn, n.inHow, n.timeOut, n.outHow, n.outBy], ['2:10 AM', 'walk', '2:40 AM', 'typed', 'Matthew']);
+});
+
+test('btNote: Set times with pass_of first on a two-pass shift is NOT filled: the old text and times, no Pass lines', () => {
+  // The R42 shape (an open Arrived 2:05 AM at the Clean again) plus a whole-shift Set times row (pass_of 'first') Out 2:40 AM: the shipped
+  // rule reads it (a typed row after sinceSeq): In the kept Arrived 2:05 AM, Out the typed 2:40 AM; no Pass lines, no passes list.
+  const o = base();
+  o.log = passRows().concat([row(5, '*', 'arrived', { at: '2026-12-05T02:05:00.000-09:00' })], pass2Rows(),
+    [row(9, '*', 'typed', { time_in: '', time_out: '2026-12-05T02:40', pass_of: 'first', at: '2026-12-05T09:00:00.000-09:00' })]);
+  const n = N.btNote(o, 'night-2026-12-04');
+  assert.equal(n.passes, undefined);
+  assert.equal(n.text, 'Cleared: Main entry. Not done: Back stairs, Heated walk.');
+  assert.deepEqual([n.timeIn, n.inHow, n.timeOut, n.outHow], ['2:05 AM', 'tapped', '2:40 AM', 'typed']);
+});

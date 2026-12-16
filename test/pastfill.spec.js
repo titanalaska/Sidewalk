@@ -501,3 +501,85 @@ test('Add a pass on the shift the site line shows stays open too, on the new pas
   await expect(page.locator('#dlg')).toBeVisible();
   expect(await passTexts(page)).toEqual(['Pass 1', 'Pass 2 (typed)', 'New pass']);
 });
+
+// ---- Task 7 fix round 1 (review, 12/15/26) ----
+
+test("Set times on Pass 1 does not show pass 2's Arrived / Left; on Pass 2 it does (the sheet's own per-pass clock)", async ({ page }) => {
+  const w = world();
+  // Night of 10/2: a cleared tap at 5:30 AM (pass 1), a Clean again at 6:02 AM (pass 2 starts, seq 2), then Arrived 6:10 AM and
+  // Left 6:40 AM (seq 3, 4). Worked on paper (R5): pass 1's window ends at the Clean again's seq, so the marks are pass 2's; pass 1
+  // has only its walk tap, which the Held line does not count ("nothing yet"); pass 2 holds In 6:10 AM · Out 6:40 AM (tapped).
+  // The old Held line read the whole shift (siteClock) and showed 6:10 / 6:40 on Pass 1.
+  w.log = [CLEARED_NOW, AGAIN_NOW,
+    logRow(3, { shift_id: NOW, zone_id: '*', state: 'arrived', at: '2026-10-03T06:10:00.000-08:00' }),
+    logRow(4, { shift_id: NOW, zone_id: '*', state: 'left', at: '2026-10-03T06:40:00.000-08:00' })];
+  await open(page, w);
+  await openTimes(page, NOW);
+  await expect(page.locator('#st_pass')).toHaveValue('first');
+  await expect(page.locator('#st_held')).toHaveText('Held: nothing yet');
+  await page.selectOption('#st_pass', 'L-2');
+  await expect(page.locator('#st_held')).toContainText('6:10');
+  await expect(page.locator('#st_held')).toContainText('6:40');
+  await page.selectOption('#st_pass', 'first');
+  await expect(page.locator('#st_held')).toHaveText('Held: nothing yet');
+});
+
+// A folded first live pass (R13): night of 10/1 has a cleared tap (seq 1); night of 10/2's first row at the site is a Clean again
+// at 5:00 AM 10/3 (seq 2), then a cleared tap at 5:10 AM (seq 3). Worked on paper: the head of 10/2 is pass 1 (no again under its
+// first row), which has no rows there, so it folds into the first live pass, pass 2 (foldsHead). The picker lists it as
+// "Pass 2 (Clean again 5:00 AM by Dana Fake)" with the value 'first' (R14 / R19: where pass-1 times go), and no separate Pass 1.
+function foldedWorld() {
+  const w = world();
+  w.log = [logRow(1, { shift_id: EARLIER, zone_id: 'Z1', state: 'cleared', at: '2026-10-02T05:00:00.000-08:00' }),
+    logRow(2, { shift_id: NOW, zone_id: '*', state: 'again', at: '2026-10-03T05:00:00.000-08:00', by_key: 'C09', by_name: 'Dana Fake' }),
+    logRow(3, { shift_id: NOW, zone_id: 'Z1', state: 'cleared', at: '2026-10-03T05:10:00.000-08:00' })];
+  return w;
+}
+
+test("a folded first live pass is listed once, labelled with its Clean again, and sends pass_of 'first'", async ({ page }) => {
+  const calls = await open(page, foldedWorld());
+  await openTimes(page, NOW);
+  expect(await passTexts(page)).toEqual(['Pass 2 (Clean again 5:00 AM by Dana Fake)', 'New pass']);
+  expect(await page.locator('#st_pass option').evaluateAll((os) => os.map((o) => o.value))).toEqual(['first', 'new']);
+  await page.fill('#st_out', '05:40');
+  await page.click('#st_save');
+  await expect.poll(() => calls_(calls, 'typeSiteTimes').length).toBe(1);
+  expect(calls_(calls, 'typeSiteTimes')[0]).toMatchObject({ shift_id: NOW, time_out: '2026-10-03T05:40', pass_of: 'first' });
+});
+
+test('R18: a new pass before the folded first live pass is refused in the dialog, in English and in Spanish', async ({ page, browser }) => {
+  // The folded pass 2 starts at its first walk tap, 5:10 AM 10/3 (its clock's In); a new pass at 4:30 AM is before it.
+  await open(page, foldedWorld());
+  await openTimes(page, NOW);
+  await page.click('#st_addpass');
+  await page.fill('#st_in', '04:30');
+  await page.click('#st_save');
+  await expect(page.locator('#st_err')).toHaveText('That time is before pass 2. Type it on pass 2 with Set times.');
+  await expect(page.locator('#dlg')).toBeVisible();
+  const ctx = await browser.newContext();
+  const p2 = await ctx.newPage();
+  await open(p2, foldedWorld(), 'tok-matt', 'es');
+  await openTimes(p2, NOW);
+  await p2.click('#st_addpass');
+  await p2.fill('#st_in', '04:30');
+  await p2.click('#st_save');
+  await expect(p2.locator('#st_err')).toHaveText('Esa hora es antes de la pasada 2. Escríbela en la pasada 2 con Poner horas.');
+  await ctx.close();
+});
+
+test('a refusal refills the picker: a typed pass another admin removed disappears, the refusal stays', async ({ page }) => {
+  const w = world();
+  w.log = [logRow(1, { shift_id: EARLIER, zone_id: '*', state: 'typed_pass', time_in: '2026-10-01T21:30', time_out: '2026-10-01T22:40', at: '2026-10-02T09:00:00.000-08:00', by_name: 'Matthew' })];
+  await open(page, w);
+  await openTimes(page, EARLIER);
+  await page.selectOption('#st_pass', 'L-1');
+  // Another admin removes it on their phone: the row lands in the Sheet, not yet on this phone.
+  w.log.push(logRow(2, { shift_id: EARLIER, zone_id: '*', state: 'typed_pass_undone', undoes: 'L-1', at: '2026-10-03T07:40:00.000-08:00', by_name: 'Ben Ashford' }));
+  await page.fill('#st_out', '22:50');
+  await page.click('#st_save');
+  await expect(page.locator('#st_err')).toHaveText('That pass is not at this site in that shift');
+  expect(await passTexts(page)).toEqual(['Pass 1', 'New pass']);
+  await expect(page.locator('#st_pass')).toHaveValue('first');
+  await expect(page.locator('#st_rmpass')).toBeHidden();
+  await expect(page.locator('#st_err')).toHaveText('That pass is not at this site in that shift');
+});

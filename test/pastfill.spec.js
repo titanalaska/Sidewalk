@@ -84,6 +84,8 @@ function fakeSnow(state) {
       state.visits.push(row);
       return { ok: true, record: row, ...v };
     }
+    const passReply = passFake(state, body, admin, me, key, v);
+    if (passReply) return passReply;
     return { ok: false, code: 'error', reason: 'not in the fake: ' + body.action, ...v };
   };
 }
@@ -274,4 +276,228 @@ test("Matt's own past card with 2 bags: he clears the box and saves, the body se
   expect(s).toHaveLength(1);
   expect(s[0].shift_id).toBe(EARLIER);
   expect(s[0].ice_melt_bags).toBe('');
+});
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// Past-shift fill, Task 7 (12/15/26): Set times gets a Pass picker, Add a pass and Remove this pass. The fake mirrors the
+// server's typeSiteTimes_ (pass_of: 'first' or a pass passSegments lists; a first-like id is stored as 'first', R19), addPass_
+// (an In needed; R18 before the folded first live pass; an In inside another pass, or the same In as an open one, R15 / R17) and
+// undoPass_ (a standing typed pass only), over the same shared CrewShiftLog functions the server calls. The future check and the
+// date rules are left out (every test types past times on the shift's own dates).
+const SL = require('../lib/shiftlog.js');
+const MATT_AT = '2026-10-03T07:50:18.445-08:00';
+function passFake(state, body, admin, me, key, v) {
+  if (['typeSiteTimes', 'addPass', 'undoPass'].indexOf(body.action) === -1) return null;
+  const refuse = (reason) => ({ ok: false, code: 'invalid', reason, ...v });
+  if (!admin) return { ok: false, code: 'forbidden', reason: 'Only Matt can do that.', ...v };
+  const log = state.log.filter((r) => r.storm_id === 'ST-1');
+  const append = (row) => {
+    const n = state.log.reduce((m, r) => Math.max(m, Number(r.seq) || 0), 0) + 1;
+    const rec = { id: 'L-' + n, seq: n, storm_id: 'ST-1', at: MATT_AT, by_key: key, by_name: me.name, note: '', off_route: false, snowing_warned: false, ...row };
+    state.log.push(rec);
+    return { ok: true, record: rec, ...v };
+  };
+  if (body.action === 'undoPass') {
+    const r0 = log.filter((r) => r.id === body.pass_id && r.zone_id === '*' && r.state === 'typed_pass')[0];
+    const tp = r0 ? SL.typedPasses(log, 'ST-1', r0.site_id, r0.shift_id).filter((r) => r.id === body.pass_id)[0] : null;
+    if (!tp) return refuse('No typed pass to remove');
+    return append({ shift_id: tp.shift_id, site_id: tp.site_id, zone_id: '*', state: 'typed_pass_undone', undoes: tp.id });
+  }
+  if (SHIFTS.indexOf(body.shift_id) === -1) return refuse('That shift is not part of this storm');
+  const tin = body.time_in || '', tout = body.time_out || '';
+  if (body.action === 'addPass' && tin === '') return refuse('A pass needs an In time');
+  if (tin === '' && tout === '') return refuse('Type a start, a finish, or both');
+  if (tin !== '' && tout !== '' && tout < tin) return refuse('The finish is before the start');
+  const site = body.site_id, shift = body.shift_id;
+  const segs = SL.passSegments(log, 'ST-1', site, shift);
+  if (body.action === 'typeSiteTimes') {
+    let passOf = body.pass_of === undefined || body.pass_of === '' ? 'first' : body.pass_of;
+    const firstLike = SL.firstLikeIds(log, site, shift);
+    if (firstLike[passOf] === true) passOf = 'first';
+    else if (!segs.some((x) => x.id === passOf)) return refuse('That pass is not at this site in that shift');
+    return append({ shift_id: shift, site_id: site, zone_id: '*', state: 'typed', time_in: tin, time_out: tout, pass_of: passOf });
+  }
+  const windows = segs.length ? segs.map((x) => ({ n: x.n, seg: x, clk: SL.passClock(log, site, shift, x, segs) })) : (() => {
+    const probe = { id: '?new', seq: Infinity, storm_id: 'ST-1', shift_id: shift, site_id: site, zone_id: '*', state: 'typed_pass', time_in: tin, time_out: tout };
+    const head = SL.passSegments(log.concat([probe]), 'ST-1', site, shift).filter((x) => !x.typed)[0];
+    return [{ n: head ? head.n : 1, seg: null, clk: SL.siteClock(log, site, shift) }];
+  })();
+  const folded = windows.filter((w) => w.seg && w.seg.foldsHead === true)[0];
+  if (folded) {
+    const fs = String(folded.clk.start || (folded.seg.again && folded.seg.again.at) || '').slice(0, 16);
+    if (fs !== '' && tin < fs) return refuse('That time is before pass ' + folded.n + '. Type it on pass ' + folded.n + ' with Set times.');
+  }
+  const inside = windows.filter((w) => {
+    const s = w.clk.start ? String(w.clk.start).slice(0, 16) : '', f = w.clk.finish ? String(w.clk.finish).slice(0, 16) : '';
+    if (s === '' || tin < s) return false;
+    if (tin === s) return true;
+    return f !== '' && tin < f;
+  })[0];
+  if (inside) return refuse('That time is inside pass ' + inside.n);
+  return append({ shift_id: shift, site_id: site, zone_id: '*', state: 'typed_pass', time_in: tin, time_out: tout });
+}
+
+const logRow = (n, extra) => ({ id: 'L-' + n, seq: n, storm_id: 'ST-1', site_id: 'S1', by_key: 'C01', by_name: 'Alex Test', note: '', ...extra });
+const CLEARED_NOW = logRow(1, { shift_id: NOW, zone_id: 'Z1', state: 'cleared', at: '2026-10-03T05:30:00.000-08:00' });
+const AGAIN_NOW = logRow(2, { shift_id: NOW, zone_id: '*', state: 'again', at: '2026-10-03T06:02:00.000-08:00', by_key: 'C09', by_name: 'Dana Fake' });
+const calls_ = (calls, action) => calls.filter((c) => c.action === action);
+const passTexts = async (page) => (await page.locator('#st_pass option').allTextContents()).map((t) => t.replace(/\s+/g, ' '));
+async function openTimes(page, shift) {
+  await page.locator('[data-settimes="S1"]').click();
+  await expect(page.locator('#st_pass')).toBeVisible();
+  if (shift) { await page.selectOption('#st_shift', shift); await expect(page.locator('#st_shift')).toHaveValue(shift); }
+}
+
+test('Set times lists Pass 1 and a live Clean again pass, then New pass', async ({ page }) => {
+  const w = world();
+  w.log = [CLEARED_NOW, AGAIN_NOW];
+  await open(page, w);
+  await openTimes(page, NOW);
+  // Worked on paper: in night-2026-10-02 the cleared tap (seq 1) is pass 1 (no again before it), the again (seq 2, 6:02 AM by Dana
+  // Fake) starts pass 2; the shift's first row has no again under it, so the head is pass 1 itself (nothing folds).
+  expect(await passTexts(page)).toEqual(['Pass 1', 'Pass 2 (Clean again 6:02 AM by Dana Fake)', 'New pass']);
+  expect(await page.locator('#st_pass option').evaluateAll((os) => os.map((o) => o.value))).toEqual(['first', 'L-2', 'new']);
+  await expect(page.locator('label[for="st_pass"]')).toHaveText('Pass');
+  await expect(page.locator('#st_rmpass')).toBeHidden();   // neither is a typed pass
+});
+
+test("Add a pass sends addPass {site_id, shift_id, time_in '06:02', time_out '08:18'} and the picker then shows Pass 2 (typed)", async ({ page }) => {
+  const calls = await open(page, world());
+  await openTimes(page, EARLIER);
+  expect(await passTexts(page)).toEqual(['Pass 1', 'New pass']);   // no pass at all in that shift: just Pass 1
+  await page.click('#st_addpass');
+  await expect(page.locator('#st_pass')).toHaveValue('new');
+  await expect(page.locator('#st_addpass')).toBeHidden();
+  await page.fill('#st_in', '06:02');
+  await page.fill('#st_out', '08:18');
+  await page.click('#st_save');
+  await expect(page.locator('#st_saved')).toHaveText('Saved');
+  // Night of 10/1: a time before noon is the morning after, 10/2 (SnowSiteTimes.dateFor).
+  const sent = calls_(calls, 'addPass');
+  expect(sent).toHaveLength(1);
+  expect(sent[0]).toMatchObject({ site_id: 'S1', shift_id: EARLIER, time_in: '2026-10-02T06:02', time_out: '2026-10-02T08:18' });
+  expect(calls_(calls, 'typeSiteTimes')).toHaveLength(0);
+  // The dialog stays open on the new pass: the head (no rows) is pass 1, the typed pass after it pass 2.
+  await expect(page.locator('#dlg')).toBeVisible();
+  expect(await passTexts(page)).toEqual(['Pass 1', 'Pass 2 (typed)', 'New pass']);
+  await expect(page.locator('#st_pass')).toHaveValue('L-1');
+  await expect(page.locator('#st_held')).toContainText('6:02');
+  await expect(page.locator('#st_held')).toContainText('8:18');
+  await expect(page.locator('#st_rmpass')).toBeVisible();
+});
+
+test('typing on Pass 2 sends pass_of = that pass id; typing on Pass 1 sends first', async ({ page }) => {
+  const w = world();
+  w.log = [CLEARED_NOW, AGAIN_NOW];
+  const calls = await open(page, w);
+  await openTimes(page, NOW);
+  await page.selectOption('#st_pass', 'L-2');
+  await page.fill('#st_in', '06:10');
+  await page.click('#st_save');
+  await expect.poll(() => calls_(calls, 'typeSiteTimes').length).toBe(1);
+  // Night of 10/2, 06:10 is the morning after: 10/3.
+  expect(calls_(calls, 'typeSiteTimes')[0]).toMatchObject({ site_id: 'S1', shift_id: NOW, time_in: '2026-10-03T06:10', time_out: '', pass_of: 'L-2' });
+  await expect(page.locator('#dlg')).toBeHidden();   // the line shows that shift: it closes as before
+  await openTimes(page, NOW);
+  await expect(page.locator('#st_pass')).toHaveValue('first');
+  await page.fill('#st_out', '05:50');
+  await page.click('#st_save');
+  await expect.poll(() => calls_(calls, 'typeSiteTimes').length).toBe(2);
+  expect(calls_(calls, 'typeSiteTimes')[1]).toMatchObject({ pass_of: 'first', time_out: '2026-10-03T05:50' });
+});
+
+test("server refusal 'That time is inside pass 1' shows in st_err, dialog stays open", async ({ page }) => {
+  const w = world();
+  // Night of 10/1 holds typed times for pass 1, 5:00-6:30 AM 10/2, and no pass list (no walk rows, no typed pass): the server reads
+  // pass 1 by siteClock, and a new pass at 6:00 AM falls inside it (5:00 <= 6:00 < 6:30).
+  w.log = [logRow(1, { shift_id: EARLIER, zone_id: '*', state: 'typed', time_in: '2026-10-02T05:00', time_out: '2026-10-02T06:30', pass_of: 'first', at: '2026-10-02T09:00:00.000-08:00', by_name: 'Matthew' })];
+  const calls = await open(page, w);
+  await openTimes(page, EARLIER);
+  await page.click('#st_addpass');
+  await page.fill('#st_in', '06:00');
+  await page.click('#st_save');
+  await expect(page.locator('#st_err')).toHaveText('That time is inside pass 1');
+  await expect(page.locator('#dlg')).toBeVisible();
+  await expect(page.locator('#st_pass')).toHaveValue('new');
+  await expect(page.locator('#st_save')).toBeEnabled();
+  expect(calls_(calls, 'addPass')).toHaveLength(1);
+});
+
+test('Remove this pass asks first, then sends undoPass {pass_id}', async ({ page }) => {
+  const w = world();
+  w.log = [logRow(1, { shift_id: EARLIER, zone_id: '*', state: 'typed_pass', time_in: '2026-10-01T21:30', time_out: '2026-10-01T22:40', at: '2026-10-02T09:00:00.000-08:00', by_name: 'Matthew' })];
+  const calls = await open(page, w);
+  await openTimes(page, EARLIER);
+  expect(await passTexts(page)).toEqual(['Pass 1', 'Pass 2 (typed)', 'New pass']);
+  await expect(page.locator('#st_rmpass')).toBeHidden();   // Pass 1 is chosen first: not typed
+  await page.selectOption('#st_pass', 'L-1');
+  await page.click('#st_rmpass');
+  await expect(page.locator('#st_rmask')).toBeVisible();
+  await expect(page.locator('#st_rmask')).toContainText('Remove this pass?');
+  expect(calls_(calls, 'undoPass')).toHaveLength(0);
+  await page.click('#st_rmno');   // Cancel: nothing sent, the confirm goes
+  await expect(page.locator('#st_rmask')).toBeHidden();
+  expect(calls_(calls, 'undoPass')).toHaveLength(0);
+  await page.click('#st_rmpass');
+  await page.click('#st_rmyes');
+  await expect.poll(() => calls_(calls, 'undoPass').length).toBe(1);
+  expect(calls_(calls, 'undoPass')[0]).toMatchObject({ pass_id: 'L-1' });
+  await expect(page.locator('#st_saved')).toHaveText('Saved');
+  expect(await passTexts(page)).toEqual(['Pass 1', 'New pass']);
+  await expect(page.locator('#dlg')).toBeVisible();
+});
+
+test('Review Focus 1: adding a typed pass for last night leaves today\'s walk rows on the Storm tab as they were', async ({ page }) => {
+  const w = world();
+  w.log = [CLEARED_NOW];
+  await open(page, w);
+  const cleared = page.locator('[data-walk][data-state="cleared"][aria-pressed="true"]');
+  await expect(cleared).toHaveCount(1);
+  await openTimes(page, EARLIER);
+  await page.click('#st_addpass');
+  await page.fill('#st_in', '21:30');
+  await page.fill('#st_out', '22:40');
+  await page.click('#st_save');
+  await expect(page.locator('#st_saved')).toHaveText('Saved');
+  await page.click('#dlgClose');
+  await expect(page.locator('#dlg')).toBeHidden();
+  // The typed pass is never a Clean again: the walk stays Cleared and no pass line appears under the site.
+  await expect(cleared).toHaveCount(1);
+  await expect(page.locator('[data-passline="S1"]')).toHaveCount(0);
+});
+
+test('crew never sees Set times', async ({ page }) => {
+  await open(page, world(), 'tok-crew');
+  await expect(page.locator('[data-card="S1"]')).toBeVisible();
+  await expect(page.locator('[data-settimes]')).toHaveCount(0);
+});
+
+test('in Spanish the Pass picker, its buttons and a refusal read in Spanish; the name is kept', async ({ page }) => {
+  const w = world();
+  w.log = [CLEARED_NOW, AGAIN_NOW, logRow(3, { shift_id: NOW, zone_id: '*', state: 'typed', time_in: '2026-10-03T05:00', time_out: '2026-10-03T05:50', pass_of: 'first', at: '2026-10-03T07:00:00.000-08:00', by_name: 'Matthew' })];
+  await open(page, w, 'tok-matt', 'es');
+  await openTimes(page, NOW);
+  expect(await passTexts(page)).toEqual(['Pasada 1', 'Pasada 2 (Limpiar de nuevo 6:02 AM por Dana Fake)', 'Pasada nueva']);
+  await expect(page.locator('#st_addpass')).toHaveText('Agregar una pasada');
+  await page.click('#st_addpass');
+  await page.fill('#st_in', '05:10');   // inside pass 1 (5:00-5:50 typed): 'That time is inside pass 1'
+  await page.click('#st_save');
+  await expect(page.locator('#st_err')).toHaveText('Esa hora está dentro de la pasada 1');
+});
+
+test('Add a pass on the shift the site line shows stays open too, on the new pass', async ({ page }) => {
+  // The plain Set times save closes when the saved shift is the one the line shows (night-2026-10-02 here). An added pass never
+  // closes: its Out may follow, and the picker shows it. Worked on paper: night of 10/2 has the cleared tap (pass 1); a typed pass
+  // at 6:20 AM 10/3 sits after it as pass 2.
+  const w = world();
+  w.log = [CLEARED_NOW];
+  const calls = await open(page, w);
+  await openTimes(page, NOW);
+  await page.click('#st_addpass');
+  await page.fill('#st_in', '06:20');
+  await page.click('#st_save');
+  await expect(page.locator('#st_saved')).toHaveText('Saved');
+  expect(calls_(calls, 'addPass')[0]).toMatchObject({ shift_id: NOW, time_in: '2026-10-03T06:20', time_out: '' });
+  await expect(page.locator('#dlg')).toBeVisible();
+  expect(await passTexts(page)).toEqual(['Pass 1', 'Pass 2 (typed)', 'New pass']);
 });

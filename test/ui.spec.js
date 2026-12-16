@@ -11841,8 +11841,9 @@ test('site times: Set times sends the derived dates, and the line reads the type
   await expect(page.locator('#dlg')).toBeHidden();
   const sent = siteActionCalls(calls, 'typeSiteTimes');
   expect(sent).toHaveLength(1);
-  expect(Object.keys(sent[0].body).sort()).toEqual(['action', 'shift_id', 'site_id', 'time_in', 'time_out', 'token']);
-  expect(sent[0].body).toMatchObject({ site_id: 'S1', shift_id: 'night-2026-10-02', time_in: '2026-10-03T02:55', time_out: '' });
+  // Past-shift fill (12/15/26): Save names the pass too; a site with no Clean again in the shift has one pass, sent as 'first'.
+  expect(Object.keys(sent[0].body).sort()).toEqual(['action', 'pass_of', 'shift_id', 'site_id', 'time_in', 'time_out', 'token']);
+  expect(sent[0].body).toMatchObject({ site_id: 'S1', shift_id: 'night-2026-10-02', time_in: '2026-10-03T02:55', time_out: '', pass_of: 'first' });
   await expect(timesLine(page, 'S1')).toHaveText('In 2:55 AM (typed by Matthew) · Out');
   // A typed time has no Undo; correcting it is typing again (the newest typed time wins).
   await expect(page.locator('[data-markundo]')).toHaveCount(0);

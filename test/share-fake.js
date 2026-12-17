@@ -8,7 +8,7 @@ const homeScreen = (page, v = true) => page.addInitScript((on) => {
 }, v);
 
 // mode: 'ok' | 'hold' (the Share screen stays up until window.__releaseShare()) | 'abort' | 'notallowed' | 'noshare' (canShare false).
-// Each call: { name, type, size, title, active (the tap's activation when share was called), head (first 8 bytes), count (/Count) }.
+// Each call: { name, type, size, title, active (the tap's activation when share was called), inTap, head (first 8 bytes), count (/Count) }.
 // window.__sharedFile is the last file handed over; window.__pdfLines every text the line beside Print showed, in order.
 const testShare = (page, mode = 'ok') => page.addInitScript((m) => {
   window.__shares = [];
@@ -17,7 +17,10 @@ const testShare = (page, mode = 'ok') => page.addInitScript((m) => {
   navigator.share = (d) => {
     const f = d.files[0];
     window.__sharedFile = f;
-    const rec = { name: f.name, type: f.type, size: f.size, title: d.title, active: navigator.userActivation ? navigator.userActivation.isActive : null };
+    // inTap: called while the tap's own click is being handled. Chromium keeps a tap's permission about 5 s, so 'active' alone would
+    // pass a share made after an await; an iPhone is stricter (the proof page, 12/16/26: Share in the tap), so the tests ask for both.
+    const rec = { name: f.name, type: f.type, size: f.size, title: d.title, active: navigator.userActivation ? navigator.userActivation.isActive : null,
+      inTap: !!(window.event && window.event.type === 'click') };
     window.__shares.push(rec);
     const held = window.__shareMode === 'hold' ? new Promise((r) => { window.__releaseShare = r; }) : null;
     return f.arrayBuffer().then((b) => {

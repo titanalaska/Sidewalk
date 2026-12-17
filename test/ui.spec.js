@@ -15894,7 +15894,7 @@ test('iphone print: route lists on a Home Screen app become a PDF, and Print han
   await expect.poll(async () => (await shares(page)).length).toBe(1);
   await expect.poll(async () => (await shares(page))[0].count).toBe(4);
   const s = (await shares(page))[0];
-  expect(s).toMatchObject({ name: 'Route lists.pdf', type: 'application/pdf', title: 'Route lists', head: '%PDF-1.4', active: true });
+  expect(s).toMatchObject({ name: 'Route lists.pdf', type: 'application/pdf', title: 'Route lists', head: '%PDF-1.4', active: true, inTap: true });
   expect(await printed(page)).toBe(0);
 });
 
@@ -15927,7 +15927,7 @@ test('iphone print: Print crew times on a Home Screen app shares Crew times.pdf'
   await page.click('#printNow');
   await expect.poll(async () => (await shares(page)).length).toBe(1);
   await expect.poll(async () => (await shares(page))[0].count).toBe(1);   // one shift's sheet: one page
-  expect((await shares(page))[0]).toMatchObject({ name: 'Crew times.pdf', type: 'application/pdf', active: true });
+  expect((await shares(page))[0]).toMatchObject({ name: 'Crew times.pdf', type: 'application/pdf', active: true, inTap: true });
   expect(await printed(page)).toBe(0);
 });
 
@@ -16082,7 +16082,7 @@ test('iphone print: Print sheets on a Home Screen app shares Route sheets.pdf, c
   await expect.poll(async () => (await shares(page)).length).toBe(1);
   await expect.poll(async () => (await shares(page))[0].count).toBeGreaterThan(0);
   const s = (await shares(page))[0];
-  expect(s).toMatchObject({ name: 'Route sheets.pdf', type: 'application/pdf', active: true });
+  expect(s).toMatchObject({ name: 'Route sheets.pdf', type: 'application/pdf', active: true, inTap: true });
   const { pages } = await routeListsPdf(page);
   expect(s.count).toBe(pages);
 });

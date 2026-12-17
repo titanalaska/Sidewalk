@@ -226,7 +226,7 @@ test('iphone print: Print map on a Home Screen app shares Site map.pdf, one page
   await page.click('#mapPrintNow');
   await expect.poll(async () => (await shares(page)).length).toBe(1);
   await expect.poll(async () => (await shares(page))[0].count).toBe(1);
-  expect((await shares(page))[0]).toMatchObject({ name: 'Site map.pdf', type: 'application/pdf', active: true });
+  expect((await shares(page))[0]).toMatchObject({ name: 'Site map.pdf', type: 'application/pdf', active: true, inTap: true });
   // the picture is drawn into the page: on paper the map is 720 px wide on the PDF's 816 px page, drawn twice as fine (1632 x 2112),
   // and its walks are blue. A page with the picture left out would have only the black text and table lines.
   const pages = await sharedPages(page);
@@ -255,7 +255,7 @@ test('iphone print: Print maps for a route on a Home Screen app shares Route map
   await page.click('#mapPrintNow');
   await expect.poll(async () => (await shares(page)).length).toBe(1);
   await expect.poll(async () => (await shares(page))[0].count).toBe(2);   // PAC, then Bare lot on its own page
-  expect((await shares(page))[0]).toMatchObject({ name: 'Route maps.pdf', type: 'application/pdf', active: true });
+  expect((await shares(page))[0]).toMatchObject({ name: 'Route maps.pdf', type: 'application/pdf', active: true, inTap: true });
   const pages = await sharedPages(page);
   expect(pages[0].blue).toBeGreaterThan(5000);   // PAC's picture
   expect(pages[1].blue).toBeLessThan(500);        // Bare lot has no picture: "No zones drawn on this site yet."

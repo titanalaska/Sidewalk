@@ -15857,3 +15857,240 @@ test('dispatcher only: a refused Hand off now re-reads the sign-in, and the pane
     });
   });
 }
+
+// ---------------- iPhone print (Ben 12/8/26; proven on his iPhone 12/16/26) ----------------
+// An iPhone ignores window.print() in a web app opened from its Home Screen icon. There (navigator.standalone === true) every print
+// view makes a PDF of its own pages (lib/pdfdraw.js) and Print hands it to the Share screen (lib/pdfview.js). Anywhere else nothing
+// changes: the controls below pin that. Chromium plays the iPhone: standalone is defined on Navigator.prototype, and the Share
+// screen is the test's own (test/share-fake.js testShare), which records each call and reads the file it was handed.
+const { homeScreen, testShare, shares, pdfLines } = require('./share-fake.js');
+// a spy on the PDF maker: each call records the print area's text when it began
+const spyMake = (page) => page.evaluate(() => {
+  window.__makes = [];
+  const real = SnowPdfDraw.make;
+  SnowPdfDraw.make = function (src, o) { window.__makes.push(src.textContent); return real.call(this, src, o); };
+});
+const iphoneOpen = async (page, w, o = {}) => {
+  // standalone: true (the Home Screen app), false (Android, a Safari tab), 'none' (a computer: the flag does not exist)
+  if (o.standalone !== 'none') await homeScreen(page, o.standalone === undefined ? true : o.standalone);
+  await testShare(page, o.share || 'ok');
+  await stubPrint(page);
+  return openStorm(page, w, { token: 'tok-matt' });
+};
+
+test('iphone print: route lists on a Home Screen app become a PDF, and Print hands it to the Share screen in the tap', async ({ page }) => {
+  await iphoneOpen(page, bigRouteWorld());
+  await page.click('#printRouteLists');
+  await expect(page.locator('#printNow')).toBeEnabled({ timeout: 15000 });
+  await expect(page.locator('#printpdf')).toHaveText('');
+  // the line said what was happening: Making the PDF…, then page by page. On paper the route lists are 4 pages (ui.spec "route lists:
+  // the bigger 12-site route prints on THREE portrait letter pages (4 with the next route)"): N2's 12 sites on 3, N10 on its own.
+  const lines = await pdfLines(page);
+  expect(lines).toContain('Making the PDF…');
+  expect(lines).toContain('Making the PDF: page 4 of 4…');
+  // no print screen was asked for: it would do nothing on the iPhone
+  expect(await printed(page)).toBe(0);
+  await page.click('#printNow');
+  await expect.poll(async () => (await shares(page)).length).toBe(1);
+  await expect.poll(async () => (await shares(page))[0].count).toBe(4);
+  const s = (await shares(page))[0];
+  expect(s).toMatchObject({ name: 'Route lists.pdf', type: 'application/pdf', title: 'Route lists', head: '%PDF-1.4', active: true });
+  expect(await printed(page)).toBe(0);
+});
+
+test('iphone print: on a computer (no Home Screen app) Print route lists prints exactly as before', async ({ page }) => {
+  await iphoneOpen(page, bigRouteWorld(), { standalone: 'none' });
+  await page.click('#printRouteLists');
+  await expect.poll(() => printed(page)).toBe(1);   // the automatic print, as before
+  await expect(page.locator('#printpdf')).toHaveCount(0);
+  await page.click('#printNow');
+  await expect.poll(() => printed(page)).toBe(2);
+  expect(await shares(page)).toEqual([]);
+});
+
+test('iphone print: an Android phone or a Safari tab (standalone false) prints exactly as before', async ({ page }) => {
+  await iphoneOpen(page, bigRouteWorld(), { standalone: false });
+  await page.click('#printRouteLists');
+  await expect.poll(() => printed(page)).toBe(1);
+  await expect(page.locator('#printpdf')).toHaveCount(0);
+  await page.click('#printNow');
+  await expect.poll(() => printed(page)).toBe(2);
+  expect(await shares(page)).toEqual([]);
+});
+
+test('iphone print: Print crew times on a Home Screen app shares Crew times.pdf', async ({ page }) => {
+  await iphoneOpen(page, cnWorld());
+  await page.click('#printCrewTimes');
+  await NIGHT_BTNS(page).first().click();
+  await expect(page.locator('#printview')).toBeVisible();
+  await expect(page.locator('#printNow')).toBeEnabled({ timeout: 15000 });
+  await page.click('#printNow');
+  await expect.poll(async () => (await shares(page)).length).toBe(1);
+  await expect.poll(async () => (await shares(page))[0].count).toBe(1);   // one shift's sheet: one page
+  expect((await shares(page))[0]).toMatchObject({ name: 'Crew times.pdf', type: 'application/pdf', active: true });
+  expect(await printed(page)).toBe(0);
+});
+
+test('iphone print: a Spanish route list makes its PDF only once the names have their Spanish', async ({ page }) => {
+  const w = rlWorld();
+  w.translate = answerRl();
+  await homeScreen(page);
+  await testShare(page);
+  await rlSpanish(page, w);
+  await spyMake(page);
+  await page.click('#printRouteLists');
+  await page.clock.runFor(600);
+  // on paper (the print wait tests): 4 names are asked for, 2 s
+  await expect(page.locator('#printwait')).toHaveText('Traduciendo 4 líneas…');
+  await expect(page.locator('#printNow')).toBeDisabled();
+  expect(await page.evaluate(() => window.__makes.length)).toBe(0);   // nothing is drawn from pages still changing
+  await expect(page.locator('#printNow')).toBeEnabled({ timeout: 15000 });
+  const makes = await page.evaluate(() => window.__makes);
+  expect(makes.length).toBeGreaterThan(0);
+  expect(makes[makes.length - 1]).toContain('Patio Plomo');   // the PDF that is shared was made from the Spanish pages
+  expect(await printed(page)).toBe(0);                        // no automatic print on the Home Screen app
+  // the line beside Print was in Spanish (the app's own pass translates it)
+  expect(await pdfLines(page)).toContain('Haciendo el PDF…');
+  await page.click('#printNow');
+  await expect.poll(async () => (await shares(page)).length).toBe(1);
+  expect((await shares(page))[0].name).toBe('Route lists.pdf');
+});
+
+test('iphone print: tapping Español after the PDF was made holds Print and shares the new pages, never the old file', async ({ page }) => {
+  const w = rlWorld();
+  w.translate = answerRl();
+  await homeScreen(page);
+  await testShare(page);
+  await rlSpanish(page, w, { lang: 'en' });
+  await page.click('#printRouteLists');
+  await expect(page.locator('#printNow')).toBeEnabled({ timeout: 15000 });
+  await page.click('#printNow');
+  await expect.poll(async () => (await shares(page)).length).toBe(1);
+  await expect.poll(async () => (await shares(page))[0].count).toBe(2);   // rlWorld: N2 and N10, a page each
+  const english = (await shares(page))[0].size;
+  await page.click('#printbar [data-printlang="es"]');
+  await expect(page.locator('#printNow')).toBeDisabled();   // at once: the file in hand is the English one
+  await expect(page.locator('#printNow')).toBeEnabled({ timeout: 15000 });
+  await page.click('#printNow');
+  await expect.poll(async () => (await shares(page)).length).toBe(2);
+  await expect.poll(async () => (await shares(page))[1].count).toBe(2);
+  expect((await shares(page))[1].size).not.toBe(english);
+});
+
+test('iphone print: a tap while the PDF is being made does nothing; a double tap once it is ready shares once', async ({ page }) => {
+  await iphoneOpen(page, bigRouteWorld(), { share: 'hold' });
+  await page.click('#printRouteLists');
+  await expect(page.locator('#printNow')).toBeDisabled();
+  await page.locator('#printNow').click({ force: true });
+  expect(await shares(page)).toEqual([]);
+  await expect(page.locator('#printNow')).toBeEnabled({ timeout: 15000 });
+  await page.locator('#printNow').dblclick();
+  await page.waitForTimeout(300);
+  expect((await shares(page)).length).toBe(1);   // the second tap came while the Share screen was up
+  await page.evaluate(() => window.__releaseShare());
+  await page.click('#printNow');                 // closed: Print works again
+  await expect.poll(async () => (await shares(page)).length).toBe(2);
+});
+
+test('iphone print: Back while the PDF is being made stops it quietly: no share, no frame left in the page', async ({ page }) => {
+  await iphoneOpen(page, bigRouteWorld());
+  // the maker waits at its door until the test lets it through
+  await page.evaluate(() => {
+    const real = SnowPdfDraw.make;
+    window.__gate = new Promise((r) => { window.__open = r; });
+    window.__made = []; window.__started = 0;
+    SnowPdfDraw.make = async function (src, o) { window.__started++; await window.__gate; const r = await real.call(this, src, o); window.__made.push(r); return r; };
+  });
+  const frames = await page.evaluate(() => document.querySelectorAll('iframe').length);
+  await page.click('#printRouteLists');
+  await expect(page.locator('#printpdf')).toHaveText('Making the PDF…');
+  await expect.poll(() => page.evaluate(() => window.__started)).toBe(1);   // drawing has begun (after the 150 ms quiet wait)
+  await page.click('#printBack');
+  await expect(page.locator('#printview')).toHaveCount(0);
+  await page.evaluate(() => window.__open());
+  await expect.poll(() => page.evaluate(() => window.__made.length)).toBe(1);
+  expect(await page.evaluate(() => window.__made[0])).toBe(null);   // stopped, not finished
+  expect(await page.evaluate(() => document.querySelectorAll('iframe').length)).toBe(frames);
+  expect(await shares(page)).toEqual([]);
+  await expect(page.locator('#toast')).not.toBeVisible();
+});
+
+test('iphone print: a PDF that cannot be made says so, and Print never shares', async ({ page }) => {
+  await iphoneOpen(page, bigRouteWorld());
+  await page.evaluate(() => { SnowPdfDraw.make = () => Promise.reject(new Error('Page 1 came out blank.')); });
+  await page.click('#printRouteLists');
+  await expect(page.locator('#printpdf')).toHaveText("The PDF couldn't be made on this phone. Tap Back and try again.");
+  await expect(page.locator('#printNow')).toBeDisabled();
+  await page.locator('#printNow').click({ force: true });
+  expect(await shares(page)).toEqual([]);
+  expect(await printed(page)).toBe(0);
+});
+
+test('iphone print: writing what the pages already hold keeps the PDF; a real change makes it again', async ({ page }) => {
+  await iphoneOpen(page, bigRouteWorld());
+  await page.click('#printRouteLists');
+  await expect(page.locator('#printNow')).toBeEnabled({ timeout: 15000 });
+  await spyMake(page);
+  // the typed-words layer's way (lib/estyped.js apply): the same attribute value written again, and a text set to itself, an
+  // attribute removed and put back in one go. None of it changes the pages, so none of it may stale the PDF: before 12/16/26 it
+  // did, and with the print wait asking again after every change the page never came back (the Spanish route list hung).
+  await page.evaluate(() => {
+    const h = document.querySelector('#printsheets [class]');
+    const was = h.getAttribute('class');
+    h.setAttribute('class', was);
+    h.removeAttribute('class'); h.setAttribute('class', was);
+    const t = document.createTreeWalker(document.getElementById('printsheets'), NodeFilter.SHOW_TEXT).nextNode();
+    t.data = t.data;
+  });
+  await page.waitForTimeout(400);   // past the 150 ms quiet wait
+  await expect(page.locator('#printNow')).toBeEnabled();
+  expect(await page.evaluate(() => window.__makes.length)).toBe(0);
+  // a real change: Print waits and a new PDF is made from the new pages
+  await page.evaluate(() => { document.createTreeWalker(document.getElementById('printsheets'), NodeFilter.SHOW_TEXT).nextNode().data += ' (changed)'; });
+  await expect(page.locator('#printNow')).toBeDisabled();
+  await expect(page.locator('#printNow')).toBeEnabled({ timeout: 15000 });
+  const makes = await page.evaluate(() => window.__makes);
+  expect(makes.length).toBe(1);
+  expect(makes[0]).toContain('(changed)');
+});
+
+// Print sheets, on bigRouteWorld's N2 with a storm's work on it (the world of "print sheets: a 12-site route's table prints on at
+// most 2 Letter portrait pages", shortened: every site's 6 walks Cleared, a Site card each). The PDF must cut where the phone's own
+// print cuts the same view: Chromium's print of the page (routeListsPdf) is the count on paper.
+const sheetsWorld = () => {
+  const w = bigRouteWorld();
+  const ids = w.routes.find((r) => r.id === 'R2').site_ids;
+  w.storms = [START_ROW];
+  w.posts = [{ id: 'P1', rev: 1, shift: 'night-2026-10-02', posted_at: '2026-10-02T00:12:00.000Z',
+    routes: [{ id: 'R2', name: 'N2', sites: ids.map((id) => ({ id, name: 'Big Route Site ' + id.slice(1) + ' Medical Center' })), lead: 'C01', members: ['C03'] }],
+    people: { C01: { name: 'Alex Test', phone: '555-0101', shifts: { night: 3, day: 1 } }, C03: { name: 'Jordan Demo', phone: '555-0103', shifts: { night: 2, day: 0 } } } }];
+  let n = 0;
+  w.log = [];
+  ids.forEach((id, i) => { for (let k = 1; k <= 6; k++) w.log.push(logRow(++n, id, id + 'z' + k, 'cleared', 'Alex Test', { at: at('06:' + String(10 + i).padStart(2, '0')) })); });
+  w.visits = ids.map((id, i) => visitRow(i + 1, id, 'C01', 'Alex Test', { depth_in: 3, shoveled: true, ice_melt_bags: 2, sand_buckets: 1,
+    machines: [{ type: 'bobcat', unit: 'BT13', attachment: 'bucket', operator_key: 'C01', operator_name: 'Alex Test', minutes: 45 }] }));
+  return w;
+};
+
+test('iphone print: Print sheets on a Home Screen app shares Route sheets.pdf, cut where the phone\'s own print cuts it', async ({ page }) => {
+  await iphoneOpen(page, sheetsWorld());
+  await page.click('#printSheets');
+  await expect(page.locator('#printsheets .sheet').first().locator('h1')).toContainText('Route N2');
+  await expect(page.locator('#printNow')).toBeEnabled({ timeout: 30000 });
+  expect(await printed(page)).toBe(0);
+  await page.click('#printNow');
+  await expect.poll(async () => (await shares(page)).length).toBe(1);
+  await expect.poll(async () => (await shares(page))[0].count).toBeGreaterThan(0);
+  const s = (await shares(page))[0];
+  expect(s).toMatchObject({ name: 'Route sheets.pdf', type: 'application/pdf', active: true });
+  const { pages } = await routeListsPdf(page);
+  expect(s.count).toBe(pages);
+});
+
+test('iphone print: on a computer Print sheets prints as before', async ({ page }) => {
+  await iphoneOpen(page, sheetsWorld(), { standalone: 'none' });
+  await page.click('#printSheets');
+  await expect.poll(() => printed(page)).toBe(1);
+  await expect(page.locator('#printpdf')).toHaveCount(0);
+  expect(await shares(page)).toEqual([]);
+});

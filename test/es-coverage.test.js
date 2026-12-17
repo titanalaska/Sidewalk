@@ -240,6 +240,10 @@ const NOT_SHOWN = {
   '400 24px system-ui, sans-serif': 'a canvas font (lib/crewcardsui.js)',
   '400 22px system-ui, sans-serif': 'a canvas font (lib/crewcardsui.js)',
   'Shovel Command ·': 'the app\'s name on the shared crew-card picture (canvas); the winter word after it goes through say()',
+  // iPhone print (12/16/26): the PDF's file name, which the iPhone's Share screen shows; English like the Drive PDFs
+  'Route sheets.pdf': 'the PDF file name of Print sheets on an iPhone Home Screen app (lib/shiftlogui.js openPrint)',
+  'Site map.pdf': 'the PDF file name of Print map on an iPhone Home Screen app (lib/app.js showMapPrint)',
+  'Route maps.pdf': 'the PDF file name of Print maps for a route on an iPhone Home Screen app (lib/app.js showMapPrint)',
   'Snow Route Sheets': 'the Drive folder\'s name (Code.js SHEETS_FOLDER)',
   // Spanish everywhere, Ship 2: translate's refusals (Code.js translate_). lib/estyped.js never shows a server reason: a failed ask
   // stays quiet and the English stays on screen.
@@ -345,6 +349,8 @@ const LEAVES_THE_APP = {
   'lib/trainsheet.js': ['fileName'], // the PDF's file name ("<day> Crew training.pdf"): a Drive / download name, English
   'lib/training.js': ['copyRows'],   // the Titan copy's folder name ("Training"): a SharePoint folder, English
   'lib/share.js': ['message'], // the text message the Share button sends; its toast and dialog live in lib/app.js
+  'lib/printpdf.js': '*',   // iPhone print (12/16/26): a PDF's bytes, no words
+  'lib/pdfdraw.js': '*',    // iPhone print: css and tag names for drawing the pages, no words
 };
 
 // The screens still owed their rows (the area tasks delete their entries; Task 9 asserts this is empty). '*' = the whole file.
@@ -444,6 +450,8 @@ const BUILT = {
   // Route list polish (11/26/26): the print view's wait line, its counted pieces (the "1 line" sentences are whole literals).
   'Translating': ['Translating 4 lines…', 'Traduciendo 4 líneas…'],
   'lines will print in English.': ['2 lines will print in English.', '2 líneas se imprimirán en inglés.'],
+  // iPhone print (12/16/26): the PDF's progress beside Print
+  'Making the PDF: page': ['Making the PDF: page 2 of 4…', 'Haciendo el PDF: página 2 de 4…'],
   // Task 3 (11/25/26): the half-Spanish lines' pieces, each with the line the code builds and the Spanish the rules make of it.
   "couldn't be made on this phone (no signal?). Their zone lists still print.": ["2 maps couldn't be made on this phone (no signal?). Their zone lists still print.",
     '2 mapas no se pudieron hacer en este teléfono (¿sin señal?). Sus listas de zonas sí se imprimen.'],
@@ -699,6 +707,7 @@ const BUILT_SITES = {
   "The laptop's sign-in ended": ['lib/hoursui.js signinLine'],
   'Translating': ['lib/shiftlogui.js printWait'],
   'lines will print in English.': ['lib/shiftlogui.js printWait'],
+  'Making the PDF: page': ['lib/pdfview.js onPage'],
   'couldn\'t be made on this phone (no signal?). Their zone lists still print.': ['lib/app.js printRouteMaps'],
   'still on the clock. Tap End shift first, or their End has to be typed with Set shift.': ['lib/boardui.js clearAsk'],
   'with no End shift)': ['lib/crewstats.js cardLines'],
@@ -1066,6 +1075,7 @@ const KEEP_EN = new Set(['Shovel', 'Command', 'Titan', 'Inventory', 'Bobcat', 'S
   'Time', 'Out', 'Daily', 'Log', 'Blower', 'IceMelt', 'Bootprint', 'bootprint', 'export', 'html',
   'night', 'day', 'MM', 'DD', 'DDTHH',
   'iPhone',   // Apple's phone: a product name (snow alerts, the add-to-home-screen line)
+  'PDF',      // the file type (iPhone print, 12/16/26: Haciendo el PDF…): the same word in Spanish
   'WebGL',    // the phone's map graphics, named in brackets so a helper can look it up (the snow map's failure line, 12/10/26)
   'Trello',   // the board the route sheets go to (12/1/26): a product name, "Enviar a Trello"
   'fieldops', 'Todd', 'token', 'Operations',   // the Titan account on the Trello board, the person who adds members, and Trello's own word

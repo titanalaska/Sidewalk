@@ -202,3 +202,63 @@ test('Print map: the English / Español buttons; Español translates the page\'s
   await expect(sheet).toContainText('Materials: ~8 buckets sand');
   expect(errors).toEqual([]);
 });
+
+// ---------- iPhone print (Ben 12/8/26; proven on his iPhone 12/16/26) ----------
+// On an iPhone's Home Screen app window.print() does nothing, so the map page becomes a PDF once its pictures are in, and Print
+// hands it to the Share screen (test/share-fake.js plays the iPhone). Every test above is the computer's control: it prints once.
+const { homeScreen, testShare, shares, sharedPages } = require('./share-fake.js');
+
+test('iphone print: Print map on a Home Screen app shares Site map.pdf, one page with the map picture on it', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  await tiles(page);
+  await homeScreen(page);
+  await testShare(page);
+  await page.addInitScript(() => { window.__prints = 0; window.print = () => { window.__prints++; }; });
+  await open(page, { token: 'tok-matt', snow: fakeSnow(mapWorld()) });
+  await page.click('nav [data-tab="sites"]');
+  await page.click('[data-map="S1"]');
+  await expect(page.locator('#mapprint')).toBeEnabled({ timeout: 20000 });
+  await page.click('#mapprint');
+  await expect(page.locator('#printview[data-mapprint]')).toBeVisible({ timeout: 15000 });
+  await expect(page.locator('#mapPrintNow')).toBeEnabled({ timeout: 20000 });
+  expect(await page.evaluate(() => window.__prints)).toBe(0);
+  await page.click('#mapPrintNow');
+  await expect.poll(async () => (await shares(page)).length).toBe(1);
+  await expect.poll(async () => (await shares(page))[0].count).toBe(1);
+  expect((await shares(page))[0]).toMatchObject({ name: 'Site map.pdf', type: 'application/pdf', active: true });
+  // the picture is drawn into the page: on paper the map is 720 px wide on the PDF's 816 px page, drawn twice as fine (1632 x 2112),
+  // and its walks are blue. A page with the picture left out would have only the black text and table lines.
+  const pages = await sharedPages(page);
+  expect(pages.map((p) => [p.w, p.h])).toEqual([[1632, 2112]]);
+  expect(pages[0].blue).toBeGreaterThan(5000);
+  expect(await page.evaluate(() => window.__prints)).toBe(0);
+  expect(errors).toEqual([]);
+});
+
+test('iphone print: Print maps for a route on a Home Screen app shares Route maps.pdf, a page per site', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  await tiles(page);
+  await homeScreen(page);
+  await testShare(page);
+  await page.addInitScript(() => { window.__prints = 0; window.print = () => { window.__prints++; }; });
+  const state = mapWorld();
+  state.sites.push({ id: 'S2', name: 'Bare lot', rev: 1 });
+  state.routes[0].site_ids = ['S1', 'S2'];
+  await open(page, { token: 'tok-jordan', snow: fakeSnow(state) });
+  await page.click('nav [data-tab="routes"]');
+  await page.click('[data-printroute="R1"]');
+  await expect(page.locator('#printview[data-mapprint]')).toBeVisible({ timeout: 40000 });
+  await expect(page.locator('#printsheets .mp-sheet')).toHaveCount(2);
+  await expect(page.locator('#mapPrintNow')).toBeEnabled({ timeout: 20000 });
+  await page.click('#mapPrintNow');
+  await expect.poll(async () => (await shares(page)).length).toBe(1);
+  await expect.poll(async () => (await shares(page))[0].count).toBe(2);   // PAC, then Bare lot on its own page
+  expect((await shares(page))[0]).toMatchObject({ name: 'Route maps.pdf', type: 'application/pdf', active: true });
+  const pages = await sharedPages(page);
+  expect(pages[0].blue).toBeGreaterThan(5000);   // PAC's picture
+  expect(pages[1].blue).toBeLessThan(500);        // Bare lot has no picture: "No zones drawn on this site yet."
+  expect(await page.evaluate(() => window.__prints)).toBe(0);
+  expect(errors).toEqual([]);
+});

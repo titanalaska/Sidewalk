@@ -2,7 +2,7 @@
 // bootstrap, getTraining (Code.js getTraining_: a crew phone gets ITS OWN answer / fresh / check rows and the pass mark, an admin gets
 // every row), trainAnswers (Code.js trainAnswers_: 1 to 30 answers, each checked against the real bank, one block written, first answer
 // wins at read time), and trainCheck / trainFresh / trainPassMark (admin only: a crew phone is refused as auth.js says).
-// Version 'pastfill-1', every reply names its action. Made-up people only (the repo is public). A helper module, never a spec file.
+// Version 'materials-1', every reply names its action. Made-up people only (the repo is public). A helper module, never a spec file.
 const bank = require('../lib/trainbank.js');
 const CrewTraining = require('../lib/training.js');
 
@@ -66,7 +66,7 @@ const bad = (reason, v) => ({ ok: false, code: 'invalid', reason, ...v });
 function snowFake(state) {
   const atNow = () => state.at || '2026-12-12T09:40:00-09:00';   // a spec may set w.at to move the fake's server clock (rows it files carry it)
   return async (body) => {
-    const v = { version: 'pastfill-1', action: body.action };
+    const v = { version: 'materials-1', action: body.action };
     const me = WHO[body.token];
     if (!me) return { ok: false, code: 'signin', reason: 'Session expired. Sign in again.', ...v };
     const admin = me.role === 'admin';
@@ -139,7 +139,7 @@ function snowFake(state) {
         if (!bank.CHECKOFFS.some((c) => c.id === body.item)) return bad('Unknown check-off item', v);
         if (typeof body.on !== 'boolean') return bad('On must be yes or no', v);
         if (typeof body.crew_id !== 'string' || !listedIds(state.crew).includes(body.crew_id)) return bad('Not on the training list', v);
-        // Here is judged per day, as Code.js trainCheck_ does (pastfill-1): only a row filed on the server's today stands. Other items: the newest ever.
+        // Here is judged per day, as Code.js trainCheck_ does (materials-1): only a row filed on the server's today stands. Other items: the newest ever.
         const standing = body.item === 'here'
           ? CrewTraining.hereOn(state.rows, body.crew_id, atNow().slice(0, 10))
           : state.rows.filter((r) => r.kind === 'check' && r.crew_id === body.crew_id && r.item === body.item).sort((a, b) => a.seq - b.seq).pop() || null;

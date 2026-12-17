@@ -112,16 +112,16 @@ test('crew stats: Alex, a lead who worked one night and was called out for one b
   const st = statsFor('C1');
   assert.equal(st.crew_id, 'C1');
   assert.equal(st.season, '2026-27');
-  assert.deepEqual(st.totals, { called_out: 2, worked: 1, no_show: 0, minutes: 480, open_nights: 0, sqft: 1900, machines: { bobcat: 120 }, help_visits: 0 });
+  assert.deepEqual(st.totals, { called_out: 2, worked: 1, no_show: 0, minutes: 480, open_nights: 0, sqft: 1900, machines: { bobcat: 120 }, help_visits: 0, ice_melt_bags: null, sand_buckets: null });
   assert.deepEqual(st.nights, [
-    { shift_id: N4, route_id: 'R1', route_name: 'N1', called_out: true, worked: true, no_show: false, minutes: 480, open: false, sqft: 1600, machines: { bobcat: 120 } },
-    { shift_id: N8, route_id: 'R1', route_name: 'N1', called_out: true, worked: false, no_show: false, minutes: null, open: false, sqft: 300, machines: {} },
+    { shift_id: N4, route_id: 'R1', route_name: 'N1', called_out: true, worked: true, no_show: false, minutes: 480, open: false, sqft: 1600, machines: { bobcat: 120 }, ice_melt_bags: null, sand_buckets: null },
+    { shift_id: N8, route_id: 'R1', route_name: 'N1', called_out: true, worked: false, no_show: false, minutes: null, open: false, sqft: 300, machines: {}, ice_melt_bags: null, sand_buckets: null },
   ]);
 });
 
 test("crew stats: Bea's typed start has no route, so the callout gives her N1", () => {
   const st = statsFor('C2');
-  assert.deepEqual(st.totals, { called_out: 2, worked: 1, no_show: 0, minutes: 360, open_nights: 0, sqft: 900, machines: { snowrator: 90 }, help_visits: 1 });
+  assert.deepEqual(st.totals, { called_out: 2, worked: 1, no_show: 0, minutes: 360, open_nights: 0, sqft: 900, machines: { snowrator: 90 }, help_visits: 1, ice_melt_bags: null, sand_buckets: null });
   assert.equal(night(st, N4).route_id, 'R1');
   assert.equal(night(st, N4).sqft, 600);
 });
@@ -222,7 +222,7 @@ test('crew stats: an archived zone still counts at its area', () => {
 
 test('crew stats: someone with no rows anywhere', () => {
   const st = statsFor('C9');
-  assert.deepEqual(st.totals, { called_out: 0, worked: 0, no_show: 0, minutes: 0, open_nights: 0, sqft: 0, machines: {}, help_visits: 0 });
+  assert.deepEqual(st.totals, { called_out: 0, worked: 0, no_show: 0, minutes: 0, open_nights: 0, sqft: 0, machines: {}, help_visits: 0, ice_melt_bags: null, sand_buckets: null });
   assert.deepEqual(st.nights, []);
 });
 
@@ -230,7 +230,7 @@ test('crew stats: cardLines for Alex', () => {
   const c = S.cardLines(statsFor('C1'));
   assert.equal(c.season, 'Winter 2026-27');
   assert.deepEqual(c.rows, [['Nights worked', '1 (called out 2, no-show 0)'], ['Hours', '8:00'], ['Sq ft cleared', '1,900'],
-    ['Machines', 'Bobcat 120 min'], ['Help visits', '0']]);
+    ['Machines', 'Bobcat 120 min'], ['Materials', 'none'], ['Help visits', '0']]);
   assert.deepEqual(c.nights, [
     { when: 'Night of 12/4', route: 'N1', hours: '8:00', sqft: '1,600 sq ft', machines: 'Bobcat 120' },
     { when: 'Night of 11/8', route: 'N1', hours: 'called out', sqft: '300 sq ft', machines: '' },
@@ -252,7 +252,7 @@ test('crew stats: cardLines words for the other cases', () => {
   assert.equal(fake(33.3), '0');
   // Two machines: in the card's fixed order, Blower, Snowrator, Bobcat, Sweepster.
   const two = S.cardLines({ season: '2026-27', totals: { called_out: 0, worked: 0, no_show: 0, minutes: 0, open_nights: 2, sqft: 0, machines: { bobcat: 212, snowrator: 265 }, help_visits: 3 }, nights: [] });
-  assert.deepEqual(two.rows.slice(1), [['Hours', '0:00 (2 nights with no End shift)'], ['Sq ft cleared', '0'], ['Machines', 'Snowrator 265 min · Bobcat 212 min'], ['Help visits', '3']]);
+  assert.deepEqual(two.rows.slice(1), [['Hours', '0:00 (2 nights with no End shift)'], ['Sq ft cleared', '0'], ['Machines', 'Snowrator 265 min · Bobcat 212 min'], ['Materials', 'none'], ['Help visits', '3']]);
 });
 
 test('crew stats: a walk tapped Cleared twice in one pass counts once', () => {

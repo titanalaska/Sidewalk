@@ -1,6 +1,6 @@
 // Past-shift fill, Task 6 (Matt + the dispatcher, 12/15/26): the Site card's "For:" shift picker (admins only) and quarter
 // bags / buckets. The real page over file:// at 320 px against a small fake backend that mirrors the server's saveVisit
-// (pastfill-1): `shift_id` absent = the current shift; present from a non-admin = forbidden 'Only Matt or the dispatcher can fill an
+// (materials-1): `shift_id` absent = the current shift; present from a non-admin = forbidden 'Only Matt or the dispatcher can fill an
 // earlier shift'; present from an admin = a real shift of the open storm; bags / buckets are multiples of 0.25 (else
 // 'Bags must be in quarters (0.25, 0.5, 0.75 …)' / the Buckets twin). Made-up names only.
 //
@@ -47,7 +47,7 @@ const quarter = (v) => {
 
 function fakeSnow(state) {
   return (body) => {
-    const v = { version: 'pastfill-1', action: body.action };
+    const v = { version: 'materials-1', action: body.action };
     const admin = body.token === 'tok-matt';
     if (!admin && body.token !== 'tok-crew') return { ok: false, code: 'signin', reason: 'Session expired. Sign in again.', ...v };
     const me = admin ? { name: 'Matthew', role: 'admin', crew_id: null } : { name: 'Jordan Demo', role: 'crew', crew_id: 'C03' };

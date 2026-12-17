@@ -365,6 +365,7 @@ const ONE_WORD_ENGLISH = {
   BT: 'the save name prefix BT-<check> in lib/btcarry.js (crew hours Task 10): sent to the server, never shown; BT is BuilderTrend, the same in Spanish',
   H2B: 'the visa tag on the Hours page and Add people (lib/hoursui.js, 12/8/26): an initialism, the same in Spanish',
   PDFs: 'the plural of the same unit; the whole line has its rule',
+  Sand: 'the second half of the Stats card\'s Materials line (lib/crewstats.js materialWords, 12/17/26): built with a count and the whole line has its rule in lib/es.js; a bare Sand row would bite typed text',
   Trello: 'the Trello block heading in the storm panel (12/1/26): a product name',
   EN: 'the language buttons (index.html): the codes name the languages',
   ES: 'the language buttons (index.html)',
@@ -425,6 +426,8 @@ const ONE_WORD_ENGLISH = {
 const BUILT = {
   // Crew training, the crew's Training screen (Task 9, 12/9/26): the outbox line, built with a count.
   'Saving': ['Saving 3 answers…', 'Guardando 3 respuestas…'],
+  // The Stats card's Materials row (12/17/26): built with counts; the Spanish rule reads the whole line.
+  'Ice melt': ['Ice melt 4 bags · Sand 6 buckets', 'Derretidor de hielo 4 bolsas · Arena 6 cubetas'],
   // The trainers' roll call (12/11/26): the Here count, the Board shortcut and its progress lines are built with counts; the Spanish rules read each whole line.
   'Here today:': ['Here today: 8 of 61', 'Presentes hoy: 8 de 61'],
   'Here': ['Here 12/9: 8 of 61', 'Presentes el 12/9: 8 de 61'],
@@ -685,6 +688,7 @@ const BUILT = {
 // missing-row check reports them: one worked example no longer vouches for every other line that holds the same words.
 const BUILT_SITES = {
   'Saving': ['lib/trainingui.js statusText'],
+  'Ice melt': ['lib/crewstats.js materialWords'],
   'Here today:': ['lib/trainingui.js hereCount'],
   'Here': ['lib/trainingui.js hereCount'],
   "Tick tonight's Board (": ['lib/trainingui.js boardSlotHtml'],

@@ -47,7 +47,7 @@ function world() {
 
 function fakeSnow(state) {
   return async (body) => {
-    const v = { version: 'pastfill-1', action: body.action };
+    const v = { version: 'materials-1', action: body.action };
     if (body.token !== 'tok-matt') return { ok: false, code: 'signin', reason: 'Session expired. Sign in again.', ...v };
     const me = { name: 'Matthew', role: 'admin', crew_id: null };
     if (body.action === 'bootstrap') return { ok: true, me, sites: [], routes: state.routes, zones: [], crew: state.crew, post: null, moves: [], callouts: [], gear: [], ...v };
@@ -98,7 +98,7 @@ test('crew stats: the card opens without asking; Stats asks once and shows the s
   await expect(box).toContainText('Winter 2026-27');
   expect(w.asks).toEqual(['C01']);
   const rows = await box.locator('table.stats-tot tr').evaluateAll((trs) => trs.map((tr) => [tr.children[0].innerText, tr.children[1].innerText]));
-  expect(rows).toEqual([['Nights worked', '1 (called out 2, no-show 0)'], ['Hours', '8:00'], ['Sq ft cleared', '1,900'], ['Machines', 'Bobcat 120 min'], ['Help visits', '0']]);
+  expect(rows).toEqual([['Nights worked', '1 (called out 2, no-show 0)'], ['Hours', '8:00'], ['Sq ft cleared', '1,900'], ['Machines', 'Bobcat 120 min'], ['Materials', 'none'], ['Help visits', '0']]);
   // One night = two lines on a phone: the night and its route, then hours · sq ft · machines. A part with nothing to say is left out.
   const nights = await box.locator('ul.stats-nights li').evaluateAll((lis) => lis.map((li) => ['.sn-when', '.sn-route', '.sn-hours', '.sn-sqft', '.sn-mach'].map((s) => { const e = li.querySelector(s); return e ? e.innerText : ''; })));
   expect(nights).toEqual([['Night of 12/4', 'N1', '8:00', '1,600 sq ft', 'Bobcat 120'], ['Night of 11/8', 'N1', 'called out', '300 sq ft', '']]);
@@ -184,4 +184,34 @@ test("crew stats: the Board's person card has no Stats button (the spec: nothing
   await page.click('[data-act="card"]');
   await expect(page.locator('#dlgIn')).toContainText('Gear on hand');
   await expect(page.locator('#w_stats')).toHaveCount(0);
+});
+
+// Season material counter (12/17/26): a person's own bags and buckets ride on getCrewStats as ice_melt_bags / sand_buckets and the
+// Stats card shows them through CrewStats.cardLines. Worked on paper: 4 bags + 6 buckets -> "Ice melt 4 bags · Sand 6 buckets";
+// Spanish (plural rules in lib/es.js): "Derretidor de hielo 4 bolsas · Arena 6 cubetas" under the row name "Materiales".
+const MATERIALS = { ...ALEX, totals: { ...ALEX.totals, ice_melt_bags: 4, sand_buckets: 6 } };
+const matRow = (page) => page.locator('#w_statsbox table.stats-tot tr', { has: page.locator('th', { hasText: /^(Materials|Materiales)$/ }) });
+
+test('crew stats: the Materials row reads the bags and buckets', async ({ page }) => {
+  const w = world();
+  w.replies.push(MATERIALS);
+  await open(page, w);
+  await card(page, 'C01');
+  await page.click('#w_stats');
+  await expect(page.locator('#w_statsbox')).toContainText('Winter 2026-27');
+  await expect(matRow(page)).toHaveCount(1);
+  await expect(matRow(page).locator('td')).toHaveText('Ice melt 4 bags · Sand 6 buckets');
+});
+
+test('crew stats: the Materials row in Spanish', async ({ page }) => {
+  const w = world();
+  w.replies.push({ ...ALEX, totals: { ...ALEX.totals, ice_melt_bags: 1, sand_buckets: 6 } });
+  await page.addInitScript(() => localStorage.setItem('snow-lang', 'es'));
+  await open(page, w);
+  await card(page, 'C01');
+  await page.click('#w_stats');
+  await expect(page.locator('#w_statsbox table.stats-tot')).toBeVisible();
+  await expect(matRow(page)).toHaveCount(1);
+  await expect(matRow(page).locator('th')).toHaveText('Materiales');
+  await expect(matRow(page).locator('td')).toHaveText('Derretidor de hielo 1 bolsa · Arena 6 cubetas');
 });

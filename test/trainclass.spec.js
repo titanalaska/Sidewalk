@@ -279,3 +279,62 @@ test('Spanish: the class words read in Spanish and the statement keeps its own S
   await poll(page);
   await expect(page.locator('#tq_wait')).toHaveText('Espera a Matt');
 });
+
+// Fix round 1 (review Important 1): a quiz open when the class begins must not come back when the class ends.
+test('a quiz open when the class begins is gone when it ends: the full list, not the old quiz', async ({ page }) => {
+  const w = classWorld({ onlyC01: true });
+  await open(page, w, 'tok-abel');                                        // no class yet
+  await page.locator('[data-trq="pretrip"][data-trl="1"]').click();
+  await expect(page.locator('#tq_yes')).toBeVisible();                    // the old quiz screen, not the class
+  await expect(page.locator('.tq-class')).toHaveCount(0);
+  await openClass(w);
+  await poll(page, 15000);
+  await expect(page.locator('.tq-class')).toBeVisible();
+  await asMatt(w, { action: 'classEnd', class_id: classId(w) });
+  await poll(page);
+  await expect(page.locator('.tr-quiz')).toHaveCount(13);
+  await expect(page.locator('.tq-class')).toHaveCount(0);
+  await expect(page.locator('#tq_yes')).toHaveCount(0);
+});
+
+// R5: Show answer on a phone that did not answer: the answer and fix, no Yes / No, no Right / wrong of its own.
+test('a held phone that did not answer sees the answer and fix after Show answer, with no buttons', async ({ page }) => {
+  const w = classWorld();
+  await openClass(w);
+  await asMatt(w, { action: 'classMove', class_id: classId(w), num: 4 });
+  await open(page, w, 'tok-abel');
+  await page.locator('#tq_yes').waitFor();
+  await asMatt(w, { action: 'classShow', class_id: classId(w) });
+  await poll(page);
+  await expect(page.locator('.tq-fb')).toContainText('The answer is No');
+  await expect(page.locator('.tq-fb .tq-fix').first()).toHaveText(stmt(4).fix_en);
+  await expect(page.locator('.tq-fb.right, .tq-fb.wrong')).toHaveCount(0);
+  await expect(page.locator('#tq_yes')).toHaveCount(0);
+  await expect(page.locator('#tq_no')).toHaveCount(0);
+  await expect(main(page)).not.toContainText('Right');
+});
+
+// R6: the results screen shows the person's own score for the class level. Statements 1,2,3,4,6 answered: 1,2,3,6 right (Yes), 4 wrong (said Yes) = 4 of 5.
+test('at the results screen a held phone shows its own score and Wait for Matt', async ({ page }) => {
+  const w = classWorld();
+  await openClass(w);
+  await open(page, w, 'tok-abel');
+  for (const n of [1, 2, 3, 4, 6]) {
+    await page.locator('#tq_yes').waitFor();
+    await page.click('#tq_yes');
+    await expect.poll(() => w.received.length).toBe([1, 2, 3, 4, 6].indexOf(n) + 1);
+    if (n !== 6) { await asMatt(w, { action: 'classMove', class_id: classId(w), num: n === 4 ? 6 : n + 1 }); await poll(page); }
+  }
+  await asMatt(w, { action: 'classMove', class_id: classId(w), num: null });
+  await poll(page);
+  await expect(page.locator('.tq-score')).toHaveText('✓ 4 of 5');
+  await expect(page.locator('#tq_wait')).toHaveText('Wait for Matt');
+});
+
+test('Spanish: the score line at the results screen', async ({ page }) => {
+  const w = classWorld();
+  await openClass(w);
+  await asMatt(w, { action: 'classMove', class_id: classId(w), num: null });
+  await open(page, w, 'tok-abel', { es: true });
+  await expect(page.locator('.tq-score')).toHaveText('✓ 0 de 5');
+});

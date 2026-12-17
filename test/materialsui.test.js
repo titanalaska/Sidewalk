@@ -72,3 +72,18 @@ test('materials box: the archived mark is on the archived site only', () => {
   const h = UI.html(reply(), esc);
   assert.strictEqual((h.match(/\(archived\)/g) || []).length, 1);
 });
+
+test('load: a reply that makes html() throw takes the failure path and never leaves the box on Counting', async () => {
+  // A season whose text conversion throws makes html() throw (an odd reply from the server).
+  const bad = reply({ season: { toString() { throw new Error('odd'); } } });
+  assert.throws(() => UI.html(bad, (s) => String(s)), /odd/);
+  const seen = [];
+  let busy = true;
+  const ctx = { esc: (s) => String(s), read: async () => bad, signedOut() { throw new Error('no'); } };
+  await UI.load(ctx, (ok, box, r) => { seen.push([ok, box, r]); busy = false; });
+  assert.equal(seen.length, 1);
+  assert.equal(seen[0][0], false);
+  assert.equal(seen[0][1], UI.failedHtml());
+  assert.equal(seen[0][2], null);
+  assert.equal(busy, false);
+});

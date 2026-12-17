@@ -2,9 +2,10 @@
 // bootstrap, getTraining (Code.js getTraining_: a crew phone gets ITS OWN answer / fresh / check rows and the pass mark, an admin gets
 // every row), trainAnswers (Code.js trainAnswers_: 1 to 30 answers, each checked against the real bank, one block written, first answer
 // wins at read time), and trainCheck / trainFresh / trainPassMark (admin only: a crew phone is refused as auth.js says).
-// Version 'materials-1', every reply names its action. Made-up people only (the repo is public). A helper module, never a spec file.
+// Version 'classmode-1', every reply names its action. Made-up people only (the repo is public). A helper module, never a spec file.
 const bank = require('../lib/trainbank.js');
 const CrewTraining = require('../lib/training.js');
+const CrewTrainClass = require('../lib/trainclass.js');
 
 const PUBLIC = ['id', 'seq', 'kind', 'crew_id', 'quiz', 'level', 'num', 'said', 'try', 'at', 'item', 'on', 'by_name'];
 const pub = (r) => Object.fromEntries(PUBLIC.filter((k) => r[k] !== undefined).map((k) => [k, r[k]]));
@@ -44,6 +45,7 @@ function world(o = {}) {
     releaseAnswers: null,        // opens the gate and clears its 30 s safety timer
     holdAnswersMs: 0,            // the fake sits on trainAnswers this long before it answers
     networkAnswers: 0,           // the next N trainAnswers calls fail like no signal ('abort')
+    networkClass: 0,             // the next N getClass calls fail like no signal
     networkReads: 0,             // the next N getTraining calls fail like no signal
     holdReadsMs: 0,              // the fake sits on getTraining this long, its reply already made (a read that left before a tap)
     sheetsFailed: [],            // [{ day, at }]: the admin reply's sheets_failed (Code.js trainingSheetsFailed_ works it out; final review M3)
@@ -63,10 +65,35 @@ const NOW_MS = Date.parse('2026-12-12T09:40:00-09:00');
 const isoAK = (ms) => new Date(ms - 9 * 3600 * 1000).toISOString().slice(0, 19) + '-09:00';
 const bad = (reason, v) => ({ ok: false, code: 'invalid', reason, ...v });
 
+// ---- class mode (Task 4, 12/17/26): the server's getClass / classOpen / classMove / classShow / classEnd, through the SAME shared CrewTrainClass
+// (state, answerProblem). Rows are kind 'class' in state.rows, as in the Training tab; a held phone is one ticked Here today. The fake keeps
+// no cache (the server's cache is its own business): every call works from the rows.
+const dayOfAt = (at) => String(at).slice(0, 10);
+function classHereIds(state, now) { return listedIds(state.crew).filter((id) => CrewTraining.hereOn(state.rows, id, dayOfAt(now))); }
+function classTryOf(state, id, quiz, level) { const ts = CrewTraining.tries(state.rows, id, quiz, level, bank); return ts[ts.length - 1]; }
+function classView(state, me, now, admin) {
+  const st = CrewTrainClass.state(state.rows, now);
+  if (!st) return null;
+  const here = classHereIds(state, now), id = me.crew_id, held = !!id && here.includes(id);
+  const stmts = CrewTraining.statements(bank, st.quiz, st.level).map((x) => x.n);
+  const triedBy = (x) => classTryOf(state, x, st.quiz, st.level).answers;
+  const answered = st.num === null ? here.filter((x) => stmts.every((n) => triedBy(x)[n])).length : here.filter((x) => triedBy(x)[st.num]).length;
+  const mine = held ? classTryOf(state, id, st.quiz, st.level) : null;
+  const out = { class_id: st.class_id, quiz: st.quiz, level: st.level, num: st.num, shown: st.shown, held, my_try: mine ? mine.n : null,
+    my_said: mine && st.num !== null && mine.answers[st.num] ? mine.answers[st.num].said : null, answered, here_count: here.length };
+  if (admin && st.num === null) out.results = { passed: 0, finished: 0, here_count: here.length, most_missed: null };
+  return out;
+}
+function classRow(state, st, act, num, me, now) {
+  const row = { id: 'TR-' + stamp(state), seq: state.seq, kind: 'class', class_id: st.class_id, act, quiz: st.quiz, level: st.level, num, at: now, by_name: me.name };
+  state.rows.push(row);
+  return row;
+}
+
 function snowFake(state) {
   const atNow = () => state.at || '2026-12-12T09:40:00-09:00';   // a spec may set w.at to move the fake's server clock (rows it files carry it)
   return async (body) => {
-    const v = { version: 'materials-1', action: body.action };
+    const v = { version: 'classmode-1', action: body.action };
     const me = WHO[body.token];
     if (!me) return { ok: false, code: 'signin', reason: 'Session expired. Sign in again.', ...v };
     const admin = me.role === 'admin';
@@ -93,6 +120,40 @@ function snowFake(state) {
       if (state.holdReadsMs) await new Promise((r) => setTimeout(r, state.holdReadsMs));
       return out;
     }
+    if (body.action === 'getClass') {
+      state.classCalls = (state.classCalls || 0) + 1;
+      if (state.networkClass > 0) { state.networkClass--; return 'abort'; }
+      return { ok: true, class: classView(state, me, atNow(), admin), ...v };
+    }
+    if (['classOpen', 'classMove', 'classShow', 'classEnd'].includes(body.action)) {
+      if (!admin) { state.refused.push({ who: me.crew_id, action: body.action }); return { ok: false, code: 'forbidden', reason: 'Only Matt can do that.', ...v }; }
+      const now = atNow();
+      if (body.action === 'classOpen') {
+        const q = bank.QUIZZES.find((x) => x.id === body.quiz);
+        if (!q) return bad('Unknown quiz', v);
+        if (typeof body.level !== 'number' || !Object.prototype.hasOwnProperty.call(q.levels, body.level)) return bad('Unknown level', v);
+        const first = CrewTraining.statements(bank, body.quiz, body.level)[0].n;
+        state.classSeq = (state.classSeq || 0) + 1;
+        const st = { class_id: 'CL-' + state.classSeq, quiz: body.quiz, level: body.level };
+        classRow(state, st, 'open', first, me, now);
+        // The server's rule at the open: a Here person whose current try holds ANY answer gets a fresh one (the class try).
+        classHereIds(state, now).forEach((id) => {
+          const cur = classTryOf(state, id, body.quiz, body.level);
+          if (Object.keys(cur.answers).length) state.rows.push({ id: 'TR-' + stamp(state), seq: state.seq, kind: 'fresh', crew_id: id, quiz: body.quiz, level: body.level, try: cur.n + 1, at: now, by_name: me.name });
+        });
+        return { ok: true, class: classView(state, me, now, admin), ...v };
+      }
+      const st = CrewTrainClass.state(state.rows, now);
+      if (!st || st.class_id !== body.class_id) return { ok: false, code: 'conflict', reason: 'That class has ended', ...v };
+      if (body.action === 'classEnd') { classRow(state, st, 'end', st.num, me, now); return { ok: true, class: null, ...v }; }
+      let num = st.num;
+      if (body.action === 'classMove') {
+        num = body.num;
+        if (!(num === null || CrewTraining.statements(bank, st.quiz, st.level).some((x) => x.n === num))) return bad('Unknown statement', v);
+      }
+      classRow(state, st, body.action === 'classMove' ? 'move' : 'show', num, me, now);
+      return { ok: true, class: classView(state, me, now, admin), ...v };
+    }
     if (body.action === 'trainAnswers') {
       state.answerCalls++;
       if (state.holdAnswersMs) await new Promise((r) => setTimeout(r, state.holdAnswersMs));
@@ -101,6 +162,9 @@ function snowFake(state) {
       if (!me.crew_id) return bad('No crew card', v);
       const items = body.answers;
       if (!Array.isArray(items) || items.length < 1 || items.length > 30) return bad('Send 1 to 30 answers', v);
+      // The class gate (Code.js trainAnswers_): a phone ticked Here while a class is live may send only what the class has reached.
+      const cst = CrewTrainClass.state(state.rows, atNow());
+      if (cst && classHereIds(state, atNow()).includes(me.crew_id) && items.some((it) => CrewTrainClass.answerProblem(cst, it))) return { ok: false, code: 'class', reason: 'Wait for Matt', ...v };
       const recs = [];
       for (const it of items) {
         const q = bank.QUIZZES.find((x) => x.id === (it && it.quiz));
@@ -145,7 +209,12 @@ function snowFake(state) {
           : state.rows.filter((r) => r.kind === 'check' && r.crew_id === body.crew_id && r.item === body.item).sort((a, b) => a.seq - b.seq).pop() || null;
         if ((standing ? standing.on === true : false) === body.on) return { ok: true, written: 0, record: standing ? pub(standing) : null, ...v };
         const row = { id: 'TR-' + stamp(state), seq: state.seq, kind: 'check', crew_id: body.crew_id, item: body.item, on: body.on, at: atNow(), by_name: me.name };
+        const live = body.item === 'here' && body.on ? CrewTrainClass.state(state.rows, atNow()) : null;
         state.rows.push(row);
+        if (live) {   // ticked Here mid-class: a try that holds any answer is left behind for a fresh one
+          const cur = classTryOf(state, body.crew_id, live.quiz, live.level);
+          if (Object.keys(cur.answers).length) state.rows.push({ id: 'TR-' + stamp(state), seq: state.seq, kind: 'fresh', crew_id: body.crew_id, quiz: live.quiz, level: live.level, try: cur.n + 1, at: atNow(), by_name: me.name });
+        }
         return { ok: true, written: 1, record: pub(row), ...v };
       }
       const q = bank.QUIZZES.find((x) => x.id === body.quiz);
@@ -167,4 +236,4 @@ function holdAnswers(w) {
   let timer; w.gateAnswers = new Promise((r) => { w.releaseAnswers = () => { clearTimeout(timer); r(); }; timer = setTimeout(r, 30000); });
 }
 
-module.exports = { world, snowFake, WHO, person, staffIds, holdAnswers };
+module.exports = { classView, world, snowFake, WHO, person, staffIds, holdAnswers };

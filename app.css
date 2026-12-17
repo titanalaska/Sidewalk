@@ -642,6 +642,7 @@ header #who{flex:1 1 auto;min-width:0;text-align:left}
 .tq-fb.wrong{background:var(--warn-bg);color:var(--warn);border-color:var(--warn)}
 .tq-fb .tq-fix{margin:6px 0 0;font-size:16px;color:var(--ink)}
 .tq-fb .tq-fix.muted{color:var(--muted)}
+.tq-wait{margin:14px 0;padding:12px;border-radius:10px;border:2px solid var(--line);font-size:19px;font-weight:600;text-align:center;overflow-wrap:anywhere}
 .tq-next{width:100%;min-height:64px;margin-top:10px;font-size:20px}
 .tq-score{margin:14px 0 10px;font-size:28px}
 .tq-a{margin-top:10px}

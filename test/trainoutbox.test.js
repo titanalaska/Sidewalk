@@ -39,6 +39,26 @@ test('outbox: network and busy keep everything and say retry; an unreadable repl
   assert.equal(await box.flush(async () => { throw new Error('boom'); }, 'C1'), 'retry');
   assert.equal(box.pending('C1').length, 2);
 });
+// Class mode (Task 4, 12/17/26; review focus 3): while a class holds a phone the server refuses an answer to a question the class has not
+// reached with code 'class'. That is for good until the trainer moves: sending it again would be refused again, for ever.
+test('a class refusal drops the entry, never retries', async () => {
+  const box = Outbox.make(mem()); box.add(ans(4));
+  const call = recorder([{ ok: false, code: 'class', reason: 'Wait for Matt' }, { ok: true }]);
+  assert.equal(await box.flush(call, 'C1'), 'dropped');
+  assert.equal(box.pending('C1').length, 0);
+  assert.equal(call.calls.length, 1);                       // one call: not asked again
+  assert.equal(await box.flush(call, 'C1'), 'idle');
+  assert.equal(call.calls.length, 1);
+});
+test('a class refusal of a batch halves it: the answers the class took go in, only the refused one is dropped', async () => {
+  // [1,2] refused (2 is ahead of the class) -> [1] taken, [2] refused alone: dropped. 3 calls, nothing left.
+  const box = Outbox.make(mem()); fill(box, 2);
+  const refuse = { ok: false, code: 'class', reason: 'Wait for Matt' };
+  const call = recorder([refuse, { ok: true }, refuse]);
+  assert.equal(await box.flush(call, 'C1'), 'sent');
+  assert.deepEqual(call.calls.map((c) => c.body.answers.map((a) => a.num)), [[1, 2], [1], [2]]);
+  assert.equal(box.pending('C1').length, 0);
+});
 test('outbox: signin keeps everything and says signin', async () => {
   const box = Outbox.make(mem()); fill(box, 3);
   assert.equal(await box.flush(recorder([{ ok: false, code: 'signin' }]), 'C1'), 'signin');

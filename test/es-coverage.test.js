@@ -426,8 +426,9 @@ const ONE_WORD_ENGLISH = {
 const BUILT = {
   // Crew training, the crew's Training screen (Task 9, 12/9/26): the outbox line, built with a count.
   'Saving': ['Saving 3 answers…', 'Guardando 3 respuestas…'],
+  // The Stats card's Materials row (12/17/26): built with counts (quarter bags make decimals); the Spanish rule reads the whole line.
+  'Ice melt': ['Ice melt 2.5 bags · Sand 6 buckets', 'Derretidor de hielo 2.5 bolsas · Arena 6 cubetas'],
   // The Stats card's Materials row (12/17/26): built with counts; the Spanish rule reads the whole line.
-  'Ice melt': ['Ice melt 4 bags · Sand 6 buckets', 'Derretidor de hielo 4 bolsas · Arena 6 cubetas'],
   // The trainers' roll call (12/11/26): the Here count, the Board shortcut and its progress lines are built with counts; the Spanish rules read each whole line.
   'Here today:': ['Here today: 8 of 61', 'Presentes hoy: 8 de 61'],
   'Here': ['Here 12/9: 8 of 61', 'Presentes el 12/9: 8 de 61'],

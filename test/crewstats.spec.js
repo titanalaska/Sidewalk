@@ -205,7 +205,7 @@ test('crew stats: the Materials row reads the bags and buckets', async ({ page }
 
 test('crew stats: the Materials row in Spanish', async ({ page }) => {
   const w = world();
-  w.replies.push({ ...ALEX, totals: { ...ALEX.totals, ice_melt_bags: 1, sand_buckets: 6 } });
+  w.replies.push({ ...ALEX, totals: { ...ALEX.totals, ice_melt_bags: 2.5, sand_buckets: 0.75 } });
   await page.addInitScript(() => localStorage.setItem('snow-lang', 'es'));
   await open(page, w);
   await card(page, 'C01');
@@ -213,5 +213,5 @@ test('crew stats: the Materials row in Spanish', async ({ page }) => {
   await expect(page.locator('#w_statsbox table.stats-tot')).toBeVisible();
   await expect(matRow(page)).toHaveCount(1);
   await expect(matRow(page).locator('th')).toHaveText('Materiales');
-  await expect(matRow(page).locator('td')).toHaveText('Derretidor de hielo 1 bolsa · Arena 6 cubetas');
+  await expect(matRow(page).locator('td')).toHaveText('Derretidor de hielo 2.5 bolsas · Arena 0.75 cubetas');
 });

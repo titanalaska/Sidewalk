@@ -275,6 +275,11 @@ test('walk totals (Matt, 11/23/26): each part of the Sites / Routes line reads w
   assert.equal(Es.translateString('Hand 300 bags'), 'Hand 300 bags');
   assert.equal(Es.translateString('Heated 640 ft'), 'Heated 640 ft');
   assert.equal(Es.translateString('Zebra Hand 300'), 'Zebra Hand 300'); // only a whole part, never the tail of other text
+  // the Stats Materials row (12/17/26): quarter bags make decimals; 1 is the only singular
+  assert.equal(Es.translateString('Ice melt 2.5 bags · Sand 6 buckets'), 'Derretidor de hielo 2.5 bolsas · Arena 6 cubetas');
+  assert.equal(Es.translateString('Sand 0.75 buckets'), 'Arena 0.75 cubetas');
+  assert.equal(Es.translateString('Ice melt 1 bag'), 'Derretidor de hielo 1 bolsa');
+  assert.equal(Es.translateString('Ice melt 2.25 bags'), 'Derretidor de hielo 2.25 bolsas');
   assert.equal(Es.translateString('Sidewalk'), 'Banqueta');
 });
 

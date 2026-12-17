@@ -904,6 +904,9 @@ const BUILT_SITES = {
 };
 // A second (third) worked example for a piece another site builds differently: [example, Spanish, sites].
 const BUILT_ALSO = {
+  // the Storm tab's Materials box (12/17/26): the header and the total line are built from a season and a count
+  'Materials, season': [['Materials, season 2026-27', 'Materiales, temporada 2026-27', ['lib/materialsui.js html']]],
+  'Ice melt': [['Ice melt 412 bags (20,600 lb)', 'Derretidor de hielo 412 bolsas (20,600 lb)', ['lib/materialsui.js html']]],
   'Started': [['Started for 2 people', 'Empezó el turno para 2 personas', ['lib/boardui.js countText']]],
   'not saved': [['Sheets: 2 not saved', 'Hojas: 2 sin guardar', ['lib/shiftlogui.js sheetsStatus']],
     ['Added 2 of 5. Stopped: not saved. Import again for the rest.', 'Se agregaron 2 de 5. Se detuvo: no se guardó. Importa otra vez para el resto.', ['lib/mapedit.js addImported']]],

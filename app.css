@@ -771,3 +771,12 @@ details[data-hgrp="unlinked"] ul{margin:0;padding-left:20px}
 .pr-lv{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px;padding:6px 0}
 .pr-go{display:flex;flex-wrap:wrap;gap:8px}
 .pr-go button{min-height:48px}
+
+/* Storm tab Materials box (season material counter, 12/17/26) */
+#materials summary{cursor:pointer;font-weight:600;font-size:17px;min-height:44px;display:flex;align-items:center}
+#materials .mat-head{margin:8px 0 0}
+#materials .mat-at{margin:0 0 6px}
+#materials .mat-tot{margin:6px 0;font-weight:600}
+#materials .mat-bar{background:var(--line);padding:6px 8px;margin-top:10px;border-radius:6px;overflow-wrap:anywhere}
+#materials .mat-sites{list-style:none;margin:0;padding:0}
+#materials .mat-sites li{padding:6px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}

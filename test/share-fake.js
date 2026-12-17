@@ -7,7 +7,8 @@ const homeScreen = (page, v = true) => page.addInitScript((on) => {
   Object.defineProperty(Navigator.prototype, 'standalone', { configurable: true, get: () => on });
 }, v);
 
-// mode: 'ok' | 'hold' (the Share screen stays up until window.__releaseShare()) | 'abort' | 'notallowed' | 'noshare' (canShare false).
+// mode: 'ok' | 'hold' (the Share screen stays up until window.__releaseShare()) | 'abort' | 'notallowed' | 'fail' (any other refusal:
+// a DataError) | 'noshare' (canShare false). window.__shareMode can be changed between taps.
 // Each call: { name, type, size, title, active (the tap's activation when share was called), inTap, head (first 8 bytes), count (/Count) }.
 // window.__sharedFile is the last file handed over; window.__pdfLines every text the line beside Print showed, in order.
 const testShare = (page, mode = 'ok') => page.addInitScript((m) => {
@@ -33,6 +34,7 @@ const testShare = (page, mode = 'ok') => page.addInitScript((m) => {
     }).then(() => {
       if (window.__shareMode === 'abort') throw new DOMException('Share canceled', 'AbortError');
       if (window.__shareMode === 'notallowed') throw new DOMException('The request is not allowed', 'NotAllowedError');
+      if (window.__shareMode === 'fail') throw new DOMException('The file could not be shared', 'DataError');
     });
   };
   window.__pdfLines = [];

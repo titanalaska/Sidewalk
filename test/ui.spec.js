@@ -16054,6 +16054,65 @@ test('iphone print: writing what the pages already hold keeps the PDF; a real ch
   expect(makes[0]).toContain('(changed)');
 });
 
+// When the Share screen hands nothing on (Matt 12/16/26, "You write it"): backing out is the person's own choice, so nothing is said
+// and Print stays ready. The iPhone refusing (the tap's permission ran out) asks for one more tap, which is fresh permission, and the
+// PDF is already made. Any other refusal means Share cannot take this file: the line asks for one more tap, and that tap saves the
+// PDF to Files INSIDE the tap (a save after the refusal would be outside it, where an iPhone may block it). No Share at all
+// (canShare false): Print saves it to Files at once. Nothing is ever saved outside a tap.
+const routeListsReady = async (page, share) => {
+  await iphoneOpen(page, bigRouteWorld(), { share });
+  await page.click('#printRouteLists');
+  await expect(page.locator('#printNow')).toBeEnabled({ timeout: 15000 });
+};
+const downloads = (page) => { const got = []; page.on('download', (d) => got.push(d.suggestedFilename())); return got; };
+
+test('iphone print: backing out of the Share screen says nothing, and Print shares again', async ({ page }) => {
+  await routeListsReady(page, 'abort');
+  const got = downloads(page);
+  await page.click('#printNow');
+  await expect.poll(async () => (await shares(page)).length).toBe(1);
+  await page.waitForTimeout(300);   // the refusal has come back
+  await expect(page.locator('#printpdf')).toHaveText('');
+  await expect(page.locator('#printNow')).toBeEnabled();
+  await page.click('#printNow');
+  await expect.poll(async () => (await shares(page)).length).toBe(2);
+  expect(got).toEqual([]);
+});
+
+test('iphone print: the iPhone refusing the Share says Tap Print again, and the next tap shares and clears the line', async ({ page }) => {
+  await routeListsReady(page, 'notallowed');
+  const got = downloads(page);
+  await page.click('#printNow');
+  await expect(page.locator('#printpdf')).toHaveText('Tap Print again.');
+  await page.evaluate(() => { window.__shareMode = 'ok'; });
+  await page.click('#printNow');
+  await expect.poll(async () => (await shares(page)).length).toBe(2);
+  expect((await shares(page))[1]).toMatchObject({ name: 'Route lists.pdf', inTap: true });
+  await expect(page.locator('#printpdf')).toHaveText('');
+  expect(got).toEqual([]);
+});
+
+test('iphone print: any other Share refusal says Tap Print again, and that tap saves the PDF to Files inside the tap', async ({ page }) => {
+  await routeListsReady(page, 'fail');
+  const got = downloads(page);
+  await page.click('#printNow');
+  await expect(page.locator('#printpdf')).toHaveText('Tap Print again.');
+  expect(got).toEqual([]);   // never saved outside a tap
+  await page.click('#printNow');
+  await expect(page.locator('#printpdf')).toHaveText('The PDF was saved. Open it from Files to print.');
+  await expect.poll(() => got).toEqual(['Route lists.pdf']);
+  expect((await shares(page)).length).toBe(1);   // the second tap did not try Share again
+});
+
+test('iphone print: with no way to Share a file, Print saves the PDF to Files at once', async ({ page }) => {
+  await routeListsReady(page, 'noshare');
+  const got = downloads(page);
+  await page.click('#printNow');
+  await expect(page.locator('#printpdf')).toHaveText('The PDF was saved. Open it from Files to print.');
+  await expect.poll(() => got).toEqual(['Route lists.pdf']);
+  expect(await shares(page)).toEqual([]);
+});
+
 // Print sheets, on bigRouteWorld's N2 with a storm's work on it (the world of "print sheets: a 12-site route's table prints on at
 // most 2 Letter portrait pages", shortened: every site's 6 walks Cleared, a Site card each). The PDF must cut where the phone's own
 // print cuts the same view: Chromium's print of the page (routeListsPdf) is the count on paper.

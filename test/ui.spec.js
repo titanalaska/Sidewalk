@@ -7533,15 +7533,15 @@ test('"N of M saved" offers Retry only ten minutes after the End', async ({ page
 });
 
 test('a route made after the shift does not count in the Sheets line', async ({ page }) => {
-  // Worked on paper. The storm ended 10/3 8:00 AM (shift night-2026-10-02). Routes N1 (S1) and N2 (S2) are on the Post and have
-  // saved sheets. A third live route, "N3 Late Cut" (R3), was made on 10/4 (the day after the End) and holds S1, which was
-  // tapped that night and is also held by the older R1. R3 was made in a later shift and no older route is missing S1, so it is
-  // not one of that shift's routes: 2 sheets expected, 2 saved -> "Sheets: 2 saved", no Retry.
-  // Before the fix R3 counted for the earlier night: "Sheets: 2 of 3 saved" (and Retry, ten minutes after the End).
+  // The 12/15 shape, worked on paper. The storm ended 10/3 8:00 AM (shift night-2026-10-02). The shift's Post crews only N2 (R2);
+  // N1 (R1, holds S1) is on the Post with NO crew. S1 was tapped that night, so S1 is off the Board: R1 owes a sheet for it, and R2
+  // owes one for being crewed = 2 sheets, both saved. A third live route, "N3 Late Cut" (R3), was made 10/4 12:41 (after the End,
+  // a later shift), is on no Post and holds only S1, which the older R1 already holds.
+  // Old code (f9f824f): R3 counted for the earlier night and, with S1 off the Board, got a sheet too: "Sheets: 2 of 3 saved · Retry".
+  // New code: R3 is later and no worked site is left for it alone: "Sheets: 2 saved", no Retry.
   const w = endedAt8();
   w.routes.push({ id: 'R3', name: 'N3 Late Cut', rev: 1, site_ids: ['S1'], created_at: '2026-10-04T12:41:22.468-08:00' });
-  // The Post, kept from the 12/15 case, still lists R3 with a lead (the Board was re-cut for the next night).
-  w.posts = [{ ...w.posts[0], routes: [...w.posts[0].routes, { id: 'R3', name: 'N3 Late Cut', sites: [{ id: 'S1', name: 'PAC' }], lead: 'C01', members: [] }] }];
+  w.posts = [{ ...w.posts[0], routes: w.posts[0].routes.map((r) => (r.id === 'R1' ? { ...r, lead: null, members: [] } : r)) }];
   w.log = [logRow(2, 'S1', 'Z1', 'cleared', 'Alex Test')];
   w.sheets = [savedRow(1, 'R1'), savedRow(2, 'R2')];
   await openStorm(page, w, { token: 'tok-matt', clockAt: at('08:30') });

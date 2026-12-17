@@ -115,3 +115,12 @@ test('closeSignedIn closes a signed-in Present only; the signed-out TV picker st
     assert.equal(Present.isOpen(), false);
   } finally { delete global.document; }
 });
+
+// Retired statements (12/17/26): pretrip level 1 keeps #5 in the bank for the record, but it is never listed. Needs CrewTraining as the page has it.
+globalThis.CrewTraining = require('../lib/training.js');
+test('order: a retired statement is never listed (pretrip 1 -> n 1,2,3,4,6)', () => {
+  const real = require('../lib/trainbank.js');
+  assert.deepEqual(ids(Present.order(real, 'pretrip', 1, [], DAY, null)), [1, 2, 3, 4, 6]);
+  const withRetired = { QUIZZES: [{ id: 'q', en: 'Q', es: 'Q', levels: { 1: stmts.map((s) => (s.n === 5 ? Object.assign({}, s, { retired: true }) : s)) } }] };
+  assert.deepEqual(ids(Present.order(withRetired, 'q', 1, [], DAY, null)), [1, 2, 3, 4, 6, 7, 8, 9]);
+});

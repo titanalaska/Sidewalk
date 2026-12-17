@@ -592,3 +592,13 @@ test('F3: the header EN / ES switch redraws the quiz list and a statement at onc
   await expect(page.locator('.tq-small')).toHaveText(s.es);
   expect((await speech(page)).length).toBe(before);   // a redraw never speaks
 });
+
+test('pretrip: someone who answered 1-5 sees Pre-trip not finished and is asked only #6', async ({ page }) => {
+  // On paper: pretrip L1 asks 1,2,3,4,6 (#5 is retired). Rows for 1..5 cover four of the five asked, so the level is open to continue, at 5 of 5.
+  const w = world({ rows: listOf('pretrip', 1).filter((s) => s.n <= 5).map((s) => answerRow('C01', 'pretrip', 1, s)) });
+  await open(page, w, 'tok-abel');
+  await expect(level(page, 'pretrip', 1)).toHaveText('L1 Continue');
+  await level(page, 'pretrip', 1).click();
+  await expect(page.locator('.tq-pos')).toHaveText('5 of 5');
+  await expect(page.locator('.tq-text, .tq')).toContainText('Gear can ride on the trailer or in the truck bed, as long as it is strapped down.');
+});

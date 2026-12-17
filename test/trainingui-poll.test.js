@@ -3,7 +3,7 @@
 //   done = the person's newest try of that level is finished and its last answer falls on that day;
 //   answering = that newest try has an answer on that day but is not finished;
 //   notStarted = every other Here person (no answer on that day for that level, or the answers are from another day).
-// Bank (lib/trainbank.js): pretrip L1 has 5 statements; btclock L1 5 and L2 5.
+// Bank (lib/trainbank.js): pretrip L1 asks 5 statements (1,2,3,4,6: #5 is retired, so the helper skips it); btclock L1 5 and L2 5.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
@@ -17,7 +17,7 @@ const BANK = require('../lib/trainbank.js');
 let seq = 0;
 function answers(crew, quiz, level, count, day, tryN) {
   const q = BANK.QUIZZES.find((x) => x.id === quiz), out = [];
-  q.levels[level].slice(0, count).forEach((s) => { seq++; out.push({ id: 'R' + seq, seq, kind: 'answer', crew_id: crew, quiz, level, num: s.n, said: s.yes, try: tryN || 1, at: day + 'T09:00:00-09:00' }); });
+  q.levels[level].filter((x) => x.retired !== true).slice(0, count).forEach((s) => { seq++; out.push({ id: 'R' + seq, seq, kind: 'answer', crew_id: crew, quiz, level, num: s.n, said: s.yes, try: tryN || 1, at: day + 'T09:00:00-09:00' }); });
   return out;
 }
 const TODAY = '2026-12-12', YEST = '2026-12-11';

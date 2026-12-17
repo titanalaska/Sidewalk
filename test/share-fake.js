@@ -18,7 +18,9 @@ const testShare = (page, mode = 'ok') => page.addInitScript((m) => {
     const f = d.files[0];
     window.__sharedFile = f;
     // inTap: called while the tap's own click is being handled. Chromium keeps a tap's permission about 5 s, so 'active' alone would
-    // pass a share made after an await; an iPhone is stricter (the proof page, 12/16/26: Share in the tap), so the tests ask for both.
+    // pass a share made after a real wait (making the PDF in the tap, a server read); an iPhone is stricter, so the tests ask for both.
+    // A wait ends in a later task, where window.event is gone. (A bare Promise.resolve() does not: microtasks run inside the click's
+    // own dispatch, window.event still set. Found by a planted bug 12/16/26.)
     const rec = { name: f.name, type: f.type, size: f.size, title: d.title, active: navigator.userActivation ? navigator.userActivation.isActive : null,
       inTap: !!(window.event && window.event.type === 'click') };
     window.__shares.push(rec);

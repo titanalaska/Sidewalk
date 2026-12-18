@@ -776,6 +776,9 @@ details[data-hgrp="unlinked"] ul{margin:0;padding-left:20px}
 body.class-tv>header,body.class-tv #tabs,body.class-tv #crewsw,body.class-tv #main,body.class-tv #picwarn,body.class-tv #verwarn{display:none!important}
 .pr-classopts{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;margin:8px 0}
 .pr-here{margin:0;font-weight:700}
+.pr-open,.pr-ask{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin:8px 0;padding:10px 12px;border:2px solid var(--line,#888);border-radius:10px}
+.pr-open p,.pr-ask p{margin:0;font-weight:700}
+.pr-ask .row{display:flex;gap:10px}
 .pr-tvtick{display:inline-flex;align-items:center;gap:8px;font-size:18px}
 .pr-tvtick input{width:24px;height:24px;margin:0}
 .pr-count{color:var(--ink)}

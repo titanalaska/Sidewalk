@@ -42,7 +42,8 @@ function answer(w, id, n, said) {
   w.rows.push({ id: 'TR-A' + w.seq, seq: w.seq, kind: 'answer', crew_id: id, quiz: 'pretrip', level: 1, num: n, said, try: 1, at: DAY + 'T10:00:00-09:00' });
 }
 
-// token: who is signed in. o.width / o.height: the screen (1920 x 1080 for the TV). o.tvKey: a class id already marked on this device.
+// token: who is signed in (null: nobody, the PIN screen). o.width / o.height: the screen (1920 x 1080 for the TV). o.tvKey: a class id
+// already marked on this device. o.inv: Inventory's reply to the request's query (the PIN screen's getProfiles / verifyPin), else no profiles.
 async function open(page, w, token, o = {}) {
   await page.setViewportSize({ width: o.width || 1920, height: o.height || 1080 });
   await page.clock.install({ time: new Date(CLOCK) });
@@ -58,10 +59,11 @@ async function open(page, w, token, o = {}) {
     if (out === 'abort') return route.abort('failed');
     return route.fulfill({ contentType: 'application/json', body: JSON.stringify(out) });
   });
-  await page.route(isInv, (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ profiles: [] }) }));
+  await page.route(isInv, (route) => route.fulfill({ contentType: 'application/json',
+    body: JSON.stringify(o.inv ? o.inv(Object.fromEntries(new URL(route.request().url()).searchParams)) : { profiles: [] }) }));
   await page.addInitScript(([t, key]) => {
     if (!sessionStorage.getItem('seeded')) {
-      localStorage.setItem('titan-snow-token', t);
+      if (t) localStorage.setItem('titan-snow-token', t);
       if (key) localStorage.setItem('snow-class-tv', key);
       sessionStorage.setItem('seeded', '1');
     }
@@ -332,4 +334,129 @@ test('Spanish: the TV\'s class words', async ({ page }) => {
   await poll(page);
   await expect(page.locator('#pr_passed')).toHaveText('1 de 3 aprobaron');
   await expect(page.locator('#pr_missed')).toHaveCount(0);   // nobody missed one: no most-missed line
+});
+
+// Fix round 1 (R7, 12/17/26): Present reopened while a class is open names it with "Rejoin the class", which takes up its controls
+// with no classOpen, so the TV in front of the room is not signed out; Open for class asks first, Back sends nothing, Yes opens a new one.
+test('R7: Present reopened mid-class: Rejoin the class keeps the same class (no classOpen), and the TV stays signed in', async ({ page, browser }) => {
+  test.setTimeout(120000);   // two pages, each loading the whole app
+  const w = classWorld();
+  const errors = await open(page, w, 'tok-matt');
+  await openForClass(page);                                          // page = the TV
+  const id = classId(w);
+  const ctx2 = await browser.newContext({ timezoneId: 'America/Anchorage' });
+  const phone = await ctx2.newPage();
+  const errors2 = await open(phone, w, 'tok-matt', { width: 375, height: 800 });
+  await expect(phone.locator('#ta_classbar')).toContainText('Class: ' + pretrip.en + ' L1');
+  await phone.click('#ta_present');
+  await expect(phone.locator('#pr_open p')).toHaveText('Class open: ' + pretrip.en);   // the picker's own name for level 1 (its rows say no L1)
+  await phone.click('#pr_rejoin');
+  await expect(phone.locator('#present .pr-class .pr-st[lang="en"]')).toHaveText(stmt(1).en);
+  await expect(phone.locator('#pr_close')).toBeVisible();          // the phone is not the TV: it keeps Close and its tabs
+  expect(await tvKey(phone)).toBeNull();
+  await phone.click('#pr_show');
+  await expect.poll(() => sent(w, 'classShow')).toEqual([{ action: 'classShow', class_id: id }]);
+  await phone.click('#pr_next');
+  await expect.poll(() => sent(w, 'classMove')).toEqual([{ action: 'classMove', class_id: id, num: 2 }]);
+  expect(sent(w, 'classOpen').length).toBe(1);                       // the TV's own, and no other
+  await poll(page);
+  await expect(page.locator('#present .pr-class .pr-st[lang="en"]')).toHaveText(stmt(2).en);   // the TV follows the same class
+  expect(await token(page)).toBe('tok-matt');
+  expect(await tvKey(page)).toBe(id);
+  await expect(page.locator('#si_go')).toHaveCount(0);
+  expect(errors).toEqual([]);
+  expect(errors2).toEqual([]);
+  await ctx2.close();
+});
+
+test('R7: Open for class while a class is open asks first; Back sends nothing, Yes opens a new one', async ({ page }) => {
+  const w = classWorld();
+  await asMatt(w, { action: 'classOpen', quiz: 'pretrip', level: 1 });   // the TV opened it
+  const first = classId(w);
+  const errors = await open(page, w, 'tok-matt', { width: 375, height: 800 });
+  await expect(page.locator('#ta_classbar')).toBeVisible();
+  w.bodies.length = 0;
+  await page.click('#ta_present');
+  await page.locator('#pr_tv').uncheck();
+  await page.locator('[data-prlv="pretrip-1"] [data-pr="class"]').click();
+  await expect(page.locator('#pr_ask')).toContainText('A class is open. Start a new one? Its answers so far are set aside.');
+  await page.click('#pr_askback');
+  await expect(page.locator('#pr_ask')).toHaveCount(0);
+  await expect(page.locator('#present .pr-lv').first()).toBeVisible();  // still the picker
+  await page.waitForTimeout(300);
+  expect(sent(w, 'classOpen')).toEqual([]);
+  await expect(page.locator('#pr_tv')).not.toBeChecked();             // the tick kept through the ask
+  await page.locator('[data-prlv="pretrip-1"] [data-pr="class"]').click();
+  await page.click('#pr_askyes');
+  await page.locator('#present .pr-class').waitFor();
+  expect(sent(w, 'classOpen')).toEqual([{ action: 'classOpen', quiz: 'pretrip', level: 1 }]);
+  expect(classId(w)).not.toBe(first);
+  expect(await tvKey(page)).toBeNull();                               // unticked: this phone is not the TV
+  expect(errors).toEqual([]);
+});
+
+test('R7: with no class open the picker offers no Rejoin and Open for class asks nothing', async ({ page }) => {
+  const w = classWorld();
+  await open(page, w, 'tok-matt', { width: 375, height: 800 });
+  await page.click('#ta_present');
+  await expect(page.locator('#present .pr-lv').first()).toBeVisible();
+  await expect(page.locator('#pr_open')).toHaveCount(0);
+  await page.locator('#pr_tv').uncheck();
+  await page.locator('[data-prlv="pretrip-1"] [data-pr="class"]').click();
+  await page.locator('#present .pr-class').waitFor();
+  await expect(page.locator('#pr_ask')).toHaveCount(0);
+  expect(sent(w, 'classOpen').length).toBe(1);
+});
+
+test('R7 Spanish: Rejoin and the ask', async ({ page }) => {
+  const w = classWorld();
+  await asMatt(w, { action: 'classOpen', quiz: 'pretrip', level: 1 });
+  await page.addInitScript(() => { if (!sessionStorage.getItem('seeded')) localStorage.setItem('snow-lang', 'es'); });
+  await open(page, w, 'tok-matt', { width: 375, height: 800 });
+  await expect(page.locator('#ta_classbar')).toBeVisible();
+  await page.click('#ta_present');
+  await expect(page.locator('#pr_rejoin')).toHaveText('Volver a la clase');
+  await expect(page.locator('#pr_open span').first()).toHaveText('Clase abierta:');
+  await page.locator('[data-prlv="pretrip-1"] [data-pr="class"]').click();
+  await expect(page.locator('#pr_ask p')).toHaveText('Hay una clase abierta. ¿Empezar una nueva? Sus respuestas hasta ahora se dejan aparte.');
+  await expect(page.locator('#pr_askyes')).toHaveText('Sí');
+  await expect(page.locator('#pr_askback')).toHaveText('Atrás');
+});
+
+// R8 (fix round 1): a device still marked as a class TV (its session ran out mid-class), the class since ended. Matt types his PIN on
+// the sign-in screen: the mark is dropped and he lands signed in, not signed out at once. A reload with a kept token still signs out.
+const PIN_INV = (b) => b.action === 'getProfiles' ? { profiles: [{ id: '1', name: 'Matthew', status: 'approved', hasPin: true }] }
+  : b.action === 'verifyPin' ? { valid: true, success: true, id: 1, name: 'Matthew', status: 'approved', token: 'tok-matt' } : {};
+async function pinSignIn(page) {
+  await page.locator('#si_who option[value="1"]').waitFor({ state: 'attached' });
+  await page.selectOption('#si_who', '1');
+  await page.fill('#si_pin', '1234');
+  await page.click('#si_go');
+}
+
+test('R8: a fresh sign-in on a device whose TV class has ended clears the mark and lands signed in', async ({ page }) => {
+  const w = classWorld();
+  await asMatt(w, { action: 'classOpen', quiz: 'pretrip', level: 1 });
+  const gone = classId(w);
+  await asMatt(w, { action: 'classEnd', class_id: gone });
+  const errors = await open(page, w, null, { tvKey: gone, noNav: true, inv: PIN_INV });
+  await pinSignIn(page);
+  await expect(page.locator('#tabs')).toBeVisible();
+  expect(await tvKey(page)).toBeNull();
+  await poll(page, 4000);
+  await expect(page.locator('#si_go')).toHaveCount(0);
+  await expect(page.locator('#present')).toHaveCount(0);
+  expect(await token(page)).toBe('tok-matt');
+  expect(errors).toEqual([]);
+});
+
+test('R8: a fresh sign-in on a device whose TV class is still open goes back to the class screen', async ({ page }) => {
+  const w = classWorld();
+  await asMatt(w, { action: 'classOpen', quiz: 'pretrip', level: 1 });
+  const id = classId(w);
+  await open(page, w, null, { tvKey: id, noNav: true, inv: PIN_INV });
+  await pinSignIn(page);
+  await expect(page.locator('#present .pr-class .pr-st[lang="en"]')).toHaveText(stmt(1).en);
+  await expect(page.locator('#tabs')).toBeHidden();
+  expect(await tvKey(page)).toBe(id);
 });

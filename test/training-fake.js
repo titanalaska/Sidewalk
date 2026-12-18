@@ -81,7 +81,24 @@ function classView(state, me, now, admin) {
   const mine = held ? classTryOf(state, id, st.quiz, st.level) : null;
   const out = { class_id: st.class_id, quiz: st.quiz, level: st.level, num: st.num, shown: st.shown, held, my_try: mine ? mine.n : null,
     my_said: mine && st.num !== null && mine.answers[st.num] ? mine.answers[st.num].said : null, answered, here_count: here.length };
-  if (admin && st.num === null) out.results = { passed: 0, finished: 0, here_count: here.length, most_missed: null };
+  if (admin && st.num === null) out.results = classResults(state, st, here);
+  return out;
+}
+// Code.js classResults_ (Task 5 gives the fake the real counts): of the Here people, those whose class try (here: their newest try on the
+// level) is finished, those of them at or over the pass mark, and the statement missed most (ties: the lowest n). Counts only, no ids.
+function classResults(state, st, here) {
+  const mark = CrewTraining.passMark(state.rows), out = { passed: 0, finished: 0, here_count: here.length, most_missed: null }, missed = {};
+  here.forEach((id) => {
+    const t = classTryOf(state, id, st.quiz, st.level);
+    if (!t) return;
+    t.missed.forEach((n) => { missed[n] = (missed[n] || 0) + 1; });
+    if (!t.finished) return;
+    out.finished++;
+    if (t.right >= CrewTraining.passNeeds(mark, t.total)) out.passed++;
+  });
+  Object.keys(missed).map(Number).sort((a, b) => a - b).forEach((n) => {
+    if (!out.most_missed || missed[n] > out.most_missed.missed) out.most_missed = { n, missed: missed[n] };
+  });
   return out;
 }
 function classRow(state, st, act, num, me, now) {

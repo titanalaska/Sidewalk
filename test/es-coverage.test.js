@@ -689,7 +689,7 @@ const BUILT = {
 const BUILT_SITES = {
   'Saving': ['lib/trainingui.js statusText'],
   'Ice melt': ['lib/crewstats.js materialWords'],
-  'Here today:': ['lib/trainingui.js hereCount'],
+  'Here today:': ['lib/trainingui.js hereCount', 'lib/trainingui.js todayHereLine'],   // todayHereLine: Present's line beside Open for class (Task 5)
   'Here': ['lib/trainingui.js hereCount'],
   "Tick tonight's Board (": ['lib/trainingui.js boardSlotHtml'],
   'Ticking': ['lib/trainingui.js boardSlotHtml'],

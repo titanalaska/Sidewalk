@@ -111,6 +111,7 @@ test('the trainer\'s Present lists every quiz level with "In quiz order" and "Mo
     expect(flat(await row.locator('b').innerText())).toBe(l.name);   // "Pre-trip", "Pre-trip L2" the way the Training screen names a level
     await expect(row.locator('[data-order="quiz"]')).toHaveText('In quiz order');
     await expect(row.locator('[data-order="missed"]')).toHaveText('Most missed today');
+    await expect(row.locator('[data-pr="class"]')).toHaveText('Open for class');   // class mode (Task 5, 12/17/26): signed in only
   }
   expect(await page.locator('[data-prlv="btclock-2"] b').innerText()).toBe('BT clock L2');
   expect(errors).toEqual([]);
@@ -128,6 +129,8 @@ test('from the sign-in screen, signed out, "Training on the TV" offers quiz orde
   await expect(page.locator('#present .pr-lv')).toHaveCount(23);
   await expect(page.locator('#present [data-order="quiz"]')).toHaveCount(23);
   await expect(page.locator('#present [data-order="missed"]')).toHaveCount(0);
+  await expect(page.locator('#present [data-pr="class"]')).toHaveCount(0);   // no class from a signed-out TV (Task 5)
+  await expect(page.locator('#pr_tv')).toHaveCount(0);
   await picker(page, 'btposts', 1, 'quiz').click();
   await expect(page.locator('#present .pr-st[lang="en"]')).toHaveText(stmtOf('btposts', 1, 1).en);
   await expect(page.locator('#present .pr-miss')).toHaveCount(0);

@@ -772,6 +772,18 @@ details[data-hgrp="unlinked"] ul{margin:0;padding-left:20px}
 .pr-lv{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px;padding:6px 0}
 .pr-go{display:flex;flex-wrap:wrap;gap:8px}
 .pr-go button{min-height:48px}
+/* class mode (Task 5, 12/17/26): the TV shows only the class; the trainer's options in the picker; the class bar on the Training screen */
+body.class-tv>header,body.class-tv #tabs,body.class-tv #crewsw,body.class-tv #main,body.class-tv #picwarn,body.class-tv #verwarn{display:none!important}
+.pr-classopts{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;margin:8px 0}
+.pr-here{margin:0;font-weight:700}
+.pr-tvtick{display:inline-flex;align-items:center;gap:8px;font-size:18px}
+.pr-tvtick input{width:24px;height:24px;margin:0}
+.pr-count{color:var(--ink)}
+.pr-res{text-align:center}
+.pr-mm{margin-top:12px}
+.ta-classbar{margin:8px 0;border:2px solid var(--gold-ink)}
+.ta-classbar p{margin:0 0 6px;overflow-wrap:anywhere}
+.ta-classcount{font-weight:700}
 
 /* Storm tab Materials box (season material counter, 12/17/26) */
 #materials summary{cursor:pointer;font-weight:600;font-size:17px;min-height:44px;display:flex;align-items:center}

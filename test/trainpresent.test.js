@@ -124,3 +124,20 @@ test('order: a retired statement is never listed (pretrip 1 -> n 1,2,3,4,6)', ()
   const withRetired = { QUIZZES: [{ id: 'q', en: 'Q', es: 'Q', levels: { 1: stmts.map((s) => (s.n === 5 ? Object.assign({}, s, { retired: true }) : s)) } }] };
   assert.deepEqual(ids(Present.order(withRetired, 'q', 1, [], DAY, null)), [1, 2, 3, 4, 6, 7, 8, 9]);
 });
+
+// Class mode (Task 5, 12/17/26): where Next and Back take the class. On paper, Pre-trip L1 asks 1, 2, 3, 4, 6 (5 retired):
+//   Next from 1 -> 2; from 4 -> 6 (5 skipped); from 6 (the last) -> null = the results screen; from the results -> nowhere (undefined).
+//   Back from 2 -> 1; from 6 -> 4; from 1 (the first) -> nowhere; from the results -> 6 (the last). A number not in the list -> nowhere.
+test('classStep: Next and Back over the live statements, the results screen after the last', () => {
+  const nums = [1, 2, 3, 4, 6];
+  assert.equal(Present.classStep(nums, 1, 1), 2);
+  assert.equal(Present.classStep(nums, 4, 1), 6);
+  assert.equal(Present.classStep(nums, 6, 1), null);
+  assert.equal(Present.classStep(nums, null, 1), undefined);
+  assert.equal(Present.classStep(nums, 2, -1), 1);
+  assert.equal(Present.classStep(nums, 6, -1), 4);
+  assert.equal(Present.classStep(nums, 1, -1), undefined);
+  assert.equal(Present.classStep(nums, null, -1), 6);
+  assert.equal(Present.classStep(nums, 5, 1), undefined);
+  assert.equal(Present.classStep([], null, -1), undefined);
+});

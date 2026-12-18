@@ -338,3 +338,26 @@ test('Spanish: the score line at the results screen', async ({ page }) => {
   await open(page, w, 'tok-abel', { es: true });
   await expect(page.locator('.tq-score')).toHaveText('✓ 0 de 5');
 });
+
+// R11 (final fix wave): the crew's class screen shows neither how many answered nor how many are Here, so another person's answer
+// (answered 0 -> 1) does not redraw it: the Yes / No buttons under this person's finger are the same elements after the poll.
+test('R11: another person\'s answer does not redraw a held phone\'s Yes / No (answered and here_count left out of the compare)', async ({ page }) => {
+  const w = classWorld();
+  await openClass(w);
+  const errors = await open(page, w, 'tok-abel');
+  await page.locator('#tq_yes').waitFor();
+  await page.evaluate(() => { document.getElementById('tq_yes').dataset.mark = 'same'; });
+  const before = (await asMatt(w, { action: 'getClass' })).class.answered;
+  w.seq++;   // Bea answers statement 1 in her class try (try 1: she had no answers before the class)
+  w.rows.push({ id: 'TR-B' + w.seq, seq: w.seq, kind: 'answer', crew_id: 'C02', quiz: 'pretrip', level: 1, num: 1, said: true, try: 1, at: DAY + 'T10:00:00-09:00' });
+  expect((await asMatt(w, { action: 'getClass' })).class.answered).toBe(before + 1);   // the count did change on the server
+  const reads = w.actions.filter((a) => a === 'getClass').length;
+  await poll(page);
+  expect(w.actions.filter((a) => a === 'getClass').length).toBeGreaterThan(reads);   // the phone did read it
+  expect(await page.evaluate(() => document.getElementById('tq_yes').dataset.mark)).toBe('same');
+  // a real change still redraws: Show answer
+  await asMatt(w, { action: 'classShow', class_id: classId(w) });
+  await poll(page);
+  await expect(page.locator('#tq_yes')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});

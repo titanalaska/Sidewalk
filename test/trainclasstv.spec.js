@@ -278,6 +278,7 @@ test('the trainer\'s Training screen: a class bar with the count, Show answer, N
   await toScreen(page, 'training');
   await expect(bar).toBeVisible();
   await page.click('#tc_end');
+  await page.click('#tc_endyes');   // R11: the bar asks first
   await expect(bar).toHaveCount(0);
   expect(sent(w, 'classEnd')).toEqual([{ action: 'classEnd', class_id: id }]);
   await expect(page.locator('#tabs')).toBeVisible();
@@ -459,4 +460,154 @@ test('R8: a fresh sign-in on a device whose TV class is still open goes back to 
   await expect(page.locator('#present .pr-class .pr-st[lang="en"]')).toHaveText(stmt(1).en);
   await expect(page.locator('#tabs')).toBeHidden();
   expect(await tvKey(page)).toBe(id);
+});
+
+// Final fix wave (12/18/26). R9: the TV goes on to the next quiz without signing out. Its results screen has Next quiz, which goes back
+// to the picker still as the TV (no Close, no tick, Open for class only), and Open for class there marks the device with the new
+// class. A TV that sees a DIFFERENT open class follows it, and only a class that is over (class: null) signs the TV out.
+const safety = bank.QUIZZES.find((q) => q.id === 'safety');
+async function toResults(page, w) {
+  await asMatt(w, { action: 'classMove', class_id: classId(w), num: null });
+  await poll(page);
+  await expect(page.locator('#pr_passed')).toBeVisible();
+}
+test('R9: the TV\'s results screen: Next quiz goes back to the picker as the TV, and the next quiz opens with this device marked', async ({ page }) => {
+  const w = classWorld();
+  const errors = await open(page, w, 'tok-matt');
+  await openForClass(page);
+  const first = classId(w);
+  await toResults(page, w);
+  await page.click('#pr_nextquiz');
+  await expect(page.locator('#present .pr-lv').first()).toBeVisible();
+  await expect(page.locator('#pr_close')).toHaveCount(0);            // still the TV: nothing closes it but End class
+  await expect(page.locator('#pr_tv')).toHaveCount(0);
+  await expect(page.locator('#present [data-pr="go"]')).toHaveCount(0);
+  await expect(page.locator('#tabs')).toBeHidden();
+  await expect(page.locator('#pr_ask')).toHaveCount(0);
+  await page.keyboard.press('Escape');                                // Escape does nothing on the TV
+  await expect(page.locator('#present')).toHaveCount(1);
+  await page.locator('[data-prlv="safety-1"] [data-pr="class"]').click();   // no ask on the TV: the old class is done
+  await page.locator('#present .pr-class .pr-st[lang="en"]').waitFor();
+  const second = classId(w);
+  expect(second).not.toBe(first);
+  expect(sent(w, 'classOpen').slice(-1)).toEqual([{ action: 'classOpen', quiz: 'safety', level: 1 }]);
+  expect(sent(w, 'classEnd')).toEqual([]);
+  expect(await tvKey(page)).toBe(second);
+  expect(await token(page)).toBe('tok-matt');
+  await expect(page.locator('#tabs')).toBeHidden();
+  await poll(page);                                                    // the new class's poll keeps it: still the TV, still signed in
+  await expect(page.locator('#si_go')).toHaveCount(0);
+  await expect(page.locator('#present .pr-class')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('R9: Next quiz then Rejoin the class goes back to the class just finished, still as the TV', async ({ page }) => {
+  const w = classWorld();
+  await open(page, w, 'tok-matt');
+  await openForClass(page);
+  const id = classId(w);
+  await toResults(page, w);
+  await page.click('#pr_nextquiz');
+  await page.click('#pr_rejoin');
+  await expect(page.locator('#pr_passed')).toBeVisible();
+  await expect(page.locator('#pr_close')).toHaveCount(0);
+  expect(await tvKey(page)).toBe(id);
+  expect(sent(w, 'classOpen').length).toBe(1);
+});
+
+test('R9: a TV that sees another class opened over its own follows it (the key moves); only a class that is over signs it out', async ({ page }) => {
+  const w = classWorld();
+  const errors = await open(page, w, 'tok-matt');
+  await openForClass(page);
+  await asMatt(w, { action: 'classOpen', quiz: 'safety', level: 1 });   // Matt's phone opens the next quiz
+  const second = classId(w);
+  await poll(page);
+  const l2 = safety.levels[1].filter((s) => !s.retired)[0];
+  await expect(page.locator('#present .pr-class .pr-st[lang="en"]')).toHaveText(l2.en);
+  await expect(page.locator('#present .pr-name')).toContainText(safety.en);
+  expect(await tvKey(page)).toBe(second);
+  expect(await token(page)).toBe('tok-matt');
+  await expect(page.locator('#tabs')).toBeHidden();
+  await asMatt(w, { action: 'classEnd', class_id: second });
+  await poll(page);
+  await signedOut(page);
+  expect(errors).toEqual([]);
+});
+
+test('R9: a TV whose tap meets "That class has ended" because another class replaced it follows the new class', async ({ page }) => {
+  const w = classWorld();
+  await open(page, w, 'tok-matt');
+  await openForClass(page);
+  await asMatt(w, { action: 'classOpen', quiz: 'safety', level: 1 });
+  const second = classId(w);
+  await page.click('#pr_show');                                       // the old class id: refused, then the TV reads and follows
+  const l2 = safety.levels[1].filter((s) => !s.retired)[0];
+  await expect(page.locator('#present .pr-class .pr-st[lang="en"]')).toHaveText(l2.en);
+  expect(await tvKey(page)).toBe(second);
+  await expect(page.locator('#si_go')).toHaveCount(0);
+});
+
+// R10: "This is the TV" starts ticked only without a touch-first pointer: unticked on a phone (320 px, touch), ticked on a laptop.
+test('R10: on a touch phone at 320 px "This is the TV" starts unticked, and Open for class leaves the phone a phone', async ({ browser }) => {
+  const ctx = await browser.newContext({ hasTouch: true, isMobile: true, viewport: { width: 320, height: 700 }, timezoneId: 'America/Anchorage' });
+  const page = await ctx.newPage();
+  const w = classWorld();
+  await open(page, w, 'tok-matt', { width: 320, height: 700 });
+  expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true);
+  await page.click('#ta_present');
+  await expect(page.locator('#pr_tv')).not.toBeChecked();
+  await page.locator('[data-prlv="pretrip-1"] [data-pr="class"]').click();
+  await page.locator('#present .pr-class').waitFor();
+  expect(await tvKey(page)).toBeNull();
+  await expect(page.locator('#pr_close')).toBeVisible();
+  await ctx.close();
+});
+test('R10: on a laptop (no touch) "This is the TV" starts ticked', async ({ page }) => {
+  const w = classWorld();
+  await open(page, w, 'tok-matt', { width: 1366, height: 768 });
+  expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(false);
+  await page.click('#ta_present');
+  await expect(page.locator('#pr_tv')).toBeChecked();
+});
+
+// R11: End class on the phone's class bar asks first; Back sends nothing, Yes ends it.
+test('R11: End class on the class bar asks "End the class for everyone?"; Back sends nothing, Yes ends it', async ({ page }) => {
+  const w = classWorld();
+  await asMatt(w, { action: 'classOpen', quiz: 'pretrip', level: 1 });
+  const id = classId(w);
+  await open(page, w, 'tok-matt', { width: 320, height: 700 });
+  await page.click('#tc_end');
+  await expect(page.locator('#tc_endask')).toContainText('End the class for everyone?');
+  await expect(page.locator('#tc_end')).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await page.click('#tc_endback');
+  await expect(page.locator('#tc_endask')).toHaveCount(0);
+  await page.waitForTimeout(300);
+  expect(sent(w, 'classEnd')).toEqual([]);
+  await expect(page.locator('#ta_classbar')).toBeVisible();
+  await page.click('#tc_end');
+  await page.click('#tc_endyes');
+  await expect(page.locator('#ta_classbar')).toHaveCount(0);
+  expect(sent(w, 'classEnd')).toEqual([{ action: 'classEnd', class_id: id }]);
+});
+
+test('Final fix wave Spanish: Next quiz and the End class ask', async ({ page }) => {
+  const w = classWorld();
+  await page.addInitScript(() => { if (!sessionStorage.getItem('seeded')) localStorage.setItem('snow-lang', 'es'); });
+  await open(page, w, 'tok-matt');
+  await openForClass(page);
+  await toResults(page, w);
+  await expect(page.locator('#pr_nextquiz')).toHaveText('Siguiente examen');
+  await page.click('#pr_end');
+  await signedOut(page);
+});
+test('Final fix wave Spanish: the class bar\'s End class ask', async ({ page }) => {
+  const w = classWorld();
+  await asMatt(w, { action: 'classOpen', quiz: 'pretrip', level: 1 });
+  await page.addInitScript(() => { if (!sessionStorage.getItem('seeded')) localStorage.setItem('snow-lang', 'es'); });
+  await open(page, w, 'tok-matt', { width: 375, height: 800 });
+  await page.click('#tc_end');
+  await expect(page.locator('#tc_endask p')).toHaveText('¿Terminar la clase para todos?');
+  await expect(page.locator('#tc_endyes')).toHaveText('Sí');
+  await expect(page.locator('#tc_endback')).toHaveText('Atrás');
 });

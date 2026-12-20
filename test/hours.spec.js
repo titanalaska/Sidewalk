@@ -1823,6 +1823,7 @@ for (const [why, words] of [
   ['signin', 'Overtime email: not sent since Fri 12/18 4:14 PM: Matt signs in to Microsoft again.'],
   ['denied', 'Overtime email: not sent since Fri 12/18 4:14 PM: Microsoft refused it (ask Titan IT about Mail.Send).'],
   ['retry', 'Overtime email: not sent since Fri 12/18 4:14 PM: trying again every 15 min.'],
+  ['failed', 'Overtime email: not sent since Fri 12/18 4:14 PM: Microsoft would not take it (check the addresses).'],
 ]) {
   test('overtime boxes: failing (' + why + ') shows the state line', async ({ page }) => {
     const state = world(); state.overtime = OT({ state: FAILING(why) });
@@ -1839,4 +1840,36 @@ test('overtime boxes: Spanish reads the labels and the state line; the addresses
   await expect(page.locator('label[for="ot_heads"]')).toHaveText('Aviso a las:');
   await expect(page.locator('#ot_state')).toHaveText('Correo de horas extra: sin enviar desde el vie 12/18 a las 4:14 PM: se vuelve a intentar cada 15 min.');
   await expect(page.locator('#ot_to')).toHaveValue('chris@example.com');
+});
+
+test('overtime boxes: a permanent failure (failed) is Spanish too (final-fix item 1)', async ({ page }) => {
+  // Paper: why 'failed' = Graph refused the email for good (e.g. a bad address); Matt must see a line, in Spanish on a Spanish phone.
+  const state = world(); state.overtime = OT({ state: FAILING('failed') });
+  await open(page, state, { lang: 'es' });
+  await expect(page.locator('#ot_state')).toHaveText('Correo de horas extra: sin enviar desde el vie 12/18 a las 4:14 PM: Microsoft no lo aceptó (revisa las direcciones).');
+});
+
+test('overtime boxes: addresses split on commas, semicolons and spaces (final-fix item 2, R16)', async ({ page }) => {
+  // Paper: "a@example.com; b@example.com  c@example.com,d@example.com" is FOUR addresses once split on [,;\s]+.
+  const state = world(); state.overtime = OT({ to: [], heads_h: null });
+  const calls = await open(page, state);
+  await page.locator('#ot_to').fill(' a@example.com; b@example.com  c@example.com,d@example.com ;');
+  await page.locator('#ot_save').click();
+  await expect.poll(() => calls.filter((c) => c.body.action === 'setOtSettings').length).toBe(1);
+  expect(calls.find((c) => c.body.action === 'setOtSettings').body.to).toEqual(['a@example.com', 'b@example.com', 'c@example.com', 'd@example.com']);
+});
+
+test('overtime boxes: at 320 px nothing scrolls sideways and the address box and Save are inside the screen, light and dark (final-fix item 7, R17)', async ({ page, browser }) => {
+  for (const dark of [false, true]) {
+    const p = dark ? await (await browser.newContext()).newPage() : page;
+    const state = world(); state.overtime = OT({ to: ['chris@example.com', 'ops@example.com', 'billing@example.com'], heads_h: 34.5, state: FAILING('failed') });
+    await open(p, state, { width: 320, dark });
+    await expect(p.locator('#ot_save')).toBeVisible();
+    const m = await p.evaluate(() => {
+      const r = (id) => { const b = document.getElementById(id).getBoundingClientRect(); return { l: b.left, r: b.right }; };
+      return { sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, to: r('ot_to'), save: r('ot_save') };
+    });
+    expect(m.sw, 'dark=' + dark).toBeLessThanOrEqual(m.cw);
+    for (const b of [m.to, m.save]) { expect(b.l).toBeGreaterThanOrEqual(0); expect(b.r).toBeLessThanOrEqual(m.cw); }
+  }
 });

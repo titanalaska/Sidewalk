@@ -433,6 +433,7 @@ const BUILT = {
   'Matt signs in to Microsoft again.': ['Overtime email: not sent since Fri 12/18 4:14 PM: Matt signs in to Microsoft again.', 'Correo de horas extra: sin enviar desde el vie 12/18 a las 4:14 PM: Matt vuelve a iniciar sesión en Microsoft.'],
   'Microsoft refused it (ask Titan IT about Mail.Send).': ['Overtime email: not sent since Fri 12/18 4:14 PM: Microsoft refused it (ask Titan IT about Mail.Send).', 'Correo de horas extra: sin enviar desde el vie 12/18 a las 4:14 PM: Microsoft lo rechazó (pregunta a TI de Titan por Mail.Send).'],
   'trying again every 15 min.': ['Overtime email: not sent since Fri 12/18 4:14 PM: trying again every 15 min.', 'Correo de horas extra: sin enviar desde el vie 12/18 a las 4:14 PM: se vuelve a intentar cada 15 min.'],
+  'Microsoft would not take it (check the addresses).': ['Overtime email: not sent since Fri 12/18 4:14 PM: Microsoft would not take it (check the addresses).', 'Correo de horas extra: sin enviar desde el vie 12/18 a las 4:14 PM: Microsoft no lo aceptó (revisa las direcciones).'],
   // Crew training, the crew's Training screen (Task 9, 12/9/26): the outbox line, built with a count.
   'Saving': ['Saving 3 answers…', 'Guardando 3 respuestas…'],
   // The Stats card's Materials row (12/17/26): built with counts (quarter bags make decimals); the Spanish rule reads the whole line.
@@ -719,6 +720,7 @@ const BUILT_SITES = {
   'Matt signs in to Microsoft again.': ['lib/hoursui.js otWhy'],
   'Microsoft refused it (ask Titan IT about Mail.Send).': ['lib/hoursui.js otWhy'],
   'trying again every 15 min.': ['lib/hoursui.js otWhy'],
+  'Microsoft would not take it (check the addresses).': ['lib/hoursui.js otWhy'],
   'Not read since': ['lib/hoursui.js headLine'],
   "The laptop's sign-in ends": ['lib/hoursui.js signinLine'],
   "The laptop's sign-in ended": ['lib/hoursui.js signinLine'],

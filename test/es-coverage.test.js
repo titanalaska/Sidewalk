@@ -213,7 +213,7 @@ const SERVER = process.env.SNOW_SERVER_REPO || path.join(ROOT, '..', 'snow-app-s
 if (!fs.existsSync(path.join(SERVER, 'Code.js'))) {
   throw new Error('es-coverage: no Code.js in ' + SERVER + ': set SNOW_SERVER_REPO to the snow-app-script checkout');
 }
-const SERVER_SKIP = { 'seed-data.js': 'customer seed data, never shown', 'seed.js': 'the one-off seeding job', 'movecheck.js': 'editor-run move checks: log lines only, never shown on a phone', 'trainingtrello.js': 'Trello card and file names, server only, never shown on a phone' };
+const SERVER_SKIP = { 'seed-data.js': 'customer seed data, never shown', 'seed.js': 'the one-off seeding job', 'overtime.js': 'the overtime email to Chris (English, a Microsoft mail), never shown on a phone', 'movecheck.js': 'editor-run move checks: log lines only, never shown on a phone', 'trainingtrello.js': 'Trello card and file names, server only, never shown on a phone' };
 function serverFiles() {
   const phone = new Set(fs.readdirSync(LIB));
   return fs.readdirSync(SERVER).filter((f) => f.endsWith('.js') && !phone.has(f) && !SERVER_SKIP[f]).sort();
@@ -226,6 +226,9 @@ function serverFiles() {
 const SERVER_SOURCES = {};
 serverFiles().forEach((f) => { SERVER_SOURCES['server/' + f] = stringsOf(fs.readFileSync(path.join(SERVER, f), 'utf8'), 'server/' + f); });
 const NOT_SHOWN = {
+  'sign-in is needed: run titanSignIn and accept the mail permission': 'overtimeSelfTest log text, run from the editor (server/Code.js)',
+  'Shovel Command overtime email test': 'the self-test email subject, to Matt only (server/Code.js)',
+  'This is a test from Shovel Command. If you can read it, the overtime email can reach this address.': 'the self-test email body, to Matt only (server/Code.js)',
   'px Arial, sans-serif': 'a canvas font (lib/mapprint.js drawNumbers, drawNorth), never shown',
   'Esri, HERE, Garmin': 'the snow map\'s photo credit: company names, shown as they are',
   'snowdot nofc': 'two CSS class names (lib/snowmap.js)',
@@ -425,6 +428,11 @@ const ONE_WORD_ENGLISH = {
 
 // A phrase BUILT at run time from pieces that carry no row of their own: [an example of the finished line, its Spanish].
 const BUILT = {
+  // Matt's overtime email state line (12/19/26): built from a stamp and one of three reasons; the Spanish rules read each whole line.
+  'Overtime email: not sent since': ['Overtime email: not sent since Fri 12/18 4:14 PM: trying again every 15 min.', 'Correo de horas extra: sin enviar desde el vie 12/18 a las 4:14 PM: se vuelve a intentar cada 15 min.'],
+  'Matt signs in to Microsoft again.': ['Overtime email: not sent since Fri 12/18 4:14 PM: Matt signs in to Microsoft again.', 'Correo de horas extra: sin enviar desde el vie 12/18 a las 4:14 PM: Matt vuelve a iniciar sesión en Microsoft.'],
+  'Microsoft refused it (ask Titan IT about Mail.Send).': ['Overtime email: not sent since Fri 12/18 4:14 PM: Microsoft refused it (ask Titan IT about Mail.Send).', 'Correo de horas extra: sin enviar desde el vie 12/18 a las 4:14 PM: Microsoft lo rechazó (pregunta a TI de Titan por Mail.Send).'],
+  'trying again every 15 min.': ['Overtime email: not sent since Fri 12/18 4:14 PM: trying again every 15 min.', 'Correo de horas extra: sin enviar desde el vie 12/18 a las 4:14 PM: se vuelve a intentar cada 15 min.'],
   // Crew training, the crew's Training screen (Task 9, 12/9/26): the outbox line, built with a count.
   'Saving': ['Saving 3 answers…', 'Guardando 3 respuestas…'],
   // The Stats card's Materials row (12/17/26): built with counts (quarter bags make decimals); the Spanish rule reads the whole line.
@@ -707,6 +715,10 @@ const BUILT_SITES = {
   'weeks were last read before they ended, so their hours may be short.': ['lib/hoursui.js seasonHead'],
   'weeks have no BT read and are left out.': ['lib/hoursui.js seasonHead'],
   'BT hours as of': ['lib/hoursui.js asOfLine'],
+  'Overtime email: not sent since': ['lib/hoursui.js otStateText'],
+  'Matt signs in to Microsoft again.': ['lib/hoursui.js otWhy'],
+  'Microsoft refused it (ask Titan IT about Mail.Send).': ['lib/hoursui.js otWhy'],
+  'trying again every 15 min.': ['lib/hoursui.js otWhy'],
   'Not read since': ['lib/hoursui.js headLine'],
   "The laptop's sign-in ends": ['lib/hoursui.js signinLine'],
   "The laptop's sign-in ended": ['lib/hoursui.js signinLine'],

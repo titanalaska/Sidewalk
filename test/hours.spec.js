@@ -23,7 +23,7 @@ const url = require('url');
 const PAGE = url.pathToFileURL(path.resolve(__dirname, '..', 'index.html')).href;
 const { isSnow } = require('./snow-url.js');
 const isInv = (u) => u.href.includes('AKfycbyudFaJ0dsSYMo');
-const VERSION = 'classmode-1'; // lib/config.js EXPECTED_BACKEND
+const VERSION = 'overtime-1'; // lib/config.js EXPECTED_BACKEND
 const PROFILES = [{ id: 1, name: 'Matthew', status: 'approved', hasPin: true }];
 const BT_ONLY = 'H2B - Test Only Person';
 const boardBatchFake = require('./boardbatch-fake.js');
@@ -106,7 +106,14 @@ function fakeSnow(state) {
       const never = [...(state.never || [])].sort();
       const out = JSON.parse(JSON.stringify(r));
       if (out.unlinked) out.unlinked = out.unlinked.filter((n) => !never.includes(n));
+      if (state.overtime && me.name === 'Matthew') out.overtime = JSON.parse(JSON.stringify(state.overtime));   // Matt only: a dispatcher's reply has no such key
       return { ...out, never, ...v };
+    }
+    if (body.action === 'setOtSettings') {   // owner only (Matt by name); the refusal test sets state.otRefuse
+      if (!(me.role === 'admin' && me.name === 'Matthew')) return { ok: false, code: 'forbidden', reason: 'Only Matt can do that.', ...v };
+      if (state.otRefuse) return { ok: false, code: 'invalid', reason: state.otRefuse, ...v };
+      state.overtime = { ...(state.overtime || {}), to: body.to, heads_h: body.heads_h };
+      return { ok: true, overtime: { to: body.to, heads_h: body.heads_h }, ...v };
     }
     if (body.action === 'setBtNever') {   // owner only (Matt by name), the server's checks on paper
       if (!(me.role === 'admin' && me.name === 'Matthew')) return { ok: false, code: 'forbidden', reason: 'Only Matt can do that.', ...v };
@@ -1734,4 +1741,102 @@ test('link screen at 320 px: the headings and the check with a long name have no
       for (const h of btns) expect(h).toBeGreaterThanOrEqual(36);               // a thumb-sized Link and Cancel
     } finally { if (dark) await p.close(); }
   }
+});
+
+// ---------- Matt's overtime email boxes (H2B overtime email, 12/19/26, shell 120) ----------
+// getWeekHours carries `overtime` for Matt only: { to: [address], heads_h: number | null, state: null | { sent_at, failing_since, why } }.
+// Worked on paper: failing_since '2026-12-18T16:14' is Fri 12/18 (12/6/2026 is a Sunday, + 12 days = Friday 12/18), 4:14 PM.
+const OT = (o = {}) => ({ to: ['chris@example.com'], heads_h: 36, state: null, ...o });
+const FAILING = (why) => ({ sent_at: null, failing_since: '2026-12-18T16:14', why });
+
+test('overtime boxes: Matt sees them filled from the reply', async ({ page }) => {
+  const state = world(); state.overtime = OT({ to: ['chris@example.com', 'ops@example.com'], heads_h: 34.5 });
+  await open(page, state);
+  await expect(page.locator('#hrs_ot')).toBeVisible();
+  await expect(page.locator('label[for="ot_to"]')).toHaveText('Overtime email to:');
+  await expect(page.locator('label[for="ot_heads"]')).toHaveText('Heads-up at:');
+  await expect(page.locator('#ot_to')).toHaveValue('chris@example.com, ops@example.com');
+  await expect(page.locator('#ot_heads')).toHaveValue('34.5');
+  await expect(page.locator('#ot_heads')).toHaveAttribute('type', 'number');
+  await expect(page.locator('#ot_heads')).toHaveAttribute('step', '0.1');
+  await expect(page.locator('#ot_save')).toBeVisible();
+  await expect(page.locator('#ot_state')).toHaveCount(0);
+});
+
+test('overtime boxes: a dispatcher sees none', async ({ page }) => {
+  const state = world(); state.overtime = OT();   // the fake leaves `overtime` out of a dispatcher's reply, as the server does
+  await open(page, state, { token: 'tok-disp' });
+  await expect(page.locator('#hrs_head')).toBeVisible();
+  await expect(page.locator('#ot_to')).toHaveCount(0);
+  await expect(page.locator('#ot_heads')).toHaveCount(0);
+  await expect(page.locator('#ot_save')).toHaveCount(0);
+  await expect(page.locator('#hrs_ot')).toHaveCount(0);
+});
+
+test('overtime boxes: Save sends the addresses and the number', async ({ page }) => {
+  const state = world(); state.overtime = OT({ to: [], heads_h: null });
+  const calls = await open(page, state);
+  await page.locator('#ot_to').fill('  chris@example.com ,, ops@example.com,  ');
+  await page.locator('#ot_heads').fill('34');
+  await page.locator('#ot_save').click();
+  await expect.poll(() => calls.filter((c) => c.body.action === 'setOtSettings').length).toBe(1);
+  const sent = calls.find((c) => c.body.action === 'setOtSettings').body;
+  expect({ to: sent.to, heads_h: sent.heads_h }).toEqual({ to: ['chris@example.com', 'ops@example.com'], heads_h: 34 });
+  expect(typeof sent.heads_h).toBe('number');
+  // Redrawn from the reply: the boxes show the saved values, the Save button is back on.
+  await expect(page.locator('#ot_to')).toHaveValue('chris@example.com, ops@example.com');
+  await expect(page.locator('#ot_heads')).toHaveValue('34');
+  await expect(page.locator('#ot_save')).toBeEnabled();
+});
+
+test('overtime boxes: a blank heads-up sends null', async ({ page }) => {
+  const state = world(); state.overtime = OT({ heads_h: 36 });
+  const calls = await open(page, state);
+  await page.locator('#ot_heads').fill('');
+  await page.locator('#ot_save').click();
+  await expect.poll(() => calls.filter((c) => c.body.action === 'setOtSettings').length).toBe(1);
+  const sent = calls.find((c) => c.body.action === 'setOtSettings').body;
+  expect(sent.heads_h).toBeNull();
+  expect(sent.to).toEqual(['chris@example.com']);
+  await expect(page.locator('#ot_heads')).toHaveValue('');
+});
+
+test('overtime boxes: a refusal shows the server\'s reason and keeps what was typed', async ({ page }) => {
+  const state = world(); state.overtime = OT(); state.otRefuse = 'Heads-up must be under 40 hours';
+  await open(page, state);
+  await page.locator('#ot_heads').fill('39.5');
+  await page.locator('#ot_save').click();
+  await expect(page.locator('#toast')).toHaveText('Heads-up must be under 40 hours');
+  await expect(page.locator('#ot_heads')).toHaveValue('39.5');
+  await expect(page.locator('#ot_save')).toBeEnabled();
+});
+
+test('overtime boxes: the state line shows only when failing, with its words and time', async ({ page }) => {
+  // Not failing: a state with only sent_at shows nothing.
+  const quiet = world(); quiet.overtime = OT({ state: { sent_at: '2026-12-18T16:05:12', failing_since: null, why: null } });
+  await open(page, quiet);
+  await expect(page.locator('#ot_to')).toBeVisible();
+  await expect(page.locator('#ot_state')).toHaveCount(0);
+});
+
+for (const [why, words] of [
+  ['signin', 'Overtime email: not sent since Fri 12/18 4:14 PM: Matt signs in to Microsoft again.'],
+  ['denied', 'Overtime email: not sent since Fri 12/18 4:14 PM: Microsoft refused it (ask Titan IT about Mail.Send).'],
+  ['retry', 'Overtime email: not sent since Fri 12/18 4:14 PM: trying again every 15 min.'],
+]) {
+  test('overtime boxes: failing (' + why + ') shows the state line', async ({ page }) => {
+    const state = world(); state.overtime = OT({ state: FAILING(why) });
+    await open(page, state);
+    await expect(page.locator('#ot_state')).toBeVisible();
+    await expect(page.locator('#ot_state')).toHaveText(words);
+  });
+}
+
+test('overtime boxes: Spanish reads the labels and the state line; the addresses stay as typed', async ({ page }) => {
+  const state = world(); state.overtime = OT({ state: FAILING('retry') });
+  await open(page, state, { lang: 'es' });
+  await expect(page.locator('label[for="ot_to"]')).toHaveText('Correo de horas extra para:');
+  await expect(page.locator('label[for="ot_heads"]')).toHaveText('Aviso a las:');
+  await expect(page.locator('#ot_state')).toHaveText('Correo de horas extra: sin enviar desde el vie 12/18 a las 4:14 PM: se vuelve a intentar cada 15 min.');
+  await expect(page.locator('#ot_to')).toHaveValue('chris@example.com');
 });

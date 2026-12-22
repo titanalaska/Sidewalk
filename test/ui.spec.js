@@ -9959,8 +9959,9 @@ test('Spanish: data-no-es holds for a text node set later and for attributes und
     const p = document.createElement('span'); p.id = 'probe'; p.setAttribute('data-no-es', '');
     p.innerHTML = '<img id="probe_img" alt="Lead" title="Valley">';
     const q = document.createElement('img'); q.id = 'probe_out'; q.alt = 'Lead';
-    document.querySelector('main').append(p, q);
+    document.body.append(p, q); // not in <main>: a poll's redraw wipes what is in there (this test failed that way on and off since 11/23/26)
   });
+  await pollNow(page);                                                         // a redraw in between changes nothing
   await page.click('#langWrap [data-lang="es"]');                              // the full-body path
   expect(await page.evaluate(() => [document.getElementById('probe_img').alt, document.getElementById('probe_img').title, document.getElementById('probe_out').alt]))
     .toEqual(['Lead', 'Valley', 'Líder']);

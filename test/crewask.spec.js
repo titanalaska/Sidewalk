@@ -41,6 +41,8 @@ const world = (log = [], visits = []) => ({
 const openClinic = () => world([mark(1, 'S1', 'arrived', '01:30'), cleared(2, 'S1', 'Z1', '01:40')]);
 
 function fakeSnow(state) {
+  // Who the Board has where (state.board, crew id -> route id): onRoute_ / offRoute_ read the Board, not the Post. Everyone is on R1.
+  const boardRoute = (id) => state.routes.find((r) => r.id === ({ C01: 'R1', C03: 'R1', ...state.board })[id]);
   return (body) => {
     const v = { version: 'remind-1', action: body.action };
     const me = PEOPLE[body.token];
@@ -60,16 +62,18 @@ function fakeSnow(state) {
       return out;
     }
     const st = SL.stormState(state.storms), now = SL.shiftFor(state.now, state.storms);
+    const offRoute = (siteId) => me.role !== 'admin' && !(boardRoute(me.crew_id) && boardRoute(me.crew_id).site_ids.includes(siteId));
     const addMark = (extra) => {
       const n = state.log.length + 1;
-      const row = mark(n, body.site_id, body.kind, '00:00', { by_key: me.crew_id || 'admin', by_name: me.name, at: state.now, ...extra });
+      const row = mark(n, body.site_id, body.kind, '00:00', { by_key: me.crew_id || 'admin', by_name: me.name, at: state.now, off_route: offRoute(body.site_id), ...extra });
       state.log.push(row);
       return { ok: true, record: shown(row), ...v };
     };
     if (body.action === 'siteMark') {
       if (!st.open) return refuse('invalid', 'No storm is open');
       if (body.kind !== 'arrived' && body.kind !== 'left') return refuse('invalid', 'Arrived or Left');
-      if (!state.sites.some((s) => s.id === body.site_id)) return refuse('invalid', 'Unknown site');
+      if (!state.sites.some((s) => s.id === body.site_id && !s.archived)) return refuse('invalid', 'Unknown site');
+      if (me.role !== 'admin' && !boardRoute(me.crew_id)) return refuse('forbidden', 'That site is not on your route');
       const timed = body.left_at !== undefined;
       const PICK = 'Pick a time after you arrived and before now', CHANGED = 'That visit has changed since. Matt can set the time.';
       if (timed && (body.kind !== 'left' || typeof body.arrived !== 'string' || !body.arrived)) return refuse('invalid', PICK);
@@ -84,7 +88,11 @@ function fakeSnow(state) {
         const open = SL.openVisit(state.log, st.storm_id, body.site_id, shiftId);
         if (!open || open.id !== named.id) return refuse('conflict', CHANGED);
       }
-      if (latest && latest.state === body.kind) return { ok: true, record: shown(latest), ...v };
+      const crewOverHelper = body.kind === 'arrived' && latest && latest.state === 'arrived' && latest.off_route === true && !offRoute(body.site_id);
+      if (latest && latest.state === body.kind && !crewOverHelper) return { ok: true, record: shown(latest), ...v };
+      if (body.kind === 'left' && latest && latest.state === 'arrived' && latest.off_route !== true && offRoute(body.site_id)) {
+        return refuse('conflict', "That site's own crew is still there");
+      }
       if (!timed) return addMark({ shift_id: shiftId });
       // timedLeftAt_: by the minute, not before the Arrived's and at most 2 ahead of the server's.
       const t = Date.parse(body.left_at), min = (ms) => Math.floor(ms / 60000);
@@ -113,6 +121,18 @@ function fakeSnow(state) {
       state.visits.push(row);
       return { ok: true, record: row, ...v };
     }
+    if (body.action === 'saveVisit') {
+      // saveVisit_: bags, buckets and Shoveled left out keep the saver's previous card's answer; '' or null clears.
+      const shiftId = body.shift_id || now, mine = me.crew_id || 'admin';
+      const prev = SL.visitTotals(state.visits, body.site_id, shiftId).cards.find((c) => c.by_key === mine);
+      const keep = (x, k) => (x === undefined ? (prev ? prev[k] : '') : (x === null ? '' : x));
+      const n = state.visits.length + 1;
+      const row = card(n, body.site_id, keep(body.ice_melt_bags, 'ice_melt_bags'), keep(body.sand_buckets, 'sand_buckets'),
+        { shift_id: shiftId, at: state.now, by_key: mine, by_name: me.name, depth_in: body.depth_in, materials_used: body.materials_used,
+          shoveled: keep(body.shoveled, 'shoveled'), equipment: body.equipment, machines: body.machines });
+      state.visits.push(row);
+      return { ok: true, record: row, ...v };
+    }
     return refuse('error', 'not in the fake: ' + body.action);
   };
 }
@@ -127,8 +147,8 @@ async function openStorm(page, w, o = {}) {
     calls.push({ body });
     if (o.fail && o.fail(body)) return route.abort();
     const reply = fake(body);
-    if (o.lose && o.lose(body)) return route.abort();
     if (o.hold) await o.hold(body);
+    if (o.lose && o.lose(body)) return route.abort();
     await route.fulfill({ contentType: 'application/json', body: JSON.stringify(reply) });
   });
   await page.route(isInv, (route) => route.fulfill({ contentType: 'application/json', body: '{"profiles":[]}' }));
@@ -157,6 +177,8 @@ const timedLefts = (calls) => sent(calls, 'siteMark').filter((b) => b.left_at !=
 const kept = (page) => page.evaluate(() => localStorage.getItem('snow-asked'));
 const without = (body) => { const { token, ...rest } = body; return rest; };
 const toast = (page) => page.locator('#toast');
+// Closing a window pops the Back stack with history.go, which cancels a reload started before it lands.
+const backSettled = (page) => page.waitForFunction(() => !((history.state && history.state.snow) || []).length);
 const pollNow = (page) => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
 
 // ---- 1, 2: the amounts question ----
@@ -371,6 +393,7 @@ test('Still there saves nothing and is remembered past a reload; sign-out wipes 
   expect(JSON.parse(await kept(page))).toEqual(['left:L-1']);
   await leave(page, 'S2');   // so that Big Clinic is the newest site still open
   await answered(page, 'S2', 'left');
+  await backSettled(page);
   await page.reload();
   await toStorm(page);
   await arrive(page, 'S3');
@@ -655,6 +678,7 @@ test('line: Left tapped and the amounts skipped: amounts only, kept answer or no
   await page.click('[data-caskip]');
   await expect(panel(page)).toBeHidden();
   expect(JSON.parse(await kept(page))).toEqual(['amounts:L-3']);
+  await backSettled(page);
   await page.reload();   // the card is drawn again, with the answer already kept
   await toStorm(page);
   await expect(line(page)).toHaveText('Still needed: Bags and buckets');
@@ -806,3 +830,233 @@ for (const lang of ['en', 'es']) for (const [kind, make] of [['line', openClinic
     }
   });
 }
+
+// ---- 15: the final review's fix wave ----
+
+const openCard = async (page, site) => { await page.locator('[data-card="' + (site || 'S1') + '"]').click(); await expect(page.locator('#vc_save')).toBeVisible(); };
+const holding = () => { let release; const held = new Promise((r) => { release = r; }); return { held, release: () => release() }; };
+const mineNow = (w) => SL.visitTotals(w.visits, 'S1', SHIFT).cards.find((c) => c.by_key === 'C03');
+
+test('card: opened while the amounts save is out, then saved with a depth: the 2 bags and 1 bucket stay', async ({ page }) => {
+  const h = holding(), w = openClinic();
+  const calls = await openStorm(page, w, { hold: (b) => (b.action === 'saveAmounts' ? h.held : null) });
+  await leave(page, 'S1');
+  await page.fill('#ca_bags', '2');
+  await page.fill('#ca_buckets', '1');
+  await page.click('[data-casave]');
+  await expect.poll(() => sent(calls, 'saveAmounts').length).toBe(1);
+  await page.goBack();
+  await expect(panel(page)).toBeHidden();
+  await openCard(page);
+  await expect(page.locator('#vc_bags')).toHaveValue('');   // the save has not landed
+  h.release();
+  await expect(toast(page)).toHaveText('Bags and buckets saved');
+  await page.fill('#vc_depth', '3');
+  await page.click('#vc_save');
+  await expect(page.locator('#vc_save')).toBeHidden();
+  const body = sent(calls, 'saveVisit')[0];
+  expect(['ice_melt_bags' in body, 'sand_buckets' in body]).toEqual([false, false]);
+  expect([mineNow(w).ice_melt_bags, mineNow(w).sand_buckets, mineNow(w).depth_in]).toEqual([2, 1, 3]);
+});
+
+test('card: a box that opened with a number and was emptied still clears it; the other box, blank all along, is left out', async ({ page }) => {
+  const w = openClinic(); w.visits = [card(1, 'S1', 2, '', { by_key: 'C03', by_name: 'Jordan Demo' })];
+  const calls = await openStorm(page, w);
+  await openCard(page);
+  await expect(page.locator('#vc_bags')).toHaveValue('2');
+  await page.fill('#vc_bags', '');
+  await page.click('#vc_save');
+  await expect(page.locator('#vc_save')).toBeHidden();
+  const body = sent(calls, 'saveVisit')[0];
+  expect([body.ice_melt_bags, 'sand_buckets' in body]).toEqual(['', false]);
+  expect(mineNow(w).ice_melt_bags).toBe('');
+});
+
+const logged = (page) => page.locator('#vc_logged li');
+
+test('card: a partner\u2019s bags and buckets show under Already logged, with the name kept as typed', async ({ page }) => {
+  const w = openClinic(); w.visits = [card(1, 'S1', 2, 1)];
+  await openStorm(page, w);
+  await openCard(page);
+  await expect(page.locator('#vc_logged')).toContainText('Already logged here this shift:');
+  await expect(logged(page)).toHaveText(['Alex Test: 2 bags, 1 bucket']);
+  await expect(logged(page).locator('[data-no-es]')).toHaveText('Alex Test');
+  await expect(page.locator('#vc_bags')).toHaveValue('');
+});
+
+test('card: 0 and 0 is an answer and is shown', async ({ page }) => {
+  const w = openClinic(); w.visits = [card(1, 'S1', 0, 0)];
+  await openStorm(page, w);
+  await openCard(page);
+  await expect(logged(page)).toHaveText(['Alex Test: 0 bags, 0 buckets']);
+});
+
+test('card: one\u2019s own numbers are in the boxes and not listed; a partner\u2019s card with neither adds no line', async ({ page }) => {
+  const w = openClinic();
+  w.visits = [card(1, 'S1', '', '', { depth_in: 2 }), card(2, 'S1', 3, 1, { by_key: 'C03', by_name: 'Jordan Demo' })];
+  await openStorm(page, w);
+  await openCard(page);
+  await expect(page.locator('#vc_bags')).toHaveValue('3');
+  await expect(page.locator('#vc_logged')).toHaveCount(0);
+});
+
+for (const lang of ['en', 'es']) {
+  test('card: the Already logged bags line at 320 px (' + lang + ')', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    const w = openClinic(); w.visits = [card(1, 'S1', 2, 1)];
+    await openStorm(page, w, { lang });
+    await openCard(page);
+    await expect(logged(page)).toHaveText([lang === 'es' ? 'Alex Test: 2 bolsas, 1 cubeta' : 'Alex Test: 2 bags, 1 bucket']);
+    const over = await page.evaluate(() => [document.getElementById('dlgIn').scrollWidth - document.getElementById('dlgIn').clientWidth, document.documentElement.scrollWidth]);
+    expect(over[0]).toBeLessThanOrEqual(0);
+    expect(over[1]).toBeLessThanOrEqual(320);
+    if (process.env.CA_SHOTS) for (const scheme of ['light', 'dark']) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.locator('#vc_logged').evaluate((el) => el.scrollIntoView({ block: 'center' }));
+      await page.screenshot({ path: process.env.CA_SHOTS + '/logged-' + lang + '-' + scheme + '.png' });
+    }
+  });
+}
+
+test('line: a day crew\u2019s first of two walks is not finished by last night\u2019s Left', async ({ page }) => {
+  // 9:20 AM. The night crew arrived 1:30 and left 1:50; the day crew has cleared Front walk, Side walk is still Not done.
+  const w = world([mark(1, 'S1', 'arrived', '01:30'), mark(2, 'S1', 'left', '01:50'), cleared(3, 'S1', 'Z1', '09:05')]);
+  w.log[2].shift_id = 'day-2026-10-03'; w.zones.push(walk('Z4', 'Side walk'));
+  w.now = at('09:20'); w.post.shift = 'day-2026-10-03';
+  await openStorm(page, w, { clock: at('09:20') });
+  await expect(page.locator('#siteTimes-S1')).toContainText('Out 1:50 AM');   // the card still shows the night's visit
+  await expect(page.locator('.still-needed')).toHaveCount(0);
+});
+
+const wake = ['[data-caago="0"]', '[data-capick]', '[data-castill]'];
+
+test('window: its buttons are off for the first half second, then on', async ({ page }) => {
+  const calls = await openStorm(page, openClinic());
+  await page.clock.pauseAt(new Date(at('02:11')));
+  await leave(page, 'S1');   // the amounts question that follows a saved Left
+  await expect(shown(page)).toContainText('How much did you put down here?');
+  for (const s of ['[data-casave]', '[data-canone]', '[data-caskip]']) await expect(page.locator(s)).toBeDisabled();
+  await page.locator('[data-canone]').click({ force: true });
+  await page.clock.runFor(499);
+  await expect(page.locator('[data-canone]')).toBeDisabled();
+  expect(sent(calls, 'saveAmounts')).toHaveLength(0);
+  await page.clock.runFor(1);
+  await expect(page.locator('[data-canone]')).toBeEnabled();
+  await page.locator('[data-canone]').click();
+  await expect(panel(page)).toBeHidden();
+  expect(sent(calls, 'saveAmounts')).toHaveLength(1);
+});
+
+test('window: the timer of a closed window never wakes a later one', async ({ page }) => {
+  await openStorm(page, openClinic());
+  await page.clock.pauseAt(new Date(at('02:11')));
+  await arrive(page, 'S2');
+  await expect(shown(page)).toContainText('When did you leave Big Clinic?');
+  for (const s of wake) await expect(page.locator(s)).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await expect(panel(page)).toBeHidden();
+  await page.clock.runFor(300);
+  await line(page).locator('[data-askleft]').click();   // a second window, 300 ms after the first
+  await expect(shown(page)).toContainText('When did you leave Big Clinic?');
+  await page.clock.runFor(300);                         // the first one's half second is over
+  for (const s of wake) await expect(page.locator(s)).toBeDisabled();
+  await page.clock.runFor(200);
+  for (const s of wake) await expect(page.locator(s)).toBeEnabled();
+});
+
+test('a window\u2019s Left still out: Arrived at a third site does not ask about it again, and the line drops Left time', async ({ page }) => {
+  const h = holding();
+  const calls = await openStorm(page, openClinic(), { hold: (b) => (b.left_at !== undefined ? h.held : null) });
+  await arrive(page, 'S2');
+  await page.click('[data-caago="10"]');
+  await expect.poll(() => timedLefts(calls).length).toBe(1);
+  await page.goBack();
+  await expect(panel(page)).toBeHidden();
+  await expect(line(page)).toHaveText('Still needed: Bags and buckets');
+  await leave(page, 'S2');   // so that Big Clinic is the newest site the phone still holds open
+  await answered(page, 'S2', 'left');
+  await arrive(page, 'S3');
+  await answered(page, 'S3', 'arrived');
+  await expect(panel(page)).toBeHidden();   // the closed first window is still in the page
+  h.release();
+});
+
+test('a window\u2019s Left that fails puts Left time back on the line', async ({ page }) => {
+  const h = holding();
+  const calls = await openStorm(page, openClinic(), { hold: (b) => (b.left_at !== undefined ? h.held : null), lose: (b) => b.left_at !== undefined });
+  await arrive(page, 'S2');
+  await page.click('[data-caago="10"]');
+  await expect.poll(() => timedLefts(calls).length).toBe(1);
+  await page.goBack();
+  await expect(line(page)).toHaveText('Still needed: Bags and buckets');
+  h.release();
+  await expect(line(page)).toHaveText(BOTH);
+});
+
+test('line: while the card\u2019s own Left is out, Left time is not on it; when it fails it is back', async ({ page }) => {
+  const h = holding();
+  await openStorm(page, openClinic(), { hold: (b) => (b.kind === 'left' ? h.held : null), lose: (b) => b.kind === 'left' });
+  await expect(line(page)).toHaveText(BOTH);
+  await leave(page, 'S1');
+  await expect(line(page)).toHaveText('Still needed: Bags and buckets');
+  h.release();
+  await expect(page.locator('[data-markrow="S1"] .walk-fail')).toContainText('no signal');
+  await expect(line(page)).toHaveText(BOTH);
+});
+
+test('a Site card opened while a Left is out: no question lands on top of it', async ({ page }) => {
+  const h = holding();
+  await openStorm(page, openClinic(), { hold: (b) => (b.kind === 'left' ? h.held : null) });
+  await leave(page, 'S1');
+  await openCard(page);
+  await page.fill('#vc_depth', '3');
+  h.release();
+  await answered(page, 'S1', 'left');
+  await expect(panel(page)).toHaveCount(0);
+  await expect(page.locator('#vc_depth')).toHaveValue('3');
+});
+
+test('a site map opened while a Left is out: no question lands on top of it', async ({ page }) => {
+  await page.route((u) => /arcgisonline\.com|ancgis\.com/.test(u.href), (route) => route.abort());
+  const h = holding();
+  await openStorm(page, openClinic(), { hold: (b) => (b.kind === 'left' ? h.held : null) });
+  await leave(page, 'S1');
+  await page.locator('[data-map="S1"]').click();
+  await expect(page.locator('[data-map="S1"]')).toBeHidden();
+  const landed = page.waitForResponse((r) => (r.request().postData() || '').includes('"siteMark"'));
+  h.release();
+  await landed;
+  await page.evaluate(() => new Promise((r) => setTimeout(r, 0)));
+  await expect(page.locator('#dlg')).toBeHidden();
+  await expect(panel(page)).toHaveCount(0);
+});
+
+// ---- no fresh Post and the server refuses the timed Left (ruling T4-1): the window says why ----
+
+const unposted = () => { const w = openClinic(); w.post.shift = 'day-2026-10-02'; return w; };
+const refusedInWindow = async (page, w, why) => {
+  await page.click('[data-caago="10"]');
+  await expect(page.locator('#ca_msg')).toHaveText(why);
+  await expect(shown(page)).toContainText('When did you leave Big Clinic?');
+  await expect(page.locator('[data-caretry]')).toBeHidden();
+  expect(w.log.filter((r) => r.state === 'left')).toHaveLength(0);
+  await page.click('[data-castill]');
+  await expect(panel(page)).toBeHidden();
+};
+
+test('no fresh Post, moved to another route: the server says the site\u2019s own crew is still there', async ({ page }) => {
+  const w = unposted(); w.board = { C03: 'R2' };
+  w.routes = [{ id: 'R1', name: 'N1', rev: 1, site_ids: ['S1'] }, { id: 'R2', name: 'N2', rev: 1, site_ids: ['S2', 'S3'] }];
+  await openStorm(page, w, { others: true });
+  await arrive(page, 'S2');
+  await refusedInWindow(page, w, "Not saved: That site's own crew is still there");
+});
+
+test('no fresh Post, taken off the Board: the server says the site is not on the route', async ({ page }) => {
+  const w = unposted();
+  await openStorm(page, w, { others: true });
+  await arrive(page, 'S2');
+  await expect(shown(page)).toContainText('When did you leave Big Clinic?');
+  w.board = { C03: null };
+  await refusedInWindow(page, w, 'Not saved: That site is not on your route');
+});

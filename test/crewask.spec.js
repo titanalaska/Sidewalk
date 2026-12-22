@@ -872,6 +872,58 @@ test('card: a box that opened with a number and was emptied still clears it; the
   expect(mineNow(w).ice_melt_bags).toBe('');
 });
 
+// A save with no signal may still have landed: a box that sent a number and is then emptied by hand must go as ''.
+const once = (action) => { let done = false; return (b) => { if (done || b.action !== action) return false; done = true; return true; }; };
+const noSignal = (page) => expect(page.locator('#vc_err')).toHaveText('Not saved: no signal');
+const emptiedSecondSave = async (page, calls, w) => {
+  await page.click('#vc_save');
+  await expect(page.locator('#vc_save')).toBeHidden();
+  const body = sent(calls, 'saveVisit')[1];
+  expect([body.ice_melt_bags, 'sand_buckets' in body]).toEqual(['', false]);
+  expect(mineNow(w).ice_melt_bags).toBe('');
+};
+
+test('card: 2 bags saved, the reply lost, the box emptied and saved again: the bags are cleared', async ({ page }) => {
+  const w = openClinic();
+  const calls = await openStorm(page, w, { lose: once('saveVisit') });
+  await openCard(page);
+  await page.fill('#vc_bags', '2');
+  await page.click('#vc_save');
+  await noSignal(page);
+  expect(mineNow(w).ice_melt_bags).toBe(2);   // it did land
+  await expect(page.locator('#vc_bags')).toHaveValue('2');
+  await page.fill('#vc_bags', '');
+  await emptiedSecondSave(page, calls, w);
+});
+
+test('card: the call never reached the server, the box emptied and saved: the card has no bags', async ({ page }) => {
+  const w = openClinic();
+  const calls = await openStorm(page, w, { fail: once('saveVisit') });
+  await openCard(page);
+  await page.fill('#vc_bags', '2');
+  await page.click('#vc_save');
+  await noSignal(page);
+  expect(w.visits).toHaveLength(0);
+  await page.fill('#vc_bags', '');
+  await emptiedSecondSave(page, calls, w);
+  expect(w.visits).toHaveLength(1);
+});
+
+test('card: the box emptied while the save is still out, then the reply lost: it stays empty and Save clears', async ({ page }) => {
+  const h = holding(), w = openClinic();
+  const first = once('saveVisit'), second = once('saveVisit');
+  const calls = await openStorm(page, w, { hold: (b) => (first(b) ? h.held : null), lose: second });
+  await openCard(page);
+  await page.fill('#vc_bags', '2');
+  await page.click('#vc_save');
+  await expect.poll(() => sent(calls, 'saveVisit').length).toBe(1);
+  await page.fill('#vc_bags', '');
+  h.release();
+  await noSignal(page);
+  await expect(page.locator('#vc_bags')).toHaveValue('');
+  await emptiedSecondSave(page, calls, w);
+});
+
 const logged = (page) => page.locator('#vc_logged li');
 
 test('card: a partner\u2019s bags and buckets show under Already logged, with the name kept as typed', async ({ page }) => {

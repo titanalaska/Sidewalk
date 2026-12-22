@@ -208,6 +208,11 @@ const REFUSALS = [
   ['Pick Site done or Site treated', 'Elige Sitio terminado o Sitio tratado'],
   ['Bad batch id', 'Identificador de lote no válido'],
   ['That tap is not in this storm', 'Esa marca no está en esta tormenta'],
+  // Crew reminder (12/21/26): a timed Left and the amounts-only save (Code.js siteMark_, saveAmounts_).
+  ['Pick a time after you arrived and before now', 'Elige una hora después de llegar y antes de ahora'],
+  ['That visit has changed since. Matt can set the time.', 'Esa visita ya cambió. Matt puede poner la hora.'],
+  ['Type bags or buckets, or tap None used', 'Escribe bolsas o cubetas, o toca No usé nada'],
+  ['The shift changed, so nothing was saved', 'Cambió el turno, así que no se guardó nada'],
 ];
 const FRAMES = [['Not saved: ', 'No se guardó: '], ['Shift not saved: ', 'No se guardó el turno: '], ['Times not saved: ', 'No se guardaron las horas: ']];
 test('M4 every refusal a crew phone can be shown reads Spanish inside each of its frames, nothing left in English', () => {

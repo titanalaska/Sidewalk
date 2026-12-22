@@ -88,6 +88,13 @@ async function open(page, w, token = 'tok-matt', o = {}) {
 }
 const lines = (page) => page.locator('#matbox').evaluate((b) => b.innerText.split('\n').map((s) => s.trim()).filter(Boolean));
 
+// The failure, after the read's two quiet retries. Their waits (1.5 s, then 4 s: lib/api.js) start one after the other, each when the try
+// before it has failed, so one jump of the clock cannot cover both: step it until the words are there.
+const failed = (page, words) => expect(async () => {
+  await page.clock.fastForward(4000);
+  await expect(page.locator('#matbox')).toContainText(words, { timeout: 250 });
+}).toPass({ timeout: 10000 });
+
 test.describe('materials box:', () => {
   test('Matt sees it closed, under the outlook card, and nothing is asked until he opens it', async ({ page }) => {
     const w = world();
@@ -142,8 +149,7 @@ test.describe('materials box:', () => {
     w.failing = true;   // every try is dropped: the read's own quiet retries (1.5 s, 4 s) run out first
     await open(page, w);
     await page.click('#materials > summary');
-    await page.clock.fastForward(8000);
-    await expect(page.locator('#matbox')).toContainText('Could not count the materials.');
+    await failed(page, 'Could not count the materials.');
     await expect(page.locator('#materials')).not.toContainText('Not saved');
     const before = w.asks.length;
     w.failing = false;
@@ -182,8 +188,7 @@ test.describe('materials box:', () => {
     w.failing = true;
     await open(page, w, 'tok-matt', { lang: 'es' });
     await page.click('#materials > summary');
-    await page.clock.fastForward(8000);
-    await expect(page.locator('#matbox')).toContainText('No se pudieron contar los materiales.');
+    await failed(page, 'No se pudieron contar los materiales.');
     await expect(page.locator('#matRetry')).toHaveText('Reintentar');
   });
 

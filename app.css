@@ -429,6 +429,12 @@ header #who{flex:1 1 auto;min-width:0;text-align:left}
 .next-site a.dirlink{vertical-align:middle;margin-left:2px}
 /* the separator and the link are one unit: a long name wraps before them, never between them */
 .next-site .next-link{white-space:nowrap}
+/* crew reminder (12/21/26): what a finished site still lacks. Quiet (no red, no fill): each part is a gold-edged button of 48 px.
+   The dot hangs in the gap before the second button; wrapped to a row of its own, the dot falls outside the line and is clipped. */
+.still-needed{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin:0 0 10px;font-size:15px;clip-path:inset(-4px -4px -4px -3px)}
+.still-needed button{max-width:100%;min-height:48px;font-weight:600;border-color:var(--gold-ink)}
+.still-and{position:relative;display:inline-flex;max-width:100%}
+.still-and>span{position:absolute;right:100%;top:50%;width:16px;text-align:center;transform:translateY(-50%)}
 .site-marks{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 10px}
 .site-marks button{margin-left:0;min-width:0}
 .site-marks .markbtn{flex:1 1 96px;min-height:48px;font-weight:600}

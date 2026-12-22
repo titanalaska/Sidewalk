@@ -1041,3 +1041,9 @@ test('crew reminder: the windows, the quick times and what somebody else had sav
   ];
   for (const [en, es] of rows) assert.equal(Es.translateString(en), es, en);
 });
+
+// Crew reminder (12/21/26, drafts): the Still needed line on a site card. Each part is its own text node.
+test('crew reminder: the Still needed line', () => {
+  const rows = [['Still needed:', 'Falta:'], ['Left time', 'Hora de salida'], ['Bags and buckets', 'Bolsas y cubetas']];
+  for (const [en, es] of rows) assert.equal(Es.translateString(en), es, en);
+});

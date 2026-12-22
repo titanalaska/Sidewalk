@@ -627,3 +627,163 @@ test('the other new words read Spanish too', async ({ page }) => {
   expect(await es(': 2 bags, 1 bucket')).toBe(': 2 bolsas, 1 cubeta');
   expect(await es(': 0.25 buckets')).toBe(': 0.25 cubetas');
 });
+
+// ---- 14: the Still needed line on the site card (skipped questions, and the last site of the night) ----
+//
+// Worked on paper. A site looks finished when every walk that is not a curb item has a state, or the shown visit's latest mark is a
+// Left. "Left time" is missing while an Arrived is open; "Bags and buckets" while a walk was tapped this shift, nobody saved a number
+// and not every walk is heated. openClinic: S1 arrived 1:30, Z1 cleared 1:40 = finished, both missing. S2 Bank: nothing tapped.
+
+const line = (page, site) => page.locator('[data-shiftsite="' + (site || 'S1') + '"] .still-needed');
+const BOTH = 'Still needed: Left time \u00b7 Bags and buckets';
+const curbZone = { id: 'Z9', site_id: 'S1', type: 'hand', name: 'Curb - lot', area_sqft: 1200, rev: 1 };
+const walk = (id, name) => ({ id, site_id: 'S1', type: 'sidewalk', name, rev: 1 });
+
+test('line: walks all done, an open Arrived and no amounts: both parts, on that card only; an open Problem note does not hide it', async ({ page }) => {
+  await openStorm(page, openClinic());
+  await expect(line(page)).toHaveText(BOTH);
+  await expect(page.locator('.still-needed')).toHaveCount(1);
+  await page.locator('[data-walk="S2|Z2"][data-state="problem"]').click();
+  await expect(page.locator('[data-note="S2|Z2"]')).toBeVisible();
+  await expect(line(page)).toHaveText(BOTH);
+});
+
+test('line: Left tapped and the amounts skipped: amounts only, kept answer or not', async ({ page }) => {
+  await openStorm(page, openClinic());
+  await leave(page, 'S1');
+  await page.click('[data-caskip]');
+  await expect(panel(page)).toBeHidden();
+  expect(JSON.parse(await kept(page))).toEqual(['amounts:L-3']);
+  await expect(line(page)).toHaveText('Still needed: Bags and buckets');
+});
+
+test('line: walks done with no Arrived at all: amounts only, nothing about times', async ({ page }) => {
+  await openStorm(page, world([cleared(1, 'S1', 'Z1', '01:40')]));
+  await expect(line(page)).toHaveText('Still needed: Bags and buckets');
+});
+
+test('line: a walk still Not done and no Left: no line; the Left makes it finished', async ({ page }) => {
+  const w = openClinic(); w.zones.push(walk('Z4', 'Side walk'));
+  await openStorm(page, w);
+  await expect(page.locator('#siteTimes-S1')).toContainText('In 1:30 AM');
+  await expect(page.locator('.still-needed')).toHaveCount(0);
+  await leave(page, 'S1');
+  await page.click('[data-caskip]');
+  await expect(line(page)).toHaveText('Still needed: Bags and buckets');
+});
+
+test('line: a Problem walk is a mark; a curb item left Not done never counts; a curbs-only site is not finished by nothing', async ({ page }) => {
+  // S1: Z1 at Problem, curb item Not done. S2: its only zone is a curb line, nobody has tapped anything but Arrived.
+  const w = world([mark(1, 'S1', 'arrived', '01:30'), mark(2, 'S1', 'problem', '01:40', { zone_id: 'Z1', note: 'car' }), mark(3, 'S2', 'arrived', '01:45')]);
+  w.sites[0].crew_curbs = true; w.sites[1].crew_curbs = true;
+  w.zones = [w.zones[0], curbZone, { ...curbZone, id: 'Z8', site_id: 'S2' }, w.zones[2]];
+  await openStorm(page, w);
+  await expect(page.locator('[data-walkrow="S1|curbs-1"]')).toHaveCount(1);
+  await expect(line(page)).toHaveText(BOTH);
+  await expect(page.locator('[data-walkrow="S2|curbs-1"]')).toHaveCount(1);
+  await expect(line(page, 'S2')).toHaveCount(0);
+});
+
+test('line: a walk tapped and then undone is Not done again: no line', async ({ page }) => {
+  await openStorm(page, world([cleared(1, 'S1', 'Z1', '01:40'), mark(2, 'S1', 'none', '01:41', { zone_id: 'Z1', undoes: 1 })]));
+  await expect(page.locator('[data-walkrow="S1|Z1"]')).toBeVisible();
+  await expect(page.locator('.still-needed')).toHaveCount(0);
+});
+
+test('line: a partner saves the amounts, then the Left: each part goes on the poll that brings it', async ({ page }) => {
+  const w = openClinic();
+  await openStorm(page, w);
+  await expect(line(page)).toHaveText(BOTH);
+  w.visits.push(card(1, 'S1', 2, ''));
+  await pollNow(page);
+  await expect(line(page)).toHaveText('Still needed: Left time');
+  w.log.push(mark(w.log.length + 1, 'S1', 'left', '01:55', { by_key: 'C01', by_name: 'Alex Test' }));
+  await pollNow(page);
+  await expect(page.locator('.still-needed')).toHaveCount(0);
+});
+
+test('line: none for an admin', async ({ page }) => {
+  await openStorm(page, openClinic(), { token: 'tok-matt' });
+  await expect(page.locator('#siteTimes-S1')).toContainText('In 1:30 AM');
+  await expect(page.locator('.still-needed')).toHaveCount(0);
+});
+
+test('line: none at a site off his posted route', async ({ page }) => {
+  const w = openClinic();
+  w.post.routes = [{ id: 'R1', name: 'N1', sites: [{ id: 'S2', name: 'Bank' }, { id: 'S3', name: 'Heated Hall' }], lead: 'C01', members: ['C03'] },
+    { id: 'R2', name: 'N2', sites: [{ id: 'S1', name: 'Big Clinic' }], lead: 'C01', members: [] }];
+  w.routes = [{ id: 'R1', name: 'N1', rev: 1, site_ids: ['S2', 'S3'] }, { id: 'R2', name: 'N2', rev: 1, site_ids: ['S1'] }];
+  await openStorm(page, w, { others: true });
+  await expect(page.locator('#siteTimes-S1')).toContainText('In 1:30 AM');
+  await expect(page.locator('.still-needed')).toHaveCount(0);
+});
+
+test('line: none with no fresh Post', async ({ page }) => {
+  const w = openClinic(); w.post.shift = 'day-2026-10-02';
+  await openStorm(page, w, { others: true });
+  await expect(page.locator('#siteTimes-S1')).toContainText('In 1:30 AM');
+  await expect(page.locator('.still-needed')).toHaveCount(0);
+});
+
+test('line: gone once the storm is closed', async ({ page }) => {
+  const w = openClinic();
+  await openStorm(page, w);
+  await expect(line(page)).toHaveText(BOTH);
+  w.storms.push({ id: 'ST-2', seq: 2, kind: 'end', storm_id: 'ST-1', at: at('02:05'), by_name: 'Matthew' });
+  await pollNow(page);
+  await expect(page.locator('#stormhead')).toContainText('No storm open');
+  await expect(page.locator('.still-needed')).toHaveCount(0);
+});
+
+test('line: each part opens its question; Still there just closes; answering both removes the line', async ({ page }) => {
+  const w = openClinic();
+  const calls = await openStorm(page, w);
+  await line(page).locator('[data-askleft]').click();
+  await expect(shown(page)).toContainText('When did you leave Big Clinic?');
+  await page.click('[data-castill]');
+  await expect(panel(page)).toBeHidden();
+  await expect(line(page)).toHaveText(BOTH);   // a kept answer never hides it
+  expect(sent(calls, 'siteMark')).toHaveLength(0);
+  await line(page).locator('[data-askamounts]').click();
+  await expect(shown(page)).toContainText('How much did you put down here?');
+  await page.fill('#ca_bags', '2');
+  await page.click('[data-casave]');
+  await expect(panel(page)).toBeHidden();
+  expect(sent(calls, 'saveAmounts').map(without)).toEqual([{ action: 'saveAmounts', site_id: 'S1', shift_id: SHIFT, ice_melt_bags: 2, sand_buckets: '' }]);
+  await expect(line(page)).toHaveText('Still needed: Left time');
+  await line(page).locator('[data-askleft]').click();   // Still there was kept, a tap still asks
+  await page.click('[data-caago="10"]');
+  await expect(panel(page)).toBeHidden();
+  expect(timedLefts(calls).map((b) => [b.site_id, b.arrived, b.left_at.slice(0, 16)])).toEqual([['S1', 'L-1', '2026-10-03T02:00']]);
+  await expect(page.locator('.still-needed')).toHaveCount(0);
+});
+
+// Nine walks: more than 8, so the card starts folded.
+const bigClinic = () => {
+  const w = openClinic();
+  for (let i = 4; i <= 11; i++) { w.zones.push(walk('Z' + (i + 10), 'Walk ' + i)); w.log.push(cleared(w.log.length + 1, 'S1', 'Z' + (i + 10), '01:41')); }
+  return w;
+};
+for (const lang of ['en', 'es']) for (const [kind, make] of [['line', openClinic], ['linebig', bigClinic]]) {
+  test(kind + ' at 320 px (' + lang + '): both parts, buttons 48 px or taller, nothing sideways', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await openStorm(page, make(), { lang });
+    await expect(line(page)).toHaveText(lang === 'es' ? 'Falta: Hora de salida \u00b7 Bolsas y cubetas' : BOTH);
+    if (kind === 'linebig') await expect(page.locator('[data-walkrow="S1|Z1"]')).toHaveCount(0);
+    const m = await line(page).evaluate((el) => ({
+      page: document.documentElement.scrollWidth, own: el.scrollWidth - el.clientWidth,
+      heights: [...el.querySelectorAll('button')].map((b) => b.getBoundingClientRect().height),
+      rights: [...el.querySelectorAll('button')].map((b) => b.getBoundingClientRect().right), edge: el.getBoundingClientRect().right,
+    }));
+    expect(m.page).toBeLessThanOrEqual(320);
+    expect(m.own).toBeLessThanOrEqual(0);
+    expect(m.heights).toHaveLength(2);
+    expect(m.heights.filter((h) => h < 48)).toEqual([]);
+    expect(m.rights.filter((r) => r > m.edge + 0.5)).toEqual([]);
+    if (process.env.CA_SHOTS) for (const scheme of ['light', 'dark']) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await line(page).evaluate((el) => el.closest('[data-shiftsite]').scrollIntoView({ block: 'center' }));
+      await page.screenshot({ path: process.env.CA_SHOTS + '/' + kind + '-' + lang + '-' + scheme + '.png' });
+    }
+  });
+}

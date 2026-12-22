@@ -17,7 +17,8 @@ const CLOCK = '2026-10-03T02:10:00-08:00';
 const SHIFT = 'night-2026-10-02';
 const at = (hhmm) => '2026-10-03T' + hhmm + ':00.000-08:00';
 
-const PEOPLE = { 'tok-jordan': { name: 'Jordan Demo', role: 'crew', crew_id: 'C03' }, 'tok-matt': { name: 'Matthew', role: 'admin', crew_id: null } };
+const PEOPLE = { 'tok-jordan': { name: 'Jordan Demo', role: 'crew', crew_id: 'C03' }, 'tok-matt': { name: 'Matthew', role: 'admin', crew_id: null },
+  'tok-disp': { name: 'Jordan Demo', role: 'admin', crew_id: 'C03' } };   // a card marked Dispatcher: an admin who is on a route
 const mark = (n, site, state, when, extra) => ({ id: 'L-' + n, seq: n, storm_id: 'ST-1', shift_id: SHIFT, site_id: site, zone_id: '*', state, note: '',
   by_key: 'C03', by_name: 'Jordan Demo', at: at(when), off_route: false, snowing_warned: false, undoes: null, batch: null, ...(extra || {}) });
 const cleared = (n, site, zone, when) => mark(n, site, 'cleared', when, { zone_id: zone });
@@ -139,7 +140,7 @@ async function openStorm(page, w, o = {}) {
 async function toStorm(page, token, others) {
   await page.click('nav [data-tab="storm"]');
   if (others) await page.click('#otherRoutes'); // no fresh Post: every route is behind Other routes
-  if (token === 'tok-matt') await page.locator('[data-openroute="R1"]').click();
+  if (token === 'tok-matt' || token === 'tok-disp') await page.locator('[data-openroute="R1"]').click();
   await expect(page.locator('[data-shiftsite="S1"]')).toBeVisible();
   await expect(page.locator('#stormhead')).toContainText(/Storm open|Tormenta/);
 }
@@ -702,11 +703,14 @@ test('line: a partner saves the amounts, then the Left: each part goes on the po
   await expect(page.locator('.still-needed')).toHaveCount(0);
 });
 
-test('line: none for an admin', async ({ page }) => {
-  await openStorm(page, openClinic(), { token: 'tok-matt' });
-  await expect(page.locator('#siteTimes-S1')).toContainText('In 1:30 AM');
-  await expect(page.locator('.still-needed')).toHaveCount(0);
-});
+// Matt has no card on a route; a Dispatcher's card does, so only the role keeps the line from him.
+for (const [who, token] of [['Matt', 'tok-matt'], ['a dispatcher who is on the route', 'tok-disp']]) {
+  test('line: none for ' + who, async ({ page }) => {
+    await openStorm(page, openClinic(), { token });
+    await expect(page.locator('#siteTimes-S1')).toContainText('In 1:30 AM');
+    await expect(page.locator('.still-needed')).toHaveCount(0);
+  });
+}
 
 test('line: none at a site off his posted route', async ({ page }) => {
   const w = openClinic();

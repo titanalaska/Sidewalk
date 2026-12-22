@@ -139,6 +139,12 @@ test('lastOpen: moved to another route, the old route\'s site is left out', () =
   assert.equal(ask([a], { onRoute: (id) => id !== 'S-a' }), null);
 });
 
+test('lastOpen: the newest is on a route they were moved off, so nothing is asked, never the older one', () => {
+  const older = mark('S-a', 'arrived', 3, 0, 30);
+  const newer = mark('S-b', 'arrived', 3, 1, 12); // not a helper's visit, and S-b is no longer theirs
+  assert.equal(ask([older, newer], { onRoute: (id) => id === 'S-a' }), null);
+});
+
 test("lastOpen: a helper's own Arrived is found off their route", () => {
   const a = mark('S-a', 'arrived', 3, 1, 12, { off_route: true });
   assert.equal(ask([a], { onRoute: () => false }), a);

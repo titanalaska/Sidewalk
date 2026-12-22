@@ -145,6 +145,7 @@ test('Make key shows the key once with Copy, then only the row', async ({ page }
   expect(callsOf(calls, 'makeHubKey').map((c) => c.body)).toEqual([{ action: 'makeHubKey', name: "Yard hub", token: 'tok-matt' }]);
   await page.click('#dlgClose');
   await expect(page.locator('#dlg')).not.toBeVisible();
+  await expect(page.locator('#dlgIn')).toBeEmpty(); // hidden first, emptied by the 'close' event some 10 ms later: look after that
   // The new row, and the key is nowhere: not in the text, the markup, or any field's value.
   await expect(page.locator('#hubbox .hklist li').first()).toContainText("Yard hub · made 12/3 · last used never · 0 calls today");
   const where = await page.evaluate(() => ({
@@ -265,6 +266,7 @@ test('a make answered after Matt closed the dialog shows the key in a fresh dial
   await expect(page.locator('#hubbox .hklist li').first()).toContainText('Yard hub · made 12/3');
   await page.click('#dlgClose');
   await expect(page.locator('#dlg')).not.toBeVisible();
+  await expect(page.locator('#dlgIn')).toBeEmpty(); // hidden first, emptied by the 'close' event some 10 ms later
   expect(await keyLeaks(page)).toEqual({ html: false, text: false, inputs: false });
 });
 

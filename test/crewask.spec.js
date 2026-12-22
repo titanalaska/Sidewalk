@@ -655,6 +655,8 @@ test('line: Left tapped and the amounts skipped: amounts only, kept answer or no
   await page.click('[data-caskip]');
   await expect(panel(page)).toBeHidden();
   expect(JSON.parse(await kept(page))).toEqual(['amounts:L-3']);
+  await page.reload();   // the card is drawn again, with the answer already kept
+  await toStorm(page);
   await expect(line(page)).toHaveText('Still needed: Bags and buckets');
 });
 

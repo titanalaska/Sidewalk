@@ -4129,19 +4129,30 @@ test('rows kept out of seq order in the Sheet do not make every poll reset', asy
 });
 
 test('polling runs only on the Storm tab, and only while the page is visible', async ({ page }) => {
-  const calls = await openStorm(page, stormWorld());
+  const slow = {};
+  const calls = await openStorm(page, stormWorld(), { delay: slow });
+  // Every answer from here takes 0.4 s, and landed() waits for it before the clock jumps: a jump of 60 s over an answer still on its way
+  // is 60 s of silence to the phone, which rightly asks twice more (15 s, then 1.5 s and 4 s waits: lib/api.js), so 3 read 5 and 4 read 6
+  // on a slow run (12/6 and 12/22/26).
+  slow.getShiftLog = 400;
+  const landed = async (go) => {
+    const reply = page.waitForResponse((r) => (r.request().postData() || '').includes('getShiftLog'));
+    await go();
+    await (await reply).finished();
+    await page.waitForTimeout(100); // and the phone has read it
+  };
   await expect(page.locator('#stormhead')).toHaveText('Storm open · Snow stopped');
   // a crew phone's first screen is Tonight, which read the shift log once for the shift card (times, 11/11/26): that read is call 1 and the Storm tab's first poll is call 2: so every count below is one more than the Storm tab's own.
   expect(shiftCalls(calls)).toHaveLength(2);
   // Another tab: the timer is gone. Entering Tonight reads the shift log ONCE (the shift card's Clock rows: times, F6a) and three ticks'
   // worth of time asks nothing more.
-  await page.click('nav [data-tab="tonight"]');
+  await landed(() => page.click('nav [data-tab="tonight"]'));
   await expect.poll(() => shiftCalls(calls).length).toBe(3);
   await page.clock.runFor(60000);
   await page.waitForTimeout(300);
   expect(shiftCalls(calls)).toHaveLength(3);
   // Back on Storm: one poll at once, and the timer runs again (one tick = one more).
-  await page.click('nav [data-tab="storm"]');
+  await landed(() => page.click('nav [data-tab="storm"]'));
   await expect.poll(() => shiftCalls(calls).length).toBe(4);
   // Page hidden (phone locked): the timer ticks but asks nothing.
   await page.evaluate(() => {

@@ -1027,3 +1027,17 @@ test('the place word is exact: a longer line in the switch, or another word, is 
   assert.equal(Es.placeString('training', inSwitch), null);                    // case matters: the switch writes "Training"
   assert.deepEqual(Es.ES_PLACES, [['#crewsw', 'Training', 'Formación']]);       // the only place word
 });
+
+// Crew reminder (12/21/26, drafts): the two windows. The names on them sit in their own spans, so each line here is one text node.
+test('crew reminder: the windows, the quick times and what somebody else had saved', () => {
+  const rows = [
+    ['How much did you put down here?', '¿Cuánto pusiste aquí?'], ['None used', 'No usé nada'], ['Skip', 'Saltar'],
+    ['When did you leave ', '¿Cuándo saliste de '], ['Just now', 'Ahora mismo'], ['Pick a time', 'Elegir la hora'],
+    ['Still there', 'Todavía estoy ahí'], ['Left time saved', 'Hora de salida guardada'], ['Bags and buckets saved', 'Bolsas y cubetas guardadas'],
+    ['Already saved by', 'Ya lo guardó'], ['Bags', 'Bolsas'], ['Buckets', 'Cubetas'],
+    // by hand: the number stays, 1 is singular, anything else (0, 0.25, 2) is plural
+    ['5 min ago', 'Hace 5 min'], ['30 min ago', 'Hace 30 min'],
+    [': 2 bags, 1 bucket', ': 2 bolsas, 1 cubeta'], [': 1 bag', ': 1 bolsa'], [': 0 bags, 0 buckets', ': 0 bolsas, 0 cubetas'], [': 0.25 buckets', ': 0.25 cubetas'],
+  ];
+  for (const [en, es] of rows) assert.equal(Es.translateString(en), es, en);
+});

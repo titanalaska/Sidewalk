@@ -918,6 +918,8 @@ const BUILT_SITES = {
 };
 // A second (third) worked example for a piece another site builds differently: [example, Spanish, sites].
 const BUILT_ALSO = {
+  // crew reminder (12/21/26): the quick buttons in the When did you leave window are built with a number; the rule reads the whole label
+  'min ago': [['5 min ago', 'Hace 5 min', ['lib/crewaskui.js openLeft']]],
   // the Storm tab's Materials box (12/17/26): the header and the total line are built from a season and a count
   'Materials, season': [['Materials, season 2026-27', 'Materiales, temporada 2026-27', ['lib/materialsui.js html']]],
   'Ice melt': [['Ice melt 412 bags (20,600 lb)', 'Derretidor de hielo 412 bolsas (20,600 lb)', ['lib/materialsui.js html']]],

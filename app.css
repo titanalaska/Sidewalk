@@ -798,3 +798,25 @@ body.class-tv>header,body.class-tv #tabs,body.class-tv #crewsw,body.class-tv #ma
 #materials .mat-bar{background:var(--line);padding:6px 8px;margin-top:10px;border-radius:6px;overflow-wrap:anywhere}
 #materials .mat-sites{list-style:none;margin:0;padding:0}
 #materials .mat-sites li{padding:6px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+
+/* Crew reminder (12/21/26): the two windows. Gloves at night, so every button is 56 px high and the number boxes are big. */
+#ca_panel h2{margin:0 0 12px;overflow-wrap:anywhere}
+#ca_panel h2:focus{outline:none}
+#ca_panel button{min-height:56px;font-weight:600}
+#ca_panel [data-capick]{width:100%;margin-top:8px}
+.ca-quick{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.ca-quick [data-caago="0"]{grid-column:1/-1}
+#ca_pick{display:flex;gap:8px;margin-top:8px}
+#ca_pick[hidden]{display:none}
+#ca_pick input{flex:1;min-width:0;min-height:56px;font-size:20px}
+#ca_pick button{flex:0 1 auto}
+.ca-site{margin:-6px 0 4px;font-weight:600;overflow-wrap:anywhere}
+.ca-already{margin:0 0 10px;font-weight:600;overflow-wrap:anywhere}
+.ca-boxes{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.ca-boxes label{margin:0;min-width:0;font-size:16px;color:var(--ink)}
+.ca-boxes input{min-width:0;min-height:56px;font-size:22px;margin-top:4px}
+#ca_msg{margin:8px 0;overflow-wrap:anywhere}
+#ca_msg:empty{display:none}
+#ca_fail [data-caretry]{width:100%}
+#ca_fail [data-caretry][hidden]{display:none}
+.ca-out{display:grid;gap:8px;margin-top:16px}

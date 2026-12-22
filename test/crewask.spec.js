@@ -120,7 +120,7 @@ function fakeSnow(state) {
 // o.lose(body): the server does the work and the reply is lost. o.fail(body): the call never reaches it. o.hold(body): a promise the reply waits on.
 async function openStorm(page, w, o = {}) {
   const calls = [];
-  await page.clock.install({ time: new Date(CLOCK) });
+  await page.clock.install({ time: new Date(o.clock || CLOCK) });
   const fake = fakeSnow(w);
   await page.route(isSnow, async (route) => {
     const body = JSON.parse(route.request().postData() || '{}');
@@ -762,6 +762,19 @@ test('line: each part opens its question; Still there just closes; answering bot
   await expect(panel(page)).toBeHidden();
   expect(timedLefts(calls).map((b) => [b.site_id, b.arrived, b.left_at.slice(0, 16)])).toEqual([['S1', 'L-1', '2026-10-03T02:00']]);
   await expect(page.locator('.still-needed')).toHaveCount(0);
+});
+
+// The line is drawn for one shift and may be tapped in the next: a phone with no signal, or one just woken, is not drawn again.
+test('line: drawn at 8:55, tapped at 9:05 with no poll since: no question, nothing sent, and the part goes', async ({ page }) => {
+  let cut = false;
+  const calls = await openStorm(page, openClinic(), { clock: at('08:55'), fail: () => cut });
+  await expect(line(page)).toHaveText(BOTH);
+  cut = true;
+  await page.clock.setSystemTime(new Date(at('09:05')));   // no timer fires: nothing redraws the card
+  await line(page).locator('[data-askamounts]').click();
+  await expect(page.locator('[data-askamounts]')).toHaveCount(0);
+  await expect(panel(page)).toHaveCount(0);
+  expect(sent(calls, 'saveAmounts')).toHaveLength(0);
 });
 
 // Nine walks: more than 8, so the card starts folded.

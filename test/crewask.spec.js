@@ -133,11 +133,12 @@ async function openStorm(page, w, o = {}) {
   await page.route(isInv, (route) => route.fulfill({ contentType: 'application/json', body: '{"profiles":[]}' }));
   await page.addInitScript(([token, lang]) => { localStorage.setItem('titan-snow-token', token); if (lang) localStorage.setItem('snow-lang', lang); }, [o.token || 'tok-jordan', o.lang || '']);
   await page.goto(PAGE);
-  await toStorm(page, o.token);
+  await toStorm(page, o.token, o.others);
   return calls;
 }
-async function toStorm(page, token) {
+async function toStorm(page, token, others) {
   await page.click('nav [data-tab="storm"]');
+  if (others) await page.click('#otherRoutes'); // no fresh Post: every route is behind Other routes
   if (token === 'tok-matt') await page.locator('[data-openroute="R1"]').click();
   await expect(page.locator('[data-shiftsite="S1"]')).toBeVisible();
   await expect(page.locator('#stormhead')).toContainText(/Storm open|Tormenta/);
@@ -245,6 +246,45 @@ test('no question: a night Left answered after the 9 AM change is filed with the
   await page.clock.setSystemTime(new Date(at('09:20'))); // the phone is on the day shift when the answer lands (no timer fires: no time-out)
   release();
   await expect(page.locator('[data-left="S1"]')).toHaveCount(0);
+  await expect(panel(page)).toHaveCount(0);
+});
+
+// The shared cutover rule makes the card's own shift the phone's: a night Left answered in the day asks nothing for the day, even
+// though a day-shift walk is already marked there with no amounts.
+test('no question: a night Left answered after the change, at a site with a day walk already marked', async ({ page }) => {
+  let release; const held = new Promise((r) => { release = r; });
+  const w = openClinic(); w.now = at('09:20');
+  w.log.push(mark(3, 'S1', 'cleared', '09:05', { zone_id: 'Z1', shift_id: 'day-2026-10-03', by_key: 'C01', by_name: 'Alex Test' }));
+  await openStorm(page, w, { hold: (b) => (b.kind === 'left' ? held : null) });
+  await leave(page, 'S1');
+  await expect.poll(() => w.log.filter((r) => r.state === 'left').map((r) => r.shift_id)).toEqual([SHIFT]);
+  await page.clock.setSystemTime(new Date(at('09:20')));
+  release();
+  await expect(page.locator('[data-left="S1"]')).toHaveCount(0);
+  await expect(panel(page)).toHaveCount(0);
+});
+
+// ---- no fresh Post: the phone cannot tell the route, so it asks and the server decides by the Board (R26) ----
+
+test('no fresh Post: his own open Big Clinic is asked about on Arrived at Bank, and the timed Left saves', async ({ page }) => {
+  const w = openClinic(); w.post.shift = 'day-2026-10-02'; // the Post is still the shift before's
+  const calls = await openStorm(page, w, { others: true });
+  await arrive(page, 'S2');
+  await expect(shown(page)).toContainText('When did you leave Big Clinic?');
+  await page.click('[data-caago="10"]');
+  await expect(shown(page)).toContainText('How much did you put down here?');
+  expect(timedLefts(calls)).toHaveLength(1);
+  expect(w.log.filter((r) => r.state === 'left').map((r) => r.site_id)).toEqual(['S1']);
+});
+
+test('no question: a fresh Post has moved Big Clinic off his route', async ({ page }) => {
+  const w = openClinic();
+  w.post.routes = [{ id: 'R1', name: 'N1', sites: [{ id: 'S2', name: 'Bank' }, { id: 'S3', name: 'Heated Hall' }], lead: 'C01', members: ['C03'] },
+    { id: 'R2', name: 'N2', sites: [{ id: 'S1', name: 'Big Clinic' }], lead: 'C01', members: [] }];
+  w.routes = [{ id: 'R1', name: 'N1', rev: 1, site_ids: ['S2', 'S3'] }, { id: 'R2', name: 'N2', rev: 1, site_ids: ['S1'] }];
+  await openStorm(page, w, { others: true }); // Big Clinic is on the other route now
+  await arrive(page, 'S2');
+  await answered(page, 'S2', 'arrived');
   await expect(panel(page)).toHaveCount(0);
 });
 

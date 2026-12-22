@@ -174,16 +174,15 @@ test('site card: Save sends shoveled true, bags 2 and buckets 1', async ({ page 
   expect(w.visits[0]).toMatchObject({ shoveled: true, ice_melt_bags: 2, sand_buckets: 1 });
 });
 
-test('site card: No sends false and an untouched card sends all three keys as empty text', async ({ page }) => {
+test('site card: No sends false; bags and buckets boxes blank from the start are left out, and No tapped off sends empty text', async ({ page }) => {
   const calls = await open(page, world());
   await openCard(page);
   await no(page).click();
   await page.click('#vc_save');
   await expect(page.locator('#dlg')).toBeHidden();
-  // Worked on paper: No = false; the two empty boxes are '' (the keys are PRESENT, so the server clears rather than keeps).
+  // Worked on paper: No = false. The two boxes opened blank and are still blank: LEFT OUT, so the server keeps what it has (12/21/26).
   const b1 = saves(calls)[0];
-  expect(Object.keys(b1)).toEqual(expect.arrayContaining(['shoveled', 'ice_melt_bags', 'sand_buckets']));
-  expect([b1.shoveled, b1.ice_melt_bags, b1.sand_buckets]).toEqual([false, '', '']);
+  expect([b1.shoveled, 'ice_melt_bags' in b1, 'sand_buckets' in b1]).toEqual([false, false, false]);
   // The card now opens with No pressed (its own saved answer). Tapping No again (back to neither) and saving sends ''.
   await openCard(page);
   await expect(no(page)).toHaveAttribute('aria-pressed', 'true');
@@ -192,7 +191,7 @@ test('site card: No sends false and an untouched card sends all three keys as em
   await page.click('#vc_save');
   await expect(page.locator('#dlg')).toBeHidden();
   const b2 = saves(calls)[1];
-  expect([b2.shoveled, b2.ice_melt_bags, b2.sand_buckets]).toEqual(['', '', '']);
+  expect([b2.shoveled, 'ice_melt_bags' in b2, 'sand_buckets' in b2]).toEqual(['', false, false]);
 });
 
 test('site card: a saved card opens with its answers; a card saved before this ship opens empty, never 0', async ({ page }) => {
@@ -266,15 +265,15 @@ test('site card: 2.3 bags is refused on the card with the server\'s words, and n
   expect([saves(calls)[0].ice_melt_bags, saves(calls)[0].sand_buckets]).toEqual([2, 1]);
 });
 
-test('site card: the word "two" cannot be typed into a number box (the browser blanks it), so it saves as empty', async ({ page }) => {
+test('site card: the word "two" cannot be typed into a number box (the browser blanks it), so the box counts as blank', async ({ page }) => {
   const calls = await open(page, world());
   await openCard(page);
-  // A type=number input keeps no letters: the value reads '' (worked on paper), which the card sends as '' (not a refusal).
+  // A type=number input keeps no letters: the value reads '' (worked on paper). The box opened blank, so it is left out (not a refusal).
   await page.locator('#vc_buckets').evaluate((el) => { el.value = 'two'; });
   expect(await page.locator('#vc_buckets').inputValue()).toBe('');
   await page.click('#vc_save');
   await expect(page.locator('#dlg')).toBeHidden();
-  expect(saves(calls)[0].sand_buckets).toBe('');
+  expect('sand_buckets' in saves(calls)[0]).toBe(false);
 });
 
 test('site card: an edit to the new boxes takes the Save anyway guard back to Save', async ({ page }) => {

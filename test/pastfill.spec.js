@@ -133,7 +133,7 @@ test('admin sees For: picker opening on the current shift, newest first; crew do
   await ctx.close();
 });
 
-test('admin picks Night of 10/1, types 0.75 bags, Save sends shift_id and ice_melt_bags 0.75; every box goes, blank as empty', async ({ page }) => {
+test('admin picks Night of 10/1, types 0.75 bags, Save sends shift_id and ice_melt_bags 0.75; blanks go as empty, an untouched blank bucket box is left out', async ({ page }) => {
   const calls = await open(page, world());
   await openCard(page);
   await page.selectOption('#vc_shift', EARLIER);
@@ -145,9 +145,9 @@ test('admin picks Night of 10/1, types 0.75 bags, Save sends shift_id and ice_me
   expect(s).toHaveLength(1);
   expect(s[0].shift_id).toBe(EARLIER);
   expect(s[0].ice_melt_bags).toBe(0.75);
-  // The past card sends every box, so a blank clears: depth, buckets, materials, shoveled all present and empty.
+  // The past card sends depth, materials and shoveled present and empty. Buckets opened blank and stayed blank: left out (12/21/26).
   expect(s[0].depth_in).toBe('');
-  expect(s[0].sand_buckets).toBe('');
+  expect('sand_buckets' in s[0]).toBe(false);
   expect(s[0].materials_used).toBe('');
   expect(s[0].shoveled).toBe('');
 });

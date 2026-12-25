@@ -599,6 +599,12 @@ test('a poll while the box is open moves a switched site across and drops its ti
   await expect(tick(page, 'S3')).not.toBeChecked();
   await expect(tick(page, 'S2')).toBeChecked();
   await expect(offBtn(page)).toHaveText('Turn heat off at 1 site');
+  // switched back again: its old tick does not come back with it
+  offSince(w, []);
+  w.sites = w.sites.map((s) => (s.id === 'S4' ? s : { ...s, heat_off: false }));
+  await poll(page);
+  await expect(box(page).locator('#heat_on_sec [data-heatrow="S3"]')).toHaveCount(1);
+  await expect(tick(page, 'S3')).not.toBeChecked();
 });
 
 // The server did the work and the reply was lost. The words sit in the box, the ticks stay, and the second tap sends the same

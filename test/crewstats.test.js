@@ -23,7 +23,7 @@
 //     L11 S2 Arrived off_route by C1, L12 its undo                                      -> C1 none
 //     L13 S2 Z5 cleared night-2026-11-08 22:00, nobody has a Clock row that night      -> the callout's R1: C1, C2 +300 each
 //     L14 S1 Arrived by C1 on his own route (off_route false)                           -> not a help visit
-//     L15 S1 Z4 cleared 21:30 (tapped before Z4 was re-typed heated)                    -> nobody: a heated walk now
+//     L15 S1 Z4 treated 21:30 (Z4 heated, worked with its heat off)                    -> nobody: Treated adds no area
 //   Visits (Site cards): C1 S1 12-04 seq 1 { bobcat 106, snowrator blank }, then seq 2 { bobcat 120 } (the newest wins) -> Bobcat 120
 //                        C2 S1 12-04 { snowrator 90 }
 //   Alex C1: called out 2, worked 1, no-show 0, 480 min, sq ft 1000 + 100 + 500 = 1600 on 12-04, + 300 on 11-08 = 1900
@@ -85,8 +85,8 @@ let world = function () {
       log({ shift_id: N8, storm_id: 'ST-0', site_id: 'S2', zone_id: 'Z5', state: 'cleared', at: at('2026-11-08', '22:00') }),
       // L14: Alex's Arrived at his OWN site S1: not a help visit.
       log({ site_id: 'S1', zone_id: '*', state: 'arrived', at: at('2026-12-04', '20:05') }),
-      // L15: Z4 Cleared while it was still a sidewalk, re-typed heated since: counts by what it is now, so nothing.
-      log({ site_id: 'S1', zone_id: 'Z4', state: 'cleared', at: at('2026-12-04', '21:30') }),
+      // L15: Z4 (heated) Treated with its heat off: only a Cleared tap adds area, so nothing.
+      log({ site_id: 'S1', zone_id: 'Z4', state: 'treated', at: at('2026-12-04', '21:30') }),
     ],
     visits: [
       { id: 'V-1', seq: 1, site_id: 'S1', shift_id: N4, by_key: 'C1', equipment: { blower: '', snowrator: '', bobcat: '106', sweepster: '' } },

@@ -39,7 +39,7 @@ function world() {
 }
 function fakeSnow(state) {
   return async (body) => {
-    const v = { version: 'remind-1', action: body.action };
+    const v = { version: 'heatoff-1', action: body.action };
     const me = WHO[body.token];
     if (!me) return { ok: false, code: 'signin', reason: 'Session expired. Sign in again.', ...v };
     const admin = me.role === 'admin';

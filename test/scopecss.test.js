@@ -20,7 +20,8 @@ const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
 test('the route sheet\'s and the route list\'s css scope byte for byte as before', () => {
   const RS = require('../lib/routesheet.js'), RL = require('../lib/routelist.js');
   assert.equal(sha(scopeCss(RS.css)), 'af3766b53d30f5b83655ea35d39c547e356e714693ff613d63d1d1ab2b0e0e0b');
-  assert.equal(sha(scopeCss(RL.css)), 'ffb33b997c4ea377bb74e81f9eebd1b5be6052c8d7e0d9110a3be68ae8e63dee');
+  // heat off (12/23/26): the list's css gained the one .rl-chip-heatoff rule; without that line it still hashes ffb33b99...
+  assert.equal(sha(scopeCss(RL.css)), '2feb539443a1b40673cff76e2c5a04c36358a60c51d3124484c9dfaa71abe442');
 });
 
 // (2) The new rule, worked on paper.

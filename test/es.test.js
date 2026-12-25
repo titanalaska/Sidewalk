@@ -1047,3 +1047,19 @@ test('crew reminder: the Still needed line', () => {
   const rows = [['Still needed:', 'Falta:'], ['Left time', 'Hora de salida'], ['Bags and buckets', 'Bolsas y cubetas']];
   for (const [en, es] of rows) assert.equal(Es.translateString(en), es, en);
 });
+
+// Heat off (12/23/26): the plan's Spanish drafts, word for word. The last line carries a time: "a la" for one o'clock, "a las" for
+// every other hour.
+test('heat off: the walk line, the route list line, the two refusals and the reset line', () => {
+  const cases = {
+    'Heat is off: work it like a sidewalk': 'La calefacción está apagada: trabájala como una banqueta',
+    'Heat is off, clear and treat:': 'Calefacción apagada, limpiar y tratar:',
+    'The heat is off there. Tap Cleared or Treated.': 'La calefacción está apagada ahí. Toca Despejado o Tratado.',
+    'The heat is on there. Tap Checked.': 'La calefacción está encendida ahí. Toca Revisado.',
+    'Not done: the heat went off 5:00 AM': 'Pendiente: la calefacción se apagó a las 5:00 AM',
+    'Not done: the heat went off 1:30 AM': 'Pendiente: la calefacción se apagó a la 1:30 AM',
+    'Not done: the heat went off 11:00 PM': 'Pendiente: la calefacción se apagó a las 11:00 PM',
+    'Not done': 'Pendiente',
+  };
+  for (const [en, es] of Object.entries(cases)) assert.equal(Es.translateString(en), es, en);
+});

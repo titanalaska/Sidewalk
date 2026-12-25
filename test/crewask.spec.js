@@ -44,7 +44,7 @@ function fakeSnow(state) {
   // Who the Board has where (state.board, crew id -> route id): onRoute_ / offRoute_ read the Board, not the Post. Everyone is on R1.
   const boardRoute = (id) => state.routes.find((r) => r.id === ({ C01: 'R1', C03: 'R1', ...state.board })[id]);
   return (body) => {
-    const v = { version: 'remind-1', action: body.action };
+    const v = { version: 'heatoff-1', action: body.action };
     const me = PEOPLE[body.token];
     if (!me) return { ok: false, code: 'signin', reason: 'Session expired. Sign in again.', ...v };
     const refuse = (code, reason) => ({ ok: false, code, reason, ...v });

@@ -345,7 +345,9 @@ const LEAVES_THE_APP = {
     'checkLines', 'metaLine', 'plural', 'billingLines', 'sheetBody', 'recordBody', 'sheetHtml', 'fileSafe', 'fileName', 'clockShiftsOf',
     'shiftBefore', 'onTheClockAtStart', 'clockSheetsFor', 'clockSheetHtml', 'clockFileName', 'fold',
     // the end-of-night table (route sheets, nightsheet-1, shell 84): built only inside sheetBody, never exported to a screen
-    'nes', 'timeCell', 'countCell', 'siteRow'],
+    'nes', 'timeCell', 'countCell', 'siteRow',
+    // heat off (12/23/26): the record's "Heat off, worked like a sidewalk" line
+    'heatLine'],
   // The handoff PDF and its Print sheets page. NOT heading, siteParts or leftoverParts: the Storm tab's handoff card shows them.
   'lib/handoff.js': ['handoffBody', 'handoffHtml', 'fileName'],
   'lib/btnote.js': '*',    // the Copy for BT text: English always (BuilderTrend)

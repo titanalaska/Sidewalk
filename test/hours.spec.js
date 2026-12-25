@@ -23,7 +23,7 @@ const url = require('url');
 const PAGE = url.pathToFileURL(path.resolve(__dirname, '..', 'index.html')).href;
 const { isSnow } = require('./snow-url.js');
 const isInv = (u) => u.href.includes('AKfycbyudFaJ0dsSYMo');
-const VERSION = 'remind-1'; // lib/config.js EXPECTED_BACKEND
+const VERSION = 'heatoff-1'; // lib/config.js EXPECTED_BACKEND
 const PROFILES = [{ id: 1, name: 'Matthew', status: 'approved', hasPin: true }];
 const BT_ONLY = 'H2B - Test Only Person';
 const boardBatchFake = require('./boardbatch-fake.js');

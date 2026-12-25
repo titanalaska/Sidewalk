@@ -47,7 +47,7 @@ const quarter = (v) => {
 
 function fakeSnow(state) {
   return (body) => {
-    const v = { version: 'remind-1', action: body.action };
+    const v = { version: 'heatoff-1', action: body.action };
     const admin = body.token === 'tok-matt';
     if (!admin && body.token !== 'tok-crew') return { ok: false, code: 'signin', reason: 'Session expired. Sign in again.', ...v };
     const me = admin ? { name: 'Matthew', role: 'admin', crew_id: null } : { name: 'Jordan Demo', role: 'crew', crew_id: 'C03' };

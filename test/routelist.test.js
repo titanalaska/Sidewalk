@@ -649,3 +649,26 @@ test('css: an inch for each time, a rule between the machines, real blanks to wr
   assert.match(rule('.rl-line'), /height: \d+px/);
   assert.match(rule('.rl-pick'), /white-space: nowrap/);
 });
+
+// Heat off (12/23/26). By hand: Alpha Court's heat is off. The phone hands the route list the crew's zones (CrewShiftLog.crewZones),
+// where Entry pad comes back as a sidewalk marked heat_off, so it leaves "Heated, check only:" (no other heated walk: the line is gone)
+// and is named on "Heat is off, clear and treat:", with a square in the map's sidewalk colour #1c6fb0 and the black edge. Priority and
+// Sand only lines are as before: Front walk is priority; Entry pad is new concrete here, so it is on Sand only too.
+test('page: a heat-off walk is on "Heat is off, clear and treat:", not on "Heated, check only:"', () => {
+  const Log = require('../lib/shiftlog.js');
+  const w = mk();
+  w.zones[1].new_concrete = true;
+  w.sites[0].heat_off = true;
+  w.sites[0].heat_off_at = '2026-11-09T01:30:00-09:00';
+  w.zones = Log.crewZones(w.zones, w.sites);
+  const alpha = RouteList.pages(w)[0].sites[1];
+  assert.deepEqual(alpha.walks[0], { name: 'Entry pad', heated: false, priority: false, new_concrete: true, curbs: false, heat_off: true });
+  const h = RouteList.pageHtml(RouteList.pages(w)[0]);
+  assert.ok(h.includes('<span class="rl-warn rl-heatoff"><span class="rl-chip rl-chip-heatoff"></span><span>Heat is off, clear and treat:</span> <span data-no-es data-typed>Entry pad</span></span>'));
+  assert.ok(!h.includes('Heated, check only:'));
+  assert.ok(h.includes('<span>Priority:</span> <span data-no-es data-typed>Front walk</span>'));
+  assert.ok(h.includes('<span>Sand only, no salt:</span> <span data-no-es data-typed>Entry pad</span>'));
+  const css = RouteList.css, at = css.indexOf('.rl-chip-heatoff {');
+  assert.ok(at >= 0, 'a rule for .rl-chip-heatoff');
+  assert.match(css.slice(at, css.indexOf('}', at)), /background: #1c6fb0/);
+});

@@ -271,6 +271,7 @@ body.has-ref.ref-min #mapbox{height:62vh}
 .walk-heat{margin:-2px 0 6px;font-size:14px;font-weight:700;color:var(--ink);overflow-wrap:anywhere}
 /* The heat switch (12/23/26): the Sites tab's button, the Storm tab's reminder and the box. Every tap 48 px or taller; turning
    the heat off is the main-button look, turning it back on wears the heated red; a button at 0 is faded and dashed. */
+#heatrow{margin-bottom:8px}
 #heatrow:empty{display:none}
 #heatOpen,#heatChange,#heatbox button{min-height:48px}
 #heatOpen{width:100%;font-weight:600}
@@ -284,6 +285,7 @@ body.has-ref.ref-min #mapbox{height:62vh}
 #heatbox .heatsend{width:100%;margin-top:12px;min-height:52px;font-weight:700}
 #heatbox #heat_on{border:2px solid #d62828}
 #heatbox button:disabled{opacity:.45;border-style:dashed;cursor:default}
+#heatbox #heat_on:disabled{border-style:dashed}
 .heatstorm{margin:12px 0 0;font-size:14px;font-weight:700}
 .walk-nosalt{margin:-2px 0 6px;font-size:14px;font-weight:700;color:var(--ink);display:flex;align-items:center;gap:6px}
 .walk-nosalt i.stripes{display:inline-block;width:22px;height:14px;border-radius:3px;flex:none;background:repeating-linear-gradient(135deg,#b5e61d 0 3px,#9aa 3px 6px)}

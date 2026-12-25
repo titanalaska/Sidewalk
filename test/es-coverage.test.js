@@ -929,6 +929,9 @@ const BUILT_SITES = {
 };
 // A second (third) worked example for a piece another site builds differently: [example, Spanish, sites].
 const BUILT_ALSO = {
+  // the Storm tab card's heated-walks line (12/23/26): built from a count; the rule reads the whole line
+  'Heat is off: clear and treat': [['Heat is off: clear and treat 2 heated walks', 'Calefacción apagada: limpia y trata 2 banquetas con calefacción', ['lib/shiftlogui.js siteHeatHtml']]],
+  'heated walk': [['Heat is off: clear and treat 1 heated walk', 'Calefacción apagada: limpia y trata 1 banqueta con calefacción', ['lib/shiftlogui.js siteHeatHtml']]],
   // crew reminder (12/21/26): the quick buttons in the When did you leave window are built with a number; the rule reads the whole label
   'min ago': [['5 min ago', 'Hace 5 min', ['lib/crewaskui.js openLeft']]],
   // the Storm tab's Materials box (12/17/26): the header and the total line are built from a season and a count

@@ -269,6 +269,10 @@ body.has-ref.ref-min #mapbox{height:62vh}
 :root{--yellow-bg:#fff3bf;--yellow-ink:#5c4400;--yellow-line:#e0b400}
 @media (prefers-color-scheme: dark){:root{--yellow-bg:#3d3300;--yellow-ink:#ffe27a;--yellow-line:#a88700}}
 .walk-heat{margin:-2px 0 6px;font-size:14px;font-weight:700;color:var(--ink);overflow-wrap:anywhere}
+/* The site card's heat lines (12/23/26): as strong as the walk's. The names run on after the words and wrap with them. */
+.site-heat{margin:6px 0;font-size:14px;font-weight:700;color:var(--ink);overflow-wrap:anywhere}
+.site-nosalt{margin:6px 0;font-size:14px;font-weight:700;color:var(--ink);display:flex;align-items:center;gap:6px;overflow-wrap:anywhere}
+.site-nosalt i.stripes{display:inline-block;width:22px;height:14px;border-radius:3px;flex:none;background:repeating-linear-gradient(135deg,#b5e61d 0 3px,#9aa 3px 6px)}
 /* The heat switch (12/23/26): the Sites tab's button, the Storm tab's reminder and the box. Every tap 48 px or taller; turning
    the heat off is the main-button look, turning it back on wears the heated red; a button at 0 is faded and dashed. */
 #heatrow{margin-bottom:8px}

@@ -11,6 +11,7 @@ const { test, expect } = require('./no-real-weather.js');
 const path = require('path');
 const url = require('url');
 const SL = require('../lib/shiftlog.js');
+const siteTapFake = require('./sitetap-fake.js');
 
 const PAGE = url.pathToFileURL(path.resolve(__dirname, '..', 'index.html')).href;
 const { isSnow } = require('./snow-url.js');
@@ -100,6 +101,9 @@ function fakeSnow(w) {
       return out;
     }
     if (body.action === 'setHeat') return setHeat(w, me, body, v);
+    if (body.action === 'tapSite' || body.action === 'undoSiteTap') {
+      return { ...siteTapFake(w, body, { storm: SL.stormState(w.storms), me, stamp: '2026-10-03T07:31:00.000-08:00', view: (r) => ({ ...r }) }), ...v };
+    }
     if (body.action === 'saveZone') {
       const record = { ...body.record, rev: (body.record.rev || 0) + 1, area_sqft: 1076 };
       w.zones = w.zones.map((z) => (z.id === record.id ? record : z));
@@ -133,7 +137,7 @@ async function open(page, w, o = {}) {
     const answer = JSON.stringify(fake(body));
     const g = gate[body.action] ? gate[body.action](body) : null;
     if (g === 'abort') return route.abort();
-    if (g) await g;
+    if (g && (await g) === 'abort') return route.abort();
     await route.fulfill({ contentType: 'application/json', body: answer });
   });
   await page.route(isInv, (route) => route.fulfill({ contentType: 'application/json', body: '{}' }));
@@ -786,3 +790,228 @@ for (const lang of ['en', 'es']) {
     });
   }
 }
+
+// ---------- the site card says it, and Site done says what it saw ----------
+const card1 = (page) => page.locator('[data-shiftsite="S1"]');
+const siteHeat = (page) => card1(page).locator('.site-heat');
+const siteSand = (page) => card1(page).locator('.site-nosalt');
+const siteDone = (page) => card1(page).locator('[data-sitetap="S1"][data-kind="done"]');
+const taps = (calls) => calls.filter((c) => c.body.action === 'tapSite').map((c) => c.body);
+const polls = (calls) => calls.filter((c) => c.body.action === 'getShiftLog').length;
+// The card's two lines come before the Site done row, in the page's order.
+const before = (page, sel) => card1(page).evaluate((el, s) => !!(el.querySelector(s).compareDocumentPosition(el.querySelector('[data-sitetaprow]')) & Node.DOCUMENT_POSITION_FOLLOWING), sel);
+// Nine walks (the card starts folded): the three of world() and six plain sidewalks; a striped plain walk among them.
+const nine = () => {
+  const w = world();
+  ['Bay', 'Cove', 'Dock', 'East', 'Fern'].forEach((n, i) => w.zones.push(zone('Z' + n, n + ' walk', 'sidewalk', 0.001 + i * 0.0001)));
+  w.zones.push(zone('ZP', 'Patio', 'sidewalk', 0.002, { new_concrete: true }));
+  return w;
+};
+
+test('heat off at a folded site: the card says the heated walks and names every striped walk, above Site done', async ({ page }) => {
+  const w = nine();
+  await openStorm(page, w);
+  await expect(card1(page).locator('[data-showwalks]')).toHaveText('Show 9 walks');
+  await expect(siteHeat(page)).toHaveCount(0);
+  await expect(siteSand(page)).toHaveCount(0); // the heat is on: nothing changes, striped walks or not
+  flip(w);
+  await poll(page);
+  await expect(siteHeat(page)).toHaveText('Heat is off: clear and treat 2 heated walks');
+  // by name: "Night door" (heated) and "Patio" (a plain sidewalk): naming only the heated one would say the other may be salted
+  await expect(siteSand(page)).toHaveText('Sand only, no salt: Night door, Patio');
+  await expect(siteSand(page).locator('i.stripes')).toHaveCount(1);
+  expect(await siteSand(page).locator('[data-no-es][data-typed]').allTextContents()).toEqual(['Night door', 'Patio']);
+  expect(await before(page, '.site-heat')).toBe(true);
+  expect(await before(page, '.site-nosalt')).toBe(true);
+  // open, it stays
+  await card1(page).locator('[data-showwalks]').click();
+  await expect(siteHeat(page)).toHaveCount(1);
+});
+
+test('heat off: one heated walk is said in the singular, and the lines stay when Site done is not drawn', async ({ page }) => {
+  const w = world();
+  w.zones = w.zones.filter((z) => z.id !== 'ZN');
+  w.log = [logRow(1, 'ZH', 'cleared', '2026-10-03T02:00:00.000-08:00', { heat_off: true }), logRow(2, 'ZW', 'treated', '2026-10-03T02:00:00.000-08:00')];
+  flip(w);
+  await openStorm(page, w);
+  await expect(siteHeat(page)).toHaveText('Heat is off: clear and treat 1 heated walk');
+  await expect(siteSand(page)).toHaveCount(0);
+  await expect(siteDone(page)).toHaveCount(0); // both walks done
+});
+
+for (const off of [false, true]) {
+  test('Site done sends the heat the phone drew: ' + (off ? 'off' : 'on'), async ({ page }) => {
+    const w = world(); if (off) flip(w);
+    const calls = await openStorm(page, w);
+    await siteDone(page).click();
+    await expect.poll(() => taps(calls).map((b) => b.heat_off)).toEqual([off]);
+    await expect(card1(page).locator('[data-sitetaprow] .walk-fail')).toHaveCount(0);
+    await expect.poll(() => w.log.length).toBeGreaterThan(0);
+  });
+}
+
+// H was Checked at 12:30, so the flip writes a heat row at this site: the refusal must outlive it.
+test('Site done from a phone that has not heard: refused, no Retry, and the card has the new buttons without waiting for a poll', async ({ page }) => {
+  const w = world();
+  w.log = [logRow(1, 'ZH', 'checked', '2026-10-03T00:30:00.000-08:00')];
+  await openStorm(page, w);
+  await expect(buttons(page, 'ZH')).toHaveText(['Checked', 'Problem']);
+  flip(w);
+  await siteDone(page).click();
+  const fail = card1(page).locator('[data-sitetaprow] .walk-fail');
+  await expect(fail).toHaveText('Not saved: The heat went off there. Look at the walks, then tap again.');
+  await expect(buttons(page, 'ZH')).toHaveText(['Cleared', 'Treated', 'Problem']); // no clock stepped: asked at once
+  await expect(siteHeat(page)).toHaveCount(1);
+  await expect(fail).toHaveCount(1); // the heat row it brought does not wipe the words
+  await expect(fail.locator('[data-retry]')).toHaveCount(0);
+});
+
+test('a Retry of Site done sends what it was made with, and after a flip it is refused', async ({ page }) => {
+  const w = world();
+  let lose = true;
+  const calls = await openStorm(page, w, { gate: { tapSite: () => (lose ? 'abort' : null) } });
+  // the fake has done the work by the time the reply is lost: take it back, so the site still has walks to tap
+  await siteDone(page).click();
+  await expect(card1(page).locator('[data-sitetaprow] [data-retry]')).toBeVisible();
+  w.log.length = 0;
+  lose = false;
+  flip(w);
+  await card1(page).locator('[data-sitetaprow] [data-retry]').click();
+  await expect(card1(page).locator('[data-sitetaprow] .walk-fail')).toContainText('The heat went off there.');
+  expect(taps(calls).map((b) => b.heat_off)).toEqual([false, false]);
+  expect(w.log.length).toBe(0);
+});
+
+test('Site done after the heat came back on: refused in its own words', async ({ page }) => {
+  const w = world(); flip(w);
+  await openStorm(page, w);
+  w.sites = w.sites.map((s) => ({ ...s, heat_off: false, heat_off_at: undefined }));
+  await siteDone(page).click();
+  await expect(card1(page).locator('[data-sitetaprow] .walk-fail')).toHaveText('Not saved: The heat is back on there. Look at the walks, then tap again.');
+  await expect(buttons(page, 'ZH')).toHaveText(['Checked', 'Problem']);
+  await expect(card1(page).locator('[data-sitetaprow] [data-retry]')).toHaveCount(0);
+});
+
+test('heat on again: a walk the switch put back says to check it again, not when the heat went off', async ({ page }) => {
+  const w = world();
+  w.log = [logRow(1, 'ZH', 'checked', '2026-10-03T00:30:00.000-08:00')];
+  flip(w);
+  await openStorm(page, w);
+  await expect(walk(page, 'ZH').locator('.walk-last')).toHaveText('Not done: the heat went off 1:30 AM');
+  w.sites = w.sites.map((s) => ({ ...s, heat_off: false, heat_off_at: undefined }));
+  await poll(page);
+  await expect(walk(page, 'ZH').locator('.walk-last')).toHaveText('Not done: check it again, the heat is back on');
+});
+
+test('Spanish: the site card, the put-back walk and the refusal', async ({ page }) => {
+  const w = world();
+  w.log = [logRow(1, 'ZH', 'checked', '2026-10-03T00:30:00.000-08:00')];
+  flip(w);
+  await openStorm(page, w, { lang: 'es' });
+  await expect(siteHeat(page)).toHaveText('Calefacción apagada: limpia y trata 2 banquetas con calefacción');
+  await expect(siteSand(page)).toHaveText('Solo arena, sin sal: Night door');
+  w.sites = w.sites.map((s) => ({ ...s, heat_off: false, heat_off_at: undefined }));
+  await siteDone(page).click();
+  await expect(card1(page).locator('[data-sitetaprow] .walk-fail')).toContainText('La calefacción ya está encendida ahí. Mira las banquetas y toca otra vez.');
+  await expect(walk(page, 'ZH').locator('.walk-last')).toHaveText('Pendiente: revísala otra vez, la calefacción ya está encendida');
+});
+
+// ---------- three slow-signal corners ----------
+// The first poll is held from when the tab opens; a refusal asks for the newest rows while it is out.
+test('rows asked for while a poll is out are asked once more when it ends, once', async ({ page }) => {
+  const w = world();
+  const h = held();
+  let hold = false;
+  const calls = await openStorm(page, w, { gate: { getShiftLog: () => { if (!hold) return null; hold = false; return h.p; } } });
+  hold = true;
+  await poll(page); // goes out and waits
+  const n = polls(calls);
+  flip(w);
+  await buttons(page, 'ZH').filter({ hasText: 'Checked' }).click(); // refused: asks
+  await expect(walk(page, 'ZH').locator('.walk-fail')).toContainText('The heat is off there.');
+  await buttons(page, 'ZN').filter({ hasText: 'Checked' }).click(); // refused: asks again
+  await expect(walk(page, 'ZN').locator('.walk-fail')).toContainText('The heat is off there.');
+  expect(polls(calls)).toBe(n);
+  h.release(); // the held reply is from before the flip
+  await expect(buttons(page, 'ZH')).toHaveText(['Cleared', 'Treated', 'Problem']);
+  expect(polls(calls)).toBe(n + 1);
+});
+
+test('signed out with rows still wanted: nothing more is asked', async ({ page }) => {
+  const w = world();
+  const h = held();
+  let hold = false;
+  const calls = await openStorm(page, w, { gate: { getShiftLog: () => { if (!hold) return null; hold = false; return h.p; } } });
+  hold = true;
+  await poll(page);
+  const n = polls(calls);
+  flip(w);
+  await buttons(page, 'ZH').filter({ hasText: 'Checked' }).click();
+  await expect(walk(page, 'ZH').locator('.walk-fail')).toContainText('The heat is off there.');
+  await page.click('#signout');
+  await expect(page.locator('[data-shiftsite]')).toHaveCount(0);
+  h.release();
+  await page.clock.runFor(2000);
+  expect(polls(calls)).toBe(n);
+});
+
+test('a lost reply a poll has already proven done: no "Not saved", in either order', async ({ page }) => {
+  // the poll first
+  const h = held();
+  await openBox(page, big(), { gate: { setHeat: () => h.p } });
+  await tick(page, 'S1').check();
+  await offBtn(page).click();
+  await page.click('#dlgClose');
+  await openBtn(page).click(); // asks for the newest rows: S1 is off by now
+  await expect(page.locator('#heat_off_sec [data-heatrow="S1"]')).toBeVisible();
+  h.release('abort');
+  await expect(tick(page, 'S1')).toBeEnabled();
+  await expect(box(page).locator('.err')).toHaveCount(0);
+  await expect(page.locator('#toast')).not.toContainText('Not saved');
+});
+
+test('the lost reply first, then the poll that shows it done: the words go', async ({ page }) => {
+  const w = big(); offSince(w, ['S3']); // one site off already: the Storm tab's card opens the box, so polls run under it
+  await open(page, w, { token: 'tok-matt', gate: { setHeat: () => 'abort' } });
+  await page.click('nav [data-tab="storm"]');
+  await page.click('#heatChange');
+  await expect(box(page)).toBeVisible();
+  w.sites = w.sites.map((x) => (x.id === 'S1' ? { ...x, heat_off: true, heat_off_at: OFF_AT } : x)); // done; the phone has not heard
+  await tick(page, 'S1').check();
+  // the server's own setHeat changes nothing more: S1 is off already
+  await offBtn(page).click();
+  await expect(box(page).locator('.err')).toHaveCount(1);
+  await poll(page);
+  await expect(page.locator('#heat_off_sec [data-heatrow="S1"]')).toBeVisible();
+  await expect(box(page).locator('.err')).toHaveCount(0);
+});
+
+test("a lost reply that was not done keeps its words through a poll, and a refusal's words are never taken back", async ({ page }) => {
+  const w = big(); offSince(w, ['S3']);
+  await open(page, w, { token: 'tok-matt', gate: { setHeat: () => 'abort' } });
+  await page.click('nav [data-tab="storm"]');
+  await page.click('#heatChange');
+  await tick(page, 'S1').check();
+  await offBtn(page).click();
+  await expect(box(page).locator('.err')).toHaveCount(1);
+  w.sites = w.sites.map((x) => (x.id === 'S1' ? { ...x, heat_off: false, heat_off_at: undefined } : x)); // the server never did it
+  await poll(page);
+  await expect(box(page).locator('.err')).toHaveCount(1);
+  await expect(tick(page, 'S1')).toBeChecked();
+});
+
+test('closing and opening the box while a save is out keeps the ticks, and the words land in it', async ({ page }) => {
+  const h = held();
+  const w = big();
+  await openBox(page, w, { gate: { setHeat: () => h.p } });
+  await tick(page, 'S1').check();
+  await offBtn(page).click();
+  w.sites = w.sites.map((s) => ({ ...s, heat_off: false, heat_off_at: undefined })); // the server never did it
+  await page.click('#dlgClose');
+  await openBtn(page).click();
+  await expect(tick(page, 'S1')).toBeChecked();
+  await expect(tick(page, 'S1')).toBeDisabled();
+  h.release('abort');
+  await expect(box(page).locator('.err')).toHaveCount(1);
+  await expect(tick(page, 'S1')).toBeChecked();
+});

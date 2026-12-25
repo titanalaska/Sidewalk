@@ -995,7 +995,9 @@ test("a lost reply that was not done keeps its words through a poll, and a refus
   await offBtn(page).click();
   await expect(box(page).locator('.err')).toHaveCount(1);
   w.sites = w.sites.map((x) => (x.id === 'S1' ? { ...x, heat_off: false, heat_off_at: undefined } : x)); // the server never did it
+  offSince(w, ['S2']); // someone else's switch, so the poll can be seen to have arrived
   await poll(page);
+  await expect(page.locator('#heat_off_sec [data-heatrow="S2"]')).toBeVisible();
   await expect(box(page).locator('.err')).toHaveCount(1);
   await expect(tick(page, 'S1')).toBeChecked();
 });

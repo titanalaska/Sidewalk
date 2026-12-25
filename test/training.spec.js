@@ -492,8 +492,12 @@ test('a card not added yet: the quiz keeps going and says the answers wait for M
   await expect(page.locator('#signin')).toHaveCount(0);            // not read as signed out
   expect(w.received).toEqual([]);
   w.pending.C01 = false;
-  await page.clock.fastForward(3100);
-  await expect.poll(() => w.received.length).toBe(4);
+  // The box tries again after 3 s, then 10 s, each wait starting when the try before it was refused. The clock also runs by itself, so on a
+  // slow machine the first try has already gone: step it until the answers arrive.
+  await expect(async () => {
+    await page.clock.fastForward(3100);
+    await expect.poll(() => w.received.length, { timeout: 250 }).toBe(4);
+  }).toPass({ timeout: 10000 });
   await expect(page.locator('#tr_status')).toHaveText('');
   expect(await outbox(page)).toEqual([]);
 });

@@ -612,7 +612,7 @@ test('a lost reply: the words in the box, ticks kept, and tapping again sends th
   await expect(box(page).locator('.err')).toHaveText("Couldn't reach the server. Not saved, try again.");
   await expect(tick(page, 'S1')).toBeChecked();
   await expect(offBtn(page)).toBeEnabled();
-  await expect(page.locator('#toast')).not.toBeVisible();
+  await expect(page.locator('#toast')).toHaveText(''); // never written (a shown one hides itself after 5 s)
   lose = false;
   await offBtn(page).click();
   await expect(page.locator('#toast')).toHaveText('Saved');
@@ -658,7 +658,7 @@ test('signed out while the save is out: the box goes, and the late reply does no
   await expect(page.locator('#dlg')).not.toBeVisible();
   h.release();
   await replied(page);
-  await expect(page.locator('#toast')).not.toBeVisible();
+  await expect(page.locator('#toast')).toHaveText(''); // never written (a shown one hides itself after 5 s)
   await expect(page.locator('#signin')).toBeVisible();
   await expect(page.locator('#heatbox')).toHaveCount(0);
 });

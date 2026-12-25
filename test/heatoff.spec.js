@@ -476,6 +476,14 @@ async function openBox(page, w, o = {}) {
   await expect(box(page)).toBeVisible();
   return calls;
 }
+// Set window.__back once the app has been handed the reply to this action (a response seen by Playwright is not yet read by the
+// page). Call before the tap that asks: the app picks up SnowApi's function when it builds its context for that tap.
+const spyReply = (page, fn, action) => page.evaluate(([f, a]) => {
+  window.__back = 0;
+  const real = window.SnowApi[f];
+  window.SnowApi[f] = (name, body) => { const p = real(name, body); if (name === a) p.then(() => { window.__back++; }); return p; };
+}, [fn, action]);
+const replied = (page) => page.waitForFunction(() => window.__back > 0);
 const held = () => { let release; const p = new Promise((r) => { release = r; }); return { p, release }; };
 
 test('the box lists every live site with heated walks by customer, counts and square feet, nothing ticked and the button off', async ({ page }) => {
@@ -643,14 +651,13 @@ test('signed out while the save is out: the box goes, and the late reply does no
   const h = held();
   await openBox(page, big(), { gate: { setHeat: () => h.p } });
   await tick(page, 'S1').check();
+  await spyReply(page, 'call', 'setHeat');
   await offBtn(page).click();
   await page.evaluate(() => document.getElementById('signout').click());
   await expect(page.locator('#signin')).toBeVisible();
   await expect(page.locator('#dlg')).not.toBeVisible();
-  const late = page.waitForResponse((r) => isSnow(new URL(r.url())) && /setHeat/.test(r.request().postData() || ''));
   h.release();
-  await late;
-  await page.clock.runFor(500);
+  await replied(page);
   await expect(page.locator('#toast')).not.toBeVisible();
   await expect(page.locator('#signin')).toBeVisible();
   await expect(page.locator('#heatbox')).toHaveCount(0);
@@ -664,14 +671,13 @@ test('a poll asked before the reply and answered after it does not bring the hea
   const first = held(), never = held();
   let polls = 0;
   await openSites(page, w, { gate: { getShiftLog: () => (++polls === 1 ? first.p : never.p) } });
+  await spyReply(page, 'read', 'getShiftLog');
   await openBtn(page).click();
   await tick(page, 'S1').check();
   await offBtn(page).click();
   await expect(page.locator('#toast')).toHaveText('Saved');
-  const late = page.waitForResponse((r) => isSnow(new URL(r.url())) && /getShiftLog/.test(r.request().postData() || ''));
   first.release();
-  await late;
-  await page.clock.runFor(500);
+  await replied(page);
   await expect(row(page, 'S1')).toContainText('Off since');
   await page.click('#dlgClose');
   await expect(openBtn(page)).toHaveText('Heated walks 1 off');

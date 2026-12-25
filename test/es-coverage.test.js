@@ -430,6 +430,11 @@ const ONE_WORD_ENGLISH = {
 
 // A phrase BUILT at run time from pieces that carry no row of their own: [an example of the finished line, its Spanish].
 const BUILT = {
+  // The heat switch's box and reminder (lib/heatui.js, 12/23/26).
+  'Heat is off at': ['Heat is off at 2 sites', 'Calefacción apagada en 2 sitios'],
+  'Turn heat': ['Turn heat on at 1 site', 'Encender la calefacción en 1 sitio'],
+  'Off since': ['Off since 12/24 1:30 AM', 'Apagada desde 12/24 1:30 AM'],
+  'heated walk': ['3 heated walks · 15,950 sq ft', '3 banquetas con calefacción · 15,950 pies²'],
   // Matt's overtime email state line (12/19/26): built from a stamp and one of three reasons; the Spanish rules read each whole line.
   'Overtime email: not sent since': ['Overtime email: not sent since Fri 12/18 4:14 PM: trying again every 15 min.', 'Correo de horas extra: sin enviar desde el vie 12/18 a las 4:14 PM: se vuelve a intentar cada 15 min.'],
   'Matt signs in to Microsoft again.': ['Overtime email: not sent since Fri 12/18 4:14 PM: Matt signs in to Microsoft again.', 'Correo de horas extra: sin enviar desde el vie 12/18 a las 4:14 PM: Matt vuelve a iniciar sesión en Microsoft.'],
@@ -699,6 +704,10 @@ const BUILT = {
 // sites ('file function'). The same words at another site need an example of their own (BUILT_ALSO) or a real rule, or the
 // missing-row check reports them: one worked example no longer vouches for every other line that holds the same words.
 const BUILT_SITES = {
+  'Heat is off at': ['lib/heatui.js cardHtml'],
+  'Turn heat': ['lib/heatui.js buttonLine'],
+  'Off since': ['lib/heatui.js boxHtml'],
+  'heated walk': ['lib/heatui.js boxHtml'],
   'Saving': ['lib/trainingui.js statusText'],
   'Ice melt': ['lib/crewstats.js materialWords'],
   'Here today:': ['lib/trainingui.js hereCount', 'lib/trainingui.js todayHereLine'],   // todayHereLine: Present's line beside Open for class (Task 5)
@@ -928,7 +937,7 @@ const BUILT_ALSO = {
   'Started': [['Started for 2 people', 'Empezó el turno para 2 personas', ['lib/boardui.js countText']]],
   'not saved': [['Sheets: 2 not saved', 'Hojas: 2 sin guardar', ['lib/shiftlogui.js sheetsStatus']],
     ['Added 2 of 5. Stopped: not saved. Import again for the rest.', 'Se agregaron 2 de 5. Se detuvo: no se guardó. Importa otra vez para el resto.', ['lib/mapedit.js addImported']]],
-  'sq ft': [['12,400 sq ft', '12,400 pies²', ['lib/crewstats.js cardLines']], ['≈ 1,200 sq ft', '≈ 1,200 pies²', ['lib/mapview.js sheetHtml']]],
+  'sq ft': [['12,400 sq ft', '12,400 pies²', ['lib/crewstats.js cardLines']], ['≈ 1,200 sq ft', '≈ 1,200 pies²', ['lib/mapview.js sheetHtml']], ['1 heated walk · 500 sq ft', '1 banqueta con calefacción · 500 pies²', ['lib/heatui.js boxHtml']]],
   'Winter': [['Stats · Winter 2026-27', 'Estadísticas · Invierno 2026-27', ['lib/crewstats.js cardLines']]],
   'Added': [['Added 4 zones from Bootprint. Tap any heated or do-not-touch one to change it.', 'Se agregaron 4 zonas de Bootprint. Toca cualquiera con calefacción o de no tocar para cambiarla.', ['lib/mapedit.js addImported']]],
 };

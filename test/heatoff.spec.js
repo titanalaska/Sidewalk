@@ -48,7 +48,37 @@ function flip(w, at = OFF_AT) {
     });
   }
 }
-const ME = { 'tok-matt': { name: 'Matthew', role: 'admin', crew_id: null }, 'tok-jordan': { name: 'Jordan Demo', role: 'crew', crew_id: 'C03' } };
+const ME = { 'tok-matt': { name: 'Matthew', role: 'admin', crew_id: null }, 'tok-jordan': { name: 'Jordan Demo', role: 'crew', crew_id: 'C03' },
+  'tok-dana': { name: 'Dana Demo', role: 'admin', crew_id: 'C05' }, 'tok-alex': { name: 'Alex Test', role: 'lead', crew_id: 'C01' } };
+// The switch by the server's own rules (setHeat_): admins only; refusals in its order; all or nothing; a site already there counts
+// as `already` and keeps its time; turning off with a storm open writes a heat row for each walk still marked Checked.
+const HEAT_AT = '2026-10-03T07:32:00.000-08:00';
+function setHeat(w, me, req, v) {
+  const no = (reason) => ({ ok: false, code: 'invalid', reason, ...v });
+  if (me.role !== 'admin') return { ok: false, code: 'forbidden', reason: 'Only Matt can do that.', ...v };
+  if (typeof req.off !== 'boolean') return no('Say heat off or heat on');
+  const ids = [...new Set((Array.isArray(req.site_ids) ? req.site_ids : []).map(String))];
+  if (!ids.length) return no('Pick a site');
+  const named = ids.map((id) => w.sites.find((s) => s.id === id && s.archived !== true));
+  if (named.some((s) => !s)) return no('Unknown site');
+  if (req.off && !named.every((s) => w.zones.some((z) => z.site_id === s.id && z.archived !== true && z.type === 'heated'))) return no('No heated walks there');
+  const changed = named.filter((s) => SL.heatOff(s) !== req.off).map((s) => s.id);
+  w.sites = w.sites.map((s) => {
+    if (!changed.includes(s.id)) return s;
+    const next = { ...s, heat_off: req.off };
+    if (req.off) next.heat_off_at = HEAT_AT; else delete next.heat_off_at;
+    return next;
+  });
+  let reset = 0;
+  if (req.off && SL.stormState(w.storms).open) {
+    SL.heatResets(w.log, 'ST-1', ids, w.zones).forEach((r) => {
+      w.log.push(logRow(w.log.length + 1, r.zone_id, 'none', HEAT_AT, { site_id: r.site_id, heat: 'off', by_key: 'admin', by_name: me.name }));
+      reset++;
+    });
+  }
+  return { ok: true, changed: changed.length, already: ids.length - changed.length, reset, heat: { off: heatList(w) }, ...v };
+}
+const heatList = (w) => w.sites.filter((s) => s.archived !== true && SL.heatOff(s)).map((s) => ({ id: s.id, at: s.heat_off_at }));
 function fakeSnow(w) {
   return (body) => {
     const v = { version: 'heatoff-1', action: body.action };
@@ -66,8 +96,14 @@ function fakeSnow(w) {
         out[t] = rows.slice(cur).map((r) => ({ ...r }));
         out.cursor[t] = rows.length; out.reset[t] = false;
       });
-      out.heat = { off: w.sites.filter((s) => SL.heatOff(s)).map((s) => ({ id: s.id, at: s.heat_off_at })) };
+      out.heat = { off: heatList(w) };
       return out;
+    }
+    if (body.action === 'setHeat') return setHeat(w, me, body, v);
+    if (body.action === 'saveZone') {
+      const record = { ...body.record, rev: (body.record.rev || 0) + 1, area_sqft: 1076 };
+      w.zones = w.zones.map((z) => (z.id === record.id ? record : z));
+      return { ok: true, record, ...v };
     }
     if (body.action === 'tapZone') {
       const walk = SL.walksFor(body.site_id, SL.crewZones(w.zones, w.sites)).find((x) => x.zone_id === body.zone_id);
@@ -88,10 +124,17 @@ async function open(page, w, o = {}) {
   await page.clock.install({ time: new Date(CLOCK) });
   await page.route((u) => /ancgis\.com|arcgisonline\.com/.test(u.href), (route) => route.fulfill({ contentType: 'image/png', body: PNG1 }));
   const fake = fakeSnow(w);
+  // o.hook(body, reply) may take a request over: it returns a promise to wait on before the reply (worked out when the request
+  // arrived) is sent, or 'abort' to lose the reply after the server did its work.
+  const gate = o.gate || {};
   await page.route(isSnow, async (route) => {
     const body = JSON.parse(route.request().postData() || '{}');
     calls.push({ body });
-    await route.fulfill({ contentType: 'application/json', body: JSON.stringify(fake(body)) });
+    const answer = JSON.stringify(fake(body));
+    const g = gate[body.action] ? gate[body.action](body) : null;
+    if (g === 'abort') return route.abort();
+    if (g) await g;
+    await route.fulfill({ contentType: 'application/json', body: answer });
   });
   await page.route(isInv, (route) => route.fulfill({ contentType: 'application/json', body: '{}' }));
   await page.addInitScript(([token, lang]) => {
@@ -394,6 +437,340 @@ for (const lang of ['en', 'es']) {
       await tapMap(page, IN_ZH);
       await expect(page.locator('#zonesheet .walk-heat')).toBeVisible();
       expect(await wide()).toEqual({ scroll: 320, bad: [] });
+    });
+  }
+}
+
+// ---- the box and the reminder (Task 5) ----
+// A bigger world for the switch, worked on paper. Acme Health: Alder Pharmacy (S2: 3 heated walks, 5,000 + 5,000 + 5,950 =
+// 15,950 sq ft) and Birch Clinic (S1: ZH + ZN = 2 heated walks, 2,152). Borough Fire: Aspen Station (S3, 1 walk, 500).
+// No customer: Dogwood Yard (S4, 1 walk, 200). Elm Depot (S5) is archived, Fir Lot (S6) has no heated walk.
+const big = () => {
+  const w = world();
+  const z = (id, site, area, extra) => ({ id, site_id: site, name: id, type: 'heated', priority: false, note: '', ring: ring(PAC[0], PAC[1], 5, 5), area_sqft: area, rev: 1, ...(extra || {}) });
+  w.sites = [{ ...w.sites[0], customer: 'Acme Health' }, { id: 'S2', name: 'Alder Pharmacy', customer: 'Acme Health', rev: 1 },
+    { id: 'S3', name: 'Aspen Station', customer: 'Borough Fire', rev: 1 }, { id: 'S4', name: 'Dogwood Yard', rev: 1 },
+    { id: 'S5', name: 'Elm Depot', customer: 'Borough Fire', rev: 1, archived: true }, { id: 'S6', name: 'Fir Lot', customer: 'Borough Fire', rev: 1 }];
+  w.zones = w.zones.concat([z('Z21', 'S2', 5000), z('Z22', 'S2', 5000), z('Z23', 'S2', 5950), z('Z31', 'S3', 500), z('Z41', 'S4', 200), z('Z51', 'S5', 900),
+    { ...z('Z61', 'S6', 700), type: 'sidewalk' }]);
+  return w;
+};
+const offSince = (w, ids, at = OFF_AT) => { w.sites = w.sites.map((s) => (ids.includes(s.id) ? { ...s, heat_off: true, heat_off_at: at } : s)); };
+const heats = (calls) => calls.filter((c) => c.body.action === 'setHeat').map((c) => ({ off: c.body.off, site_ids: c.body.site_ids }));
+const box = (page) => page.locator('#heatbox');
+const row = (page, id) => page.locator('#heatbox [data-heatrow="' + id + '"]');
+const tick = (page, id) => row(page, id).locator('input');
+const offBtn = (page) => page.locator('#heat_go');
+const onBtn = (page) => page.locator('#heat_on');
+const openBtn = (page) => page.locator('#heatOpen');
+const card = (page) => page.locator('#heatcard');
+async function openSites(page, w, o = {}) {
+  const calls = await open(page, w, { token: 'tok-matt', ...o });
+  await page.click('nav [data-tab="sites"]');
+  await expect(page.locator('[data-site="S1"]')).toBeVisible();
+  return calls;
+}
+async function openBox(page, w, o = {}) {
+  const calls = await openSites(page, w, o);
+  await openBtn(page).click();
+  await expect(box(page)).toBeVisible();
+  return calls;
+}
+const held = () => { let release; const p = new Promise((r) => { release = r; }); return { p, release }; };
+
+test('the box lists every live site with heated walks by customer, counts and square feet, nothing ticked and the button off', async ({ page }) => {
+  await openSites(page, big());
+  await expect(openBtn(page)).toHaveText('Heated walks');
+  await openBtn(page).click();
+  await expect(box(page).locator('h2').first()).toHaveText('Heated walks');
+  await expect(box(page).locator('[data-heatrow]')).toHaveCount(4);
+  expect(await box(page).locator('[data-heatrow] .grp-site').allTextContents()).toEqual(['Alder Pharmacy', 'Birch Clinic', 'Aspen Station', 'Dogwood Yard']);
+  expect(await box(page).locator('.grp-bar .site-group').allTextContents()).toEqual(['Acme Health', 'Borough Fire', 'No customer yet']);
+  await expect(row(page, 'S2')).toContainText('3 heated walks · 15,950 sq ft');
+  await expect(row(page, 'S1')).toContainText('2 heated walks · 2,152 sq ft');
+  await expect(row(page, 'S3')).toContainText('1 heated walk · 500 sq ft');
+  await expect(box(page).locator('input:checked')).toHaveCount(0);
+  await expect(offBtn(page)).toHaveText('Turn heat off at 0 sites');
+  await expect(offBtn(page)).toBeDisabled();
+  await expect(onBtn(page)).toHaveCount(0);
+});
+
+test('no heated walk anywhere: no button on the Sites tab', async ({ page }) => {
+  const w = big(); w.zones = w.zones.filter((z) => z.type !== 'heated');
+  await openSites(page, w);
+  await expect(openBtn(page)).toHaveCount(0);
+});
+
+test('Tick all for a customer, one tap turns them off together: the exact request, the lists swap, then the same box turns them on', async ({ page }) => {
+  const w = big();
+  const calls = await openBox(page, w);
+  await box(page).locator('[data-heatall="Acme Health"]').click();
+  await expect(box(page).locator('[data-heatall="Acme Health"]')).toHaveText('Untick all');
+  await expect(box(page).locator('input:checked')).toHaveCount(2);
+  await expect(offBtn(page)).toHaveText('Turn heat off at 2 sites');
+  await offBtn(page).click();
+  await expect(page.locator('#toast')).toHaveText('Saved');
+  expect(heats(calls)).toEqual([{ off: true, site_ids: ['S2', 'S1'] }]);
+  await expect(box(page)).toBeVisible();
+  await expect(box(page).locator('#heat_off_sec [data-heatrow] .grp-site')).toHaveText(['Alder Pharmacy', 'Birch Clinic']);
+  await expect(row(page, 'S1')).toContainText('Off since 10/3 7:32 AM');
+  await expect(box(page).locator('input:checked')).toHaveCount(0);
+  await expect(offBtn(page)).toBeDisabled();
+  await expect(onBtn(page)).toHaveText('Turn heat on at 0 sites');
+  await expect(onBtn(page)).toBeDisabled();
+  await page.click('#dlgClose');
+  await expect(openBtn(page)).toHaveText('Heated walks 2 off');
+  await openBtn(page).click();
+  await tick(page, 'S1').check();
+  await expect(onBtn(page)).toHaveText('Turn heat on at 1 site');
+  await onBtn(page).click();
+  await expect.poll(() => heats(calls).length).toBe(2);
+  expect(heats(calls)[1]).toEqual({ off: false, site_ids: ['S1'] });
+  await expect(box(page).locator('#heat_off_sec [data-heatrow]')).toHaveCount(1);
+  await page.click('#dlgClose');
+  await expect(openBtn(page)).toHaveText('Heated walks 1 off');
+});
+
+test("the phone's Back leaves the box and the app stays on the Sites tab", async ({ page }) => {
+  await openBox(page, big());
+  await page.goBack();
+  await expect(page.locator('#dlg')).not.toBeVisible();
+  await expect(openBtn(page)).toBeVisible();
+});
+
+test('the storm-open line shows only with a storm open', async ({ page }) => {
+  const w = big(); w.storms = [];
+  await openBox(page, w);
+  await page.waitForFunction(() => SnowShiftUI.isLoaded()); // the rows are in: a storm would be known by now
+  await expect(offBtn(page)).toBeVisible();
+  await expect(box(page)).not.toContainText('A storm is open');
+});
+
+// Opened from the Sites tab the phone has read no rows yet: the box asks once, and the storm line lands with the ticks kept.
+test('the box asks for the newest rows once when it opens; the storm line arrives with the ticks kept, and it opens without waiting', async ({ page }) => {
+  const w = big(), h = held();
+  const calls = await openSites(page, w, { gate: { getShiftLog: () => h.p } });
+  await openBtn(page).click();
+  await tick(page, 'S3').check();
+  await expect(box(page)).not.toContainText('A storm is open');
+  h.release();
+  await expect(box(page)).toContainText('A storm is open: walks marked Checked go back to Not done.');
+  await expect(tick(page, 'S3')).toBeChecked();
+  await expect(offBtn(page)).toHaveText('Turn heat off at 1 site');
+  expect(calls.filter((c) => c.body.action === 'getShiftLog')).toHaveLength(1);
+});
+
+test('a site someone else switched leaves its list and loses its tick', async ({ page }) => {
+  const w = big(), h = held();
+  await openSites(page, w, { gate: { getShiftLog: () => h.p } });
+  await openBtn(page).click();
+  await tick(page, 'S3').check();
+  await tick(page, 'S4').check();
+  h.release();
+  await expect(box(page)).toContainText('A storm is open');
+  offSince(w, ['S3']);
+  await page.click('#dlgClose');
+  await page.click('nav [data-tab="storm"]');
+  await card(page).locator('#heatChange').click();
+  await expect(row(page, 'S3')).toContainText('Off since');
+  await expect(tick(page, 'S3')).not.toBeChecked();
+  await expect(offBtn(page)).toHaveText('Turn heat off at 0 sites');
+});
+
+// The same, with the box open the whole time: a poll on the Storm tab moves S3 to the off list.
+test('a poll while the box is open moves a switched site across and drops its tick, the other ticks stay', async ({ page }) => {
+  const w = big(); offSince(w, ['S4']);
+  await open(page, w, { token: 'tok-matt' });
+  await page.click('nav [data-tab="storm"]');
+  await card(page).locator('#heatChange').click();
+  await tick(page, 'S2').check();
+  await tick(page, 'S3').check();
+  offSince(w, ['S3']);
+  await poll(page);
+  await expect(row(page, 'S3')).toContainText('Off since');
+  await expect(tick(page, 'S3')).not.toBeChecked();
+  await expect(tick(page, 'S2')).toBeChecked();
+  await expect(offBtn(page)).toHaveText('Turn heat off at 1 site');
+});
+
+// The server did the work and the reply was lost. The words sit in the box, the ticks stay, and the second tap sends the same
+// thing: the server says `already`, and the walks were put back once.
+test('a lost reply: the words in the box, ticks kept, and tapping again sends the same request', async ({ page }) => {
+  const w = big(); w.log = [logRow(1, 'ZH', 'checked', '2026-10-03T00:30:00.000-08:00')];
+  let lose = true;
+  const calls = await openBox(page, w, { gate: { setHeat: () => (lose ? 'abort' : null) } });
+  await tick(page, 'S1').check();
+  await offBtn(page).click();
+  await expect(box(page).locator('.err')).toHaveText("Couldn't reach the server. Not saved, try again.");
+  await expect(tick(page, 'S1')).toBeChecked();
+  await expect(offBtn(page)).toBeEnabled();
+  await expect(page.locator('#toast')).not.toBeVisible();
+  lose = false;
+  await offBtn(page).click();
+  await expect(page.locator('#toast')).toHaveText('Saved');
+  await expect(box(page).locator('.err')).toHaveCount(0);
+  expect(heats(calls)).toEqual([{ off: true, site_ids: ['S1'] }, { off: true, site_ids: ['S1'] }]);
+  expect(w.log.filter((r) => r.heat === 'off')).toHaveLength(1);
+  await expect(row(page, 'S1')).toContainText('Off since');
+});
+
+test("a refusal shows in the box with the server's words and the ticks kept", async ({ page }) => {
+  const w = big();
+  await openBox(page, w);
+  await tick(page, 'S3').check();
+  w.zones = w.zones.filter((z) => z.id !== 'Z31');
+  await offBtn(page).click();
+  await expect(box(page).locator('.err')).toHaveText('No heated walks there');
+  await expect(tick(page, 'S3')).toBeChecked();
+});
+
+test('one request at a time: a double tap sends one, and nothing can be sent while it is out', async ({ page }) => {
+  const h = held();
+  const calls = await openBox(page, big(), { gate: { setHeat: () => h.p } });
+  await tick(page, 'S1').check();
+  await page.evaluate(() => { document.getElementById('heat_go').click(); document.getElementById('heat_go').click(); });
+  await expect(offBtn(page)).toBeDisabled();
+  await page.click('#dlgClose');
+  await openBtn(page).click();
+  await expect(offBtn(page)).toBeDisabled();
+  await expect(tick(page, 'S1')).toBeDisabled();
+  h.release();
+  await expect(row(page, 'S1')).toContainText('Off since');
+  expect(heats(calls)).toHaveLength(1);
+});
+
+test('signed out while the save is out: the box goes, and the late reply does nothing', async ({ page }) => {
+  const h = held();
+  await openBox(page, big(), { gate: { setHeat: () => h.p } });
+  await tick(page, 'S1').check();
+  await offBtn(page).click();
+  await page.evaluate(() => document.getElementById('signout').click());
+  await expect(page.locator('#signin')).toBeVisible();
+  await expect(page.locator('#dlg')).not.toBeVisible();
+  const late = page.waitForResponse((r) => isSnow(new URL(r.url())) && /setHeat/.test(r.request().postData() || ''));
+  h.release();
+  await late;
+  await page.clock.runFor(500);
+  await expect(page.locator('#toast')).not.toBeVisible();
+  await expect(page.locator('#signin')).toBeVisible();
+  await expect(page.locator('#heatbox')).toHaveCount(0);
+});
+
+// Review Focus 2. The poll the box asks on opening leaves first (no site off in it) and answers after the switch's reply. Every
+// later poll is held, so only what the phone already holds is on screen.
+test('a poll asked before the reply and answered after it does not bring the heated buttons back', async ({ page }) => {
+  const w = big();
+  w.log = [logRow(1, 'ZH', 'checked', '2026-10-03T00:30:00.000-08:00')];
+  const first = held(), never = held();
+  let polls = 0;
+  await openSites(page, w, { gate: { getShiftLog: () => (++polls === 1 ? first.p : never.p) } });
+  await openBtn(page).click();
+  await tick(page, 'S1').check();
+  await offBtn(page).click();
+  await expect(page.locator('#toast')).toHaveText('Saved');
+  const late = page.waitForResponse((r) => isSnow(new URL(r.url())) && /getShiftLog/.test(r.request().postData() || ''));
+  first.release();
+  await late;
+  await page.clock.runFor(500);
+  await expect(row(page, 'S1')).toContainText('Off since');
+  await page.click('#dlgClose');
+  await expect(openBtn(page)).toHaveText('Heated walks 1 off');
+  await page.click('nav [data-tab="storm"]');
+  await page.locator('[data-openroute="R1"]').click();
+  await expect(buttons(page, 'ZH')).toHaveText(['Cleared', 'Treated', 'Problem']);
+});
+
+for (const [token, sees] of [['tok-jordan', false], ['tok-alex', false], ['tok-dana', true], ['tok-matt', true]]) {
+  test('who has the switch: ' + token + (sees ? ' has the button and the reminder' : ' has neither'), async ({ page }) => {
+    const w = big(); offSince(w, ['S3']);
+    await open(page, w, { token });
+    await page.click('nav [data-tab="storm"]');
+    await expect(page.locator('#stormhead')).toHaveText(/./);
+    await page.waitForFunction(() => SnowShiftUI.isLoaded());
+    await expect(card(page)).toHaveCount(sees ? 1 : 0);
+    await page.click('nav [data-tab="sites"]');
+    await expect(page.locator('[data-site="S1"]')).toBeVisible();
+    await expect(openBtn(page)).toHaveCount(sees ? 1 : 0);
+  });
+}
+
+for (const storm of [true, false]) {
+  test('the reminder, ' + (storm ? 'a storm open' : 'no storm') + ': above the outlook, Change opens the box, gone when the last site is on', async ({ page }) => {
+    const w = big(); if (!storm) w.storms = [];
+    offSince(w, ['S3', 'S4']);
+    await open(page, w, { token: 'tok-matt' });
+    await page.click('nav [data-tab="storm"]');
+    await expect(card(page).locator('h2')).toHaveText('Heat is off at 2 sites');
+    expect(await page.evaluate(() => !!(document.getElementById('heatcard').compareDocumentPosition(document.getElementById('outlook')) & Node.DOCUMENT_POSITION_FOLLOWING))).toBe(true);
+    await card(page).locator('#heatChange').click();
+    await tick(page, 'S3').check();
+    await onBtn(page).click();
+    await expect(card(page).locator('h2')).toHaveText('Heat is off at 1 site');
+    await tick(page, 'S4').check();
+    await onBtn(page).click();
+    await expect(card(page)).toHaveCount(0);
+    await expect(box(page)).toBeVisible();
+  });
+}
+
+// Review Focus 5. The editor draws and saves the zone as stored: heated, whatever the switch says.
+test("Matt edits a heated zone's note while its heat is off: it is drawn red, saved heated, and blue again on Done", async ({ page }) => {
+  const w = world(); flip(w);
+  const calls = await openStorm(page, w, { token: 'tok-matt' });
+  await openSiteMap(page);
+  expect(await featureType(page, 'ZH')).toBe('sidewalk');
+  await page.click('#mapedit');
+  await expect.poll(() => featureType(page, 'ZH')).toBe('heated');
+  await tapMap(page, IN_ZH);
+  await expect(page.locator('[data-ztype="heated"]')).toHaveAttribute('aria-pressed', 'true');
+  await page.fill('#z_note', 'mind the drain');
+  await page.click('#z_save');
+  await expect.poll(() => calls.filter((c) => c.body.action === 'saveZone').length).toBe(1);
+  const rec = calls.find((c) => c.body.action === 'saveZone').body.record;
+  expect(rec.type).toBe('heated');
+  expect(rec.note).toBe('mind the drain');
+  expect('heat_off' in rec).toBe(false);
+  await page.click('#ed_done');
+  await expect.poll(() => featureType(page, 'ZH')).toBe('sidewalk');
+});
+
+for (const lang of ['en', 'es']) {
+  for (const scheme of ['light', 'dark']) {
+    test('320 px, ' + lang + ', ' + scheme + ': the box, the card and the button fit, taps are 48 px or taller', async ({ page }) => {
+      await page.setViewportSize({ width: 320, height: 640 });
+      await page.emulateMedia({ colorScheme: scheme });
+      const w = big(); offSince(w, ['S3']);
+      const es = lang === 'es';
+      await openSites(page, w, { lang });
+      const tall = async (sel) => {
+        for (const el of await page.locator(sel).all()) expect((await el.boundingBox()).height, sel).toBeGreaterThanOrEqual(48);
+      };
+      const wide = () => page.evaluate(() => {
+        const bad = [...document.querySelectorAll('main *, #dlg[open] *')].filter((el) => el.getBoundingClientRect().right > 320.5).map((el) => el.id || el.className || el.tagName);
+        const inner = document.querySelector('#dlg[open] .in');
+        return { page: document.documentElement.scrollWidth, box: inner ? inner.scrollWidth - inner.clientWidth : 0, bad };
+      });
+      await tall('#heatOpen');
+      await expect(openBtn(page)).toHaveText(es ? 'Banquetas con calefacción 1 sitio apagado' : 'Heated walks 1 off');
+      await openBtn(page).click();
+      await expect(box(page)).toContainText(es ? 'Hay una tormenta abierta: las banquetas marcadas Revisado vuelven a Pendiente.' : 'A storm is open: walks marked Checked go back to Not done.');
+      await expect(row(page, 'S2')).toContainText(es ? '3 banquetas con calefacción · 15,950 pies²' : '3 heated walks · 15,950 sq ft');
+      await expect(row(page, 'S3')).toContainText(es ? 'Apagada desde 10/3 1:30 AM' : 'Off since 10/3 1:30 AM');
+      await expect(box(page).locator('#heat_off_sec h3')).toHaveText(es ? 'Calefacción apagada' : 'Heat is off');
+      await expect(box(page).locator('#heat_on_sec h3')).toHaveText(es ? 'Calefacción encendida' : 'Heat is on');
+      await expect(offBtn(page)).toHaveText(es ? 'Apagar la calefacción en 0 sitios' : 'Turn heat off at 0 sites');
+      await tick(page, 'S2').check();
+      await expect(offBtn(page)).toHaveText(es ? 'Apagar la calefacción en 1 sitio' : 'Turn heat off at 1 site');
+      await tick(page, 'S3').check();
+      await expect(onBtn(page)).toHaveText(es ? 'Encender la calefacción en 1 sitio' : 'Turn heat on at 1 site');
+      await tall('#heatbox button, #heatbox [data-heatrow]');
+      expect(await wide()).toEqual({ page: 320, box: 0, bad: [] });
+      await page.click('#dlgClose');
+      await page.click('nav [data-tab="storm"]');
+      await expect(card(page).locator('h2')).toHaveText(es ? 'Calefacción apagada en 1 sitio' : 'Heat is off at 1 site');
+      await expect(card(page).locator('button')).toHaveText(es ? 'Cambiar' : 'Change');
+      await tall('#heatChange');
+      expect(await wide()).toEqual({ page: 320, box: 0, bad: [] });
     });
   }
 }

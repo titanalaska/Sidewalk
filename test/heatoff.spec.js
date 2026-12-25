@@ -246,6 +246,55 @@ test('Checked tapped on a phone that has not polled: the server says why, and th
   await expect(walk(page, 'ZH').locator('.walk-fail')).toContainText('Not saved: The heat is off there. Tap Cleared or Treated.');
   await expect(buttons(page, 'ZH')).toHaveText(['Cleared', 'Treated', 'Problem']);
   await expect(walk(page, 'ZH').locator('.walk-fail')).toBeVisible();
+  // the same refused state would be sent again: no Retry
+  await expect(walk(page, 'ZH').locator('[data-retry]')).toHaveCount(0);
+});
+
+test('Cleared tapped after the heat came back on: the server says why, and there is no Retry', async ({ page }) => {
+  const w = world(); flip(w);
+  await openStorm(page, w);
+  w.sites = w.sites.map((s) => ({ ...s, heat_off: false, heat_off_at: undefined }));
+  await walk(page, 'ZH').locator('[data-state="cleared"]').click();
+  await expect(walk(page, 'ZH').locator('.walk-fail')).toContainText('Not saved: The heat is on there. Tap Checked.');
+  await expect(walk(page, 'ZH').locator('[data-retry]')).toHaveCount(0);
+});
+
+// The poll that carries the flip lands while the site map is still loading: there is no map yet to hand the new zones to,
+// and nothing flips a second time. The map is held after it is built (with the old zones) and before the app takes it.
+test('a flip that lands while the map is loading still turns the walk blue once the map is up', async ({ page }) => {
+  const w = world();
+  await openStorm(page, w);
+  await page.evaluate(() => {
+    const real = window.SnowMap.open;
+    window.SnowMap.open = (...a) => real(...a).then((m) => new Promise((done) => { window.__release = () => done(m); }));
+  });
+  await page.click('.shift-site [data-map="S1"]');
+  await page.waitForFunction(() => !!window.__release);
+  flip(w);
+  const polled = page.waitForResponse((r) => isSnow(new URL(r.url())) && /getShiftLog/.test(r.request().postData() || ''));
+  await poll(page);
+  await polled;
+  await page.clock.runFor(500);
+  expect(await page.evaluate(() => window.SnowMapView || null)).toBeNull();
+  await page.evaluate(() => window.__release());
+  await expect.poll(() => featureType(page, 'ZH')).toBe('sidewalk');
+});
+
+test('a half-typed Problem note in the open map card stays when the card changes for a flip', async ({ page }) => {
+  const w = world();
+  await openStorm(page, w);
+  await openSiteMap(page);
+  await tapMap(page, IN_ZH);
+  await page.locator('#zonesheet [data-state="problem"]').click();
+  const note = page.locator('#zonesheet [data-note]');
+  await note.pressSequentially('ice by the');
+  await expect(page.locator('#zonesheet')).toContainText('Heated: check only');
+  flip(w);
+  await poll(page);
+  await expect(page.locator('#zonesheet .walk-heat')).toHaveCount(1);
+  await expect(page.locator('#zonesheet')).not.toContainText('Heated: check only');
+  await expect(note).toHaveValue('ice by the');
+  await expect(note).toBeFocused();
 });
 
 // A poll that left before the flip's reply answers after it (S.heatSeq), and a reply with no `heat`. Driven through
@@ -306,6 +355,22 @@ test("an ended storm's Print sheets keep the heated walks as they were: no \"Hea
   await expect(sheets).toContainText('Heated walk: Checked');
   await expect(sheets).toContainText('Night door: Problem');
   await expect(sheets).not.toContainText('Heat off');
+});
+
+// Ended at 5:00, off at 7:00, reopened at 7:10: the night is running again, so its sheet reads today's heat. N's Problem line
+// says "Heat off" (the ended night above never does).
+test("a storm reopened after the flip is read with today's heat on Print sheets", async ({ page }) => {
+  const w = world();
+  w.log = [logRow(1, 'ZN', 'problem', '2026-10-03T02:01:00.000-08:00', { note: 'ice at the door' })];
+  w.storms.push({ id: 'ST-2', seq: 2, kind: 'end', storm_id: 'ST-1', at: '2026-10-03T05:00:00.000-08:00', by_name: 'Matthew' });
+  flip(w, '2026-10-03T07:00:00.000-08:00');
+  w.storms.push({ id: 'ST-3', seq: 3, kind: 'reopen', storm_id: 'ST-1', at: '2026-10-03T07:10:00.000-08:00', by_name: 'Matthew' });
+  await open(page, w, { token: 'tok-matt' });
+  await page.click('nav [data-tab="storm"]');
+  await page.click('#printSheets');
+  const sheets = page.locator('#printsheets');
+  await expect(sheets).toContainText('Night door: Problem');
+  await expect(sheets).toContainText('Heat off');
 });
 
 for (const lang of ['en', 'es']) {
